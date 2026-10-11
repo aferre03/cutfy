@@ -88,6 +88,8 @@ const SEED_SETTINGS = {
   routineVersion: ROUTINE_VERSION,
   routineCustomized: false,
   accentColor: null,
+  dietStartWeightKg: null,
+  proteinTargetG: null,
 };
 
 async function ensureSeeded() {

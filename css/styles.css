@@ -467,6 +467,23 @@ body.subview-active .bottom-nav {
 .bmi-value { font-size: 1.6rem; font-weight: 800; }
 .bmi-label { font-size: 0.8rem; font-weight: 600; margin-top: 0.15rem; }
 
+/* --- Nutricion: macros --- */
+.macro-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+.macro-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 0.9rem;
+  text-align: center;
+}
+.macro-value { font-size: 1.5rem; font-weight: 800; color: var(--accent); }
+.macro-label { color: var(--muted); font-size: 0.8rem; margin-top: 0.2rem; }
+
 .weight-reaction {
   display: flex;
   align-items: center;

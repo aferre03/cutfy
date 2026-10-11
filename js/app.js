@@ -1,5 +1,5 @@
 // Punto de entrada: siembra datos, dibuja la navegacion y registra el
-// service worker. Nutricion sigue como placeholder por ahora.
+// service worker.
 
 // Esconde el menu de abajo mientras se escribe (ver body.keyboard-open en
 // styles.css). Detectarlo por geometria del viewport (visualViewport) no es
@@ -140,19 +140,10 @@ async function renderView() {
     await renderWeightView(container);
     return;
   }
-  container.innerHTML = renderComingSoon(appState.view);
-}
-
-function renderComingSoon(view) {
-  const titles = {
-    nutrition: "Nutrición",
-  };
-  return `
-    <div class="coming-soon">
-      <h2>${titles[view]}</h2>
-      <p class="hint">Próximamente. Esta primera versión se centra en el registro de series durante el entreno.</p>
-    </div>
-  `;
+  if (appState.view === "nutrition") {
+    await renderNutritionView(container);
+    return;
+  }
 }
 
 document.addEventListener("DOMContentLoaded", init);
