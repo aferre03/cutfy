@@ -88,6 +88,13 @@ function showRestTimer(initialSeconds, comparison, onDone) {
 
   const overlay = document.createElement("div");
   overlay.className = "rest-overlay";
+  // Deja la barra de arriba (con el boton de menu hamburguesa) siempre
+  // visible y tocable, para poder irse a otra pestana sin tener que
+  // cancelar el descanso primero.
+  const topbarEl = document.querySelector(".topbar");
+  if (topbarEl) {
+    overlay.style.top = `${topbarEl.getBoundingClientRect().height}px`;
+  }
   document.body.appendChild(overlay);
 
   requestScreenWakeLock().then((lock) => {
