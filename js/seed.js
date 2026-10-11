@@ -90,6 +90,9 @@ const SEED_SETTINGS = {
   accentColor: null,
   dietStartWeightKg: null,
   proteinTargetG: null,
+  sex: null,
+  age: null,
+  dietPlan: null, // { goal, sex, age, heightCm, startWeightKg, activity, targetWeightKg, weeklyRateKg, proteinFactor, fatFactor, startDate, acknowledgedRisks }
 };
 
 async function ensureSeeded() {

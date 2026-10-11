@@ -484,6 +484,78 @@ body.subview-active .bottom-nav {
 .macro-value { font-size: 1.5rem; font-weight: 800; color: var(--accent); }
 .macro-label { color: var(--muted); font-size: 0.8rem; margin-top: 0.2rem; }
 
+/* --- Nutricion: formulario del plan --- */
+.choice-row { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.6rem; }
+.choice-chip {
+  flex: 1 1 auto;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.choice-chip.recommended::after { content: " ★"; color: var(--equal); }
+.choice-chip.active, .choice-item.active {
+  background: rgba(var(--accent-rgb), 0.15);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.choice-list { display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.9rem; }
+.choice-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding: 0.6rem 0.8rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  cursor: pointer;
+}
+.choice-item-label { font-weight: 700; font-size: 0.95rem; }
+.choice-item-hint { color: var(--muted); font-size: 0.8rem; margin-top: 0.1rem; }
+.form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.form-row-2 .field-label { min-height: 2.2em; display: flex; align-items: flex-end; }
+.section-subtitle { margin: 1.2rem 0 0.6rem; font-size: 1.05rem; }
+
+.warn-list { display: flex; flex-direction: column; gap: 0.45rem; margin-bottom: 0.75rem; }
+.warn-list:empty { display: none; }
+.warn-item {
+  padding: 0.65rem 0.8rem;
+  border-radius: 10px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+.warn-item.warn { border-color: var(--equal); background: rgba(234, 179, 8, 0.1); }
+.warn-item.danger, .warn-item.error { border-color: var(--down); background: rgba(239, 68, 68, 0.12); }
+.ack-row {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  padding: 0.7rem 0.8rem;
+  margin-bottom: 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--down);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.ack-row[hidden] { display: none; }
+.ack-row input { width: 1.2rem; height: 1.2rem; margin-top: 0.1rem; flex-shrink: 0; accent-color: var(--accent); }
+.primary-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.plan-progress { margin-bottom: 0.75rem; }
+.plan-progress-labels { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); margin-bottom: 0.3rem; }
+.plan-progress .progress-bar { height: 10px; border-radius: 5px; background: var(--panel-alt); overflow: hidden; }
+.plan-progress .progress-fill { height: 100%; background: var(--accent); }
+.tips-list { margin: 0 0 1rem; padding-left: 1.2rem; color: var(--muted); font-size: 0.88rem; line-height: 1.5; }
+.tips-list li { margin-bottom: 0.3rem; }
+
 .weight-reaction {
   display: flex;
   align-items: center;
