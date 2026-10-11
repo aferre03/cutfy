@@ -56,10 +56,31 @@ async function init() {
   await renderView();
 
   document.getElementById("burger-btn").addEventListener("click", openBurgerMenu);
+  showMoveBanner();
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("service-worker.js").catch(() => {});
   }
+}
+
+// Cutfy se ha mudado de GitHub Pages a Cloudflare. Los datos viven en el
+// navegador y van atados a la direccion, asi que en la version vieja se
+// avisa de que hay que exportar la copia e importarla en la nueva.
+const NEW_APP_URL = "https://cutfy.aferre2003.workers.dev/";
+
+function showMoveBanner() {
+  if (!location.hostname.endsWith("github.io")) return;
+  const banner = document.createElement("div");
+  banner.className = "move-banner";
+  banner.innerHTML = `
+    <div><strong>📦 Cutfy se muda.</strong> 1) Ajustes → Exportar copia. 2) Abre la nueva dirección, instálala e importa la copia allí.</div>
+    <div class="move-banner-actions">
+      <button class="secondary-btn" id="move-export">Ir a Ajustes</button>
+      <a class="primary-btn" href="${NEW_APP_URL}" target="_blank" rel="noopener">Nueva dirección</a>
+    </div>
+  `;
+  document.querySelector(".topbar").after(banner);
+  banner.querySelector("#move-export").addEventListener("click", () => switchToView("settings"));
 }
 
 /** Cambia a otra pestana desde cualquier sitio (menu de abajo o menu

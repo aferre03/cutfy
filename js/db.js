@@ -122,6 +122,34 @@ const DB = {
     );
   },
 
+  /** Copia de todo (para exportar a un archivo): { store: [registros] }. */
+  async exportAll() {
+    const db = await getDB();
+    const data = {};
+    for (const store of db.objectStoreNames) {
+      data[store] = await DB.getAll(store);
+    }
+    return data;
+  },
+
+  /** Sustituye todos los datos por los de una copia, en una sola transaccion:
+   * si algo falla a medias no se queda nada a medio importar. */
+  async replaceAll(data) {
+    const db = await getDB();
+    const stores = Array.from(db.objectStoreNames);
+    const tx = db.transaction(stores, "readwrite");
+    for (const store of stores) {
+      const os = tx.objectStore(store);
+      os.clear();
+      for (const record of data[store] || []) os.put(record);
+    }
+    return new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  },
+
   /** Todas las series de un ejercicio, ordenadas de mas reciente a mas antigua. */
   async getSetsForExercise(exerciseId) {
     const all = await DB.getByIndex("sets", "byExercise", exerciseId);

@@ -61,6 +61,14 @@ async function renderSettingsView(container) {
       </div>
     </div>
 
+    <div class="theme-section">
+      <h2 class="section-title">💾 Copia de seguridad</h2>
+      <p class="hint">Guarda todos tus datos (entrenos, historial, pesos, plan de dieta y ajustes) en un archivo, para pasarlos a otro móvil o a la nueva dirección de Cutfy.</p>
+      <button class="secondary-btn" id="backup-export-btn">📤 Exportar copia</button>
+      <button class="secondary-btn" id="backup-import-btn">📥 Importar copia</button>
+      <input type="file" id="backup-file-input" accept=".json,application/json" hidden />
+    </div>
+
     <h2 class="section-title">Días y ejercicios</h2>
     <div class="day-tabs-row">
       <div class="day-tabs">
@@ -95,6 +103,14 @@ async function renderSettingsView(container) {
   document.getElementById("theme-custom-picker").addEventListener("change", (e) => setAccentColor(e.target.value));
   document.getElementById("theme-reset-btn").addEventListener("click", () => setAccentColor(null));
 
+  document.getElementById("backup-export-btn").addEventListener("click", exportBackup);
+  const fileInput = document.getElementById("backup-file-input");
+  document.getElementById("backup-import-btn").addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files[0]) importBackup(fileInput.files[0]);
+    fileInput.value = "";
+  });
+
   document.getElementById("manage-days-btn").addEventListener("click", () => {
     openManageDaysSheet(() => renderSettingsView(container));
   });
@@ -126,6 +142,72 @@ async function renderSettingsView(container) {
   document.getElementById("add-exercise-btn").addEventListener("click", () => {
     openExerciseEditSheet(null, dayId, () => renderSettingsView(container));
   });
+}
+
+const BACKUP_APP_ID = "cutfy-backup";
+
+/** Descarga (o en movil, abre el menu Compartir para guardarlo en Archivos,
+ * mandarlo por WhatsApp...) un JSON con todos los datos. */
+async function exportBackup() {
+  const backup = {
+    app: BACKUP_APP_ID,
+    version: 1,
+    dbVersion: DB_VERSION,
+    exportedAt: new Date().toISOString(),
+    data: await DB.exportAll(),
+  };
+  const fileName = `cutfy-copia-${todayISO()}.json`;
+  const blob = new Blob([JSON.stringify(backup)], { type: "application/json" });
+  const file = new File([blob], fileName, { type: "application/json" });
+
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: "Copia de Cutfy" });
+      return;
+    } catch (e) {
+      if (e.name === "AbortError") return; // el usuario cerro el menu
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+async function importBackup(file) {
+  let backup;
+  try {
+    backup = JSON.parse(await file.text());
+  } catch (e) {
+    alert("Ese archivo no es una copia de Cutfy válida.");
+    return;
+  }
+  if (!backup || backup.app !== BACKUP_APP_ID || !backup.data || !backup.data.settings) {
+    alert("Ese archivo no es una copia de Cutfy válida.");
+    return;
+  }
+  const sets = (backup.data.sets || []).length;
+  const weights = (backup.data.bodyWeights || []).length;
+  const when = backup.exportedAt ? new Date(backup.exportedAt).toLocaleString("es-ES") : "fecha desconocida";
+  if (
+    !confirm(
+      `Copia del ${when} (${sets} series, ${weights} pesos).\n\nEsto SUSTITUYE todo lo que hay ahora en esta app por lo de la copia. ¿Seguir?`
+    )
+  ) {
+    return;
+  }
+  try {
+    await DB.replaceAll(backup.data);
+  } catch (e) {
+    alert("No se pudo importar la copia. No se ha cambiado nada.");
+    return;
+  }
+  alert("¡Copia importada!");
+  location.reload();
 }
 
 function openExerciseEditSheet(exercise, dayId, onSaved) {
