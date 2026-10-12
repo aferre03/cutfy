@@ -1,0 +1,730 @@
+// Ligas entre amigos (temporadas de un mes):
+//  - 💪 Fuerza relativa: mejor fuerza estimada (1RM) / peso corporal.
+//  - 📈 Progreso: cuanto ha mejorado cada uno su fuerza estimada en la
+//    temporada respecto a como empezo.
+//  - 📅 Constancia: dias entrenados en la temporada.
+// Ademas chat de la liga y "toques" para quien no esta yendo al gym.
+//
+// Perfil sin email: apodo + token secreto que da el servidor (se guarda en
+// settings.league y va en la copia de seguridad). Para unirse hace falta el
+// enlace o el codigo, que es aleatorio y el creador puede cambiar cuando
+// quiera (el viejo deja de valer).
+//
+// De cada uno solo se sube un resumen por liga (ver buildLeagueStats); el
+// resto de datos sigue solo en el movil. Servidor: worker/index.js.
+
+const leagueState = { openId: null, tab: "ranking", metric: "strength", exercise: null, pendingCode: null };
+
+const NUDGE_PRESETS = [
+  "¿Te has perdido de camino al gym? 🗺️",
+  "Las pesas te echan de menos 🏋️",
+  "Hoy no se libra nadie: ¡al gym! 💪",
+  "Ese sofá ya tiene tu forma 🛋️",
+  "Mientras descansas, yo te adelanto en la liga 😏",
+];
+
+class ApiError extends Error {}
+
+async function getLeagueProfile() {
+  const settings = await DB.get("settings", "main");
+  return settings.league || null;
+}
+
+async function api(path, { method = "GET", body } = {}) {
+  const profile = await getLeagueProfile();
+  let res;
+  try {
+    res = await fetch(`/api/${path}`, {
+      method,
+      headers: {
+        "content-type": "application/json",
+        ...(profile ? { authorization: `Bearer ${profile.token}` } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch (e) {
+    throw new ApiError("Sin conexión. Las ligas necesitan internet.");
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(data.error || "Algo ha fallado");
+  return data;
+}
+
+function daysAgoText(dateISO) {
+  if (!dateISO) return "aún no ha entrenado";
+  const days = Math.round((Date.parse(todayISO()) - Date.parse(dateISO)) / 86400000);
+  if (days <= 0) return "entrenó hoy";
+  if (days === 1) return "entrenó ayer";
+  return `hace ${days} días que no entrena`;
+}
+
+/** Resumen de esta temporada para una liga: lo unico que se comparte. */
+async function buildLeagueStats(league) {
+  const [sets, exercises, weights, settings] = await Promise.all([
+    DB.getAll("sets"),
+    DB.getAll("exercises"),
+    DB.getAll("bodyWeights"),
+    DB.get("settings", "main"),
+  ]);
+  const seasonStart = new Date(league.seasonStart).toISOString().slice(0, 10);
+  const nameById = new Map(exercises.map((e) => [e.id, e.name]));
+  const setName = (s) => (s.name || nameById.get(s.exerciseId) || "").trim().toLowerCase();
+  const loadScore = (s) => {
+    const sc = setScore(s.segments);
+    return sc.kind === "load" ? sc.value : 0;
+  };
+
+  const ex = {};
+  for (const name of league.exercises) {
+    const key = name.trim().toLowerCase();
+    const mine = sets.filter((s) => setName(s) === key);
+    const inSeason = mine.filter((s) => s.date >= seasonStart);
+    const before = mine.filter((s) => s.date < seasonStart);
+    const best = Math.max(0, ...inSeason.map(loadScore));
+    if (!best) continue;
+    let base = Math.max(0, ...before.map(loadScore));
+    if (!base) {
+      const firstDate = inSeason.map((s) => s.date).sort()[0];
+      base = Math.max(0, ...inSeason.filter((s) => s.date === firstDate).map(loadScore));
+    }
+    ex[name] = { best: Math.round(best * 10) / 10, base: Math.round(base * 10) / 10 };
+  }
+
+  const latestWeight = weights.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
+  const dates = [...new Set(sets.map((s) => s.date))].sort();
+  return {
+    bw: latestWeight ? latestWeight.weightKg : null,
+    trainedDays: dates.filter((d) => d >= seasonStart).length,
+    lastTrained: dates[dates.length - 1] || null,
+    daysPerWeek: settings.training?.daysPerWeek || null,
+    ex,
+  };
+}
+
+async function uploadLeagueStats(league) {
+  await api(`leagues/${league.id}/stats`, { method: "PUT", body: { stats: await buildLeagueStats(league) } });
+}
+
+/** Sube el resumen a todas las ligas (al abrir la app y al terminar un dia).
+ * Si no hay perfil o no hay conexion, no pasa nada. */
+async function syncAllLeagues() {
+  try {
+    if (!(await getLeagueProfile())) return;
+    const leagues = await api("leagues");
+    for (const l of leagues) await uploadLeagueStats(l);
+  } catch (e) {
+    // sin conexion: ya se subira la proxima vez
+  }
+}
+
+/** Toques pendientes al abrir la app. */
+async function checkNudges() {
+  try {
+    if (!(await getLeagueProfile())) return;
+    const nudges = await api("nudges");
+    if (!nudges.length) return;
+    const overlay = openSheetOverlay(`
+      <div class="sheet">
+        <div class="sheet-title">🔔 Te han dado ${nudges.length === 1 ? "un toque" : `${nudges.length} toques`}</div>
+        <div class="sheet-options">
+          ${nudges
+            .map(
+              (n) => `
+            <div class="nudge-item">
+              <strong>${escapeHtml(n.from)}</strong> <span class="hint">· ${escapeHtml(n.league)}</span>
+              <div>${escapeHtml(n.text)}</div>
+            </div>`
+            )
+            .join("")}
+        </div>
+        <button class="primary-btn" id="nudges-ok">Vale, vale… 😤</button>
+      </div>
+    `);
+    overlay.querySelector("#nudges-ok").addEventListener("click", () => overlay.remove());
+  } catch (e) {
+    // sin conexion
+  }
+}
+
+/** Enlace de invitacion: #liga=CODIGO. Si se abre la app con el, va
+ * directa a la seccion Liga para unirse. */
+function consumeJoinLinkFromUrl() {
+  const match = location.hash.match(/liga=([A-Za-z0-9]+)/);
+  if (!match) return false;
+  leagueState.pendingCode = match[1].toUpperCase();
+  history.replaceState(null, "", location.pathname + location.search);
+  return true;
+}
+
+function inviteLink(code) {
+  return `${location.origin}${location.pathname}#liga=${code}`;
+}
+
+async function shareInvite(league) {
+  const link = inviteLink(league.code);
+  const text = `Únete a mi liga "${league.name}" en Cutfy 💪`;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: "Cutfy", text, url: link });
+      return;
+    } catch (e) {
+      if (e.name === "AbortError") return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(`${text}\n${link}`);
+    alert("Enlace copiado. Pásaselo a tus amigos.");
+  } catch (e) {
+    prompt("Copia este enlace y pásaselo a tus amigos:", link);
+  }
+}
+
+// --- Rankings ---------------------------------------------------------------
+
+function strengthRows(data, exerciseName) {
+  return data.members
+    .map((m) => {
+      const s = m.stats;
+      if (!s || !s.bw) return { m, value: null, hint: s ? "sin peso corporal registrado" : "aún sin datos" };
+      const names = exerciseName ? [exerciseName] : data.league.exercises;
+      const ratios = names.filter((n) => s.ex?.[n]).map((n) => s.ex[n].best / s.bw);
+      if (!ratios.length) return { m, value: null, hint: "aún sin marcas" };
+      const value = ratios.reduce((a, b) => a + b, 0) / ratios.length;
+      const hint = exerciseName ? `${fmtKgLeague(s.ex[exerciseName].best)} kg estimados · pesa ${fmtKgLeague(s.bw)} kg` : `media de ${ratios.length} ejercicio(s)`;
+      return { m, value, display: `${value.toFixed(2).replace(".", ",")}×`, hint };
+    })
+    .sort(byValue);
+}
+
+function progressRows(data) {
+  return data.members
+    .map((m) => {
+      const s = m.stats;
+      const pcts = Object.values(s?.ex || {})
+        .filter((e) => e.base > 0)
+        .map((e) => (e.best - e.base) / e.base);
+      if (!pcts.length) return { m, value: null, hint: "aún sin marcas" };
+      const value = (pcts.reduce((a, b) => a + b, 0) / pcts.length) * 100;
+      return { m, value, display: `${value >= 0 ? "+" : ""}${value.toFixed(1).replace(".", ",")}%`, hint: `media de ${pcts.length} ejercicio(s)` };
+    })
+    .sort(byValue);
+}
+
+function consistencyRows(data) {
+  return data.members
+    .map((m) => {
+      const s = m.stats;
+      if (!s) return { m, value: null, hint: "aún sin datos" };
+      return { m, value: s.trainedDays, display: `${s.trainedDays} días`, hint: daysAgoText(s.lastTrained) };
+    })
+    .sort(byValue);
+}
+
+function byValue(a, b) {
+  if (a.value === null) return 1;
+  if (b.value === null) return -1;
+  return b.value - a.value;
+}
+
+function fmtKgLeague(x) {
+  return (Math.round(x * 10) / 10).toLocaleString("es-ES");
+}
+
+const MEDALS = ["🥇", "🥈", "🥉"];
+
+function rankingHtml(rows, me) {
+  return `
+    <ol class="rank-list">
+      ${rows
+        .map(
+          (r, i) => `
+        <li class="rank-row ${r.m.id === me ? "me" : ""}">
+          <span class="rank-pos">${r.value === null ? "–" : MEDALS[i] || `${i + 1}º`}</span>
+          <span class="rank-name">${escapeHtml(r.m.nickname)}${r.m.isOwner ? " 👑" : ""}<span class="rank-hint">${r.hint}</span></span>
+          <span class="rank-value">${r.value === null ? "" : r.display}</span>
+        </li>`
+        )
+        .join("")}
+    </ol>
+  `;
+}
+
+// --- Vistas -----------------------------------------------------------------
+
+async function renderLeagueView(container) {
+  const profile = await getLeagueProfile();
+  if (!profile) return renderLeagueProfileForm(container);
+  if (leagueState.pendingCode) return joinLeague(container, leagueState.pendingCode);
+  if (leagueState.openId) return renderLeagueDetail(container, leagueState.openId);
+
+  container.innerHTML = `<p class="hint">Cargando ligas…</p>`;
+  let leagues;
+  try {
+    leagues = await api("leagues");
+  } catch (e) {
+    container.innerHTML = `<p class="hint">${escapeHtml(e.message)}</p>`;
+    return;
+  }
+
+  container.innerHTML = `
+    <h2 class="section-title">🏆 Tus ligas</h2>
+    <p class="hint">Hola, <strong>${escapeHtml(profile.nickname)}</strong>. Temporadas de un mes: quién levanta más para su peso, quién progresa más y quién va más al gym.</p>
+    ${
+      leagues.length
+        ? `<div class="sheet-options">${leagues
+            .map(
+              (l) => `
+          <button class="secondary-btn burger-item" data-league-id="${l.id}">
+            ${escapeHtml(l.name)} <span class="hint">· temporada ${l.seasonNo}${l.isOwner ? " · 👑" : ""}</span>
+          </button>`
+            )
+            .join("")}</div>`
+        : `<p class="hint">Aún no estás en ninguna liga.</p>`
+    }
+    <button class="primary-btn" id="league-create">+ Crear liga</button>
+    <label class="field-label" for="league-code">¿Te han pasado un código?</label>
+    <div class="field-row-inline">
+      <input type="text" id="league-code" class="note-input" placeholder="Código de la liga" autocapitalize="characters" maxlength="12" />
+      <button class="secondary-btn" id="league-join">Unirme</button>
+    </div>
+    <button class="secondary-btn" id="league-rename">✏️ Cambiar mi apodo</button>
+  `;
+
+  container.querySelectorAll("[data-league-id]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      leagueState.openId = btn.dataset.leagueId;
+      leagueState.tab = "ranking";
+      armBackTrap();
+      renderLeagueView(container);
+    });
+  });
+  document.getElementById("league-create").addEventListener("click", () => openLeagueEditor(container, null));
+  document.getElementById("league-join").addEventListener("click", () => {
+    const code = document.getElementById("league-code").value.trim().toUpperCase();
+    if (code) joinLeague(container, code);
+  });
+  document.getElementById("league-rename").addEventListener("click", async () => {
+    const nickname = prompt("Tu apodo en las ligas:", profile.nickname);
+    if (!nickname || !nickname.trim()) return;
+    try {
+      await api("profile", { method: "PATCH", body: { nickname: nickname.trim() } });
+      const settings = await DB.get("settings", "main");
+      settings.league.nickname = nickname.trim();
+      await DB.put("settings", settings);
+      renderLeagueView(container);
+    } catch (e) {
+      alert(e.message);
+    }
+  });
+}
+
+function renderLeagueProfileForm(container) {
+  container.innerHTML = `
+    <h2 class="section-title">🏆 Ligas con amigos</h2>
+    <p class="hint">Compite con tus amigos en temporadas de un mes: quién levanta más para su peso corporal, quién progresa más y quién es más constante. Con chat y con "toques" para el que no va al gym.</p>
+    <p class="hint">Solo se comparte tu apodo y un resumen de tus marcas en los ejercicios de cada liga. Todo lo demás sigue solo en tu móvil.</p>
+    ${leagueState.pendingCode ? `<div class="complete-banner">Te han invitado a una liga. Elige tu apodo para entrar.</div>` : ""}
+    <label class="field-label" for="league-nick">Tu apodo</label>
+    <input type="text" id="league-nick" class="note-input" maxlength="24" placeholder="ej. Adri" />
+    <button class="primary-btn" id="league-nick-save">Empezar</button>
+  `;
+  document.getElementById("league-nick-save").addEventListener("click", async (e) => {
+    const nickname = document.getElementById("league-nick").value.trim();
+    if (!nickname) return;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const profile = await api("profile", { method: "POST", body: { nickname } });
+      const settings = await DB.get("settings", "main");
+      settings.league = { userId: profile.id, nickname: profile.nickname, token: profile.token };
+      await DB.put("settings", settings);
+      renderLeagueView(container);
+    } catch (err) {
+      alert(err.message);
+      btn.disabled = false;
+    }
+  });
+}
+
+async function joinLeague(container, code) {
+  leagueState.pendingCode = null;
+  try {
+    const league = await api("leagues/join", { method: "POST", body: { code } });
+    await uploadLeagueStats(league);
+    leagueState.openId = league.id;
+    leagueState.tab = "ranking";
+  } catch (e) {
+    alert(e.message);
+  }
+  renderLeagueView(container);
+}
+
+/** Nombres de ejercicio para elegir en una liga: los de todas tus rutinas. */
+async function leagueExerciseChoices(current = []) {
+  const exercises = await DB.getAll("exercises");
+  const names = [...new Set([...current, ...exercises.map((e) => e.name)])];
+  return names.sort((a, b) => a.localeCompare(b, "es"));
+}
+
+async function openLeagueEditor(container, league) {
+  const isNew = !league;
+  const selected = new Set(league ? league.exercises : []);
+  const choices = await leagueExerciseChoices(league ? league.exercises : []);
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">${isNew ? "Nueva liga" : "Editar liga"}</div>
+      <label class="field-label" for="le-name">Nombre</label>
+      <input type="text" id="le-name" class="note-input" maxlength="40" value="${league ? escapeHtml(league.name) : ""}" placeholder="ej. Los del gym" />
+      <label class="field-label">Ejercicios que cuentan (hasta 8)</label>
+      <p class="hint">Para comparar, tus amigos tienen que hacer ejercicios con el mismo nombre. ${
+        isNew ? "" : "Puedes cambiarlos a mitad de temporada."
+      }</p>
+      <div class="sheet-options le-choices">
+        ${choices
+          .map(
+            (n) => `
+          <label class="check-row">
+            <input type="checkbox" value="${escapeHtml(n)}" ${selected.has(n) ? "checked" : ""} />
+            ${escapeHtml(n)}
+          </label>`
+          )
+          .join("")}
+      </div>
+      <button class="primary-btn" id="le-save">${isNew ? "Crear liga y empezar temporada" : "Guardar"}</button>
+      <button class="secondary-btn" id="le-cancel">Cancelar</button>
+    </div>
+  `);
+  overlay.querySelector("#le-cancel").addEventListener("click", () => overlay.remove());
+  overlay.querySelector("#le-save").addEventListener("click", async (e) => {
+    const name = overlay.querySelector("#le-name").value.trim();
+    const exercises = [...overlay.querySelectorAll(".le-choices input:checked")].map((cb) => cb.value);
+    if (!name) return alert("Ponle un nombre a la liga.");
+    if (!exercises.length) return alert("Elige al menos un ejercicio.");
+    if (exercises.length > 8) return alert("Máximo 8 ejercicios.");
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const saved = await api(isNew ? "leagues" : `leagues/${league.id}`, {
+        method: isNew ? "POST" : "PATCH",
+        body: { name, exercises },
+      });
+      overlay.remove();
+      leagueState.openId = saved.id;
+      if (isNew) {
+        leagueState.tab = "settings";
+        armBackTrap();
+      }
+      renderLeagueView(container);
+    } catch (err) {
+      alert(err.message);
+      btn.disabled = false;
+    }
+  });
+}
+
+async function renderLeagueDetail(container, leagueId) {
+  container.innerHTML = `<p class="hint">Cargando liga…</p>`;
+  let data;
+  try {
+    const summary = (await api("leagues")).find((l) => l.id === leagueId);
+    if (summary) await uploadLeagueStats(summary);
+    data = await api(`leagues/${leagueId}`);
+  } catch (e) {
+    container.innerHTML = `<button class="back-btn" id="league-back">← Ligas</button><p class="hint">${escapeHtml(e.message)}</p>`;
+    document.getElementById("league-back").addEventListener("click", () => {
+      leagueState.openId = null;
+      renderLeagueView(container);
+    });
+    return;
+  }
+
+  const { league, me } = data;
+  const daysLeft = Math.max(0, Math.ceil((league.seasonEnd - Date.now()) / 86400000));
+  const tabs = [
+    ["ranking", "🏆 Ranking"],
+    ["chat", "💬 Chat"],
+    ["members", "👥 Miembros"],
+    ["settings", "⚙️ Liga"],
+  ];
+
+  container.innerHTML = `
+    <button class="back-btn" id="league-back">← Ligas</button>
+    <h2 class="exercise-title">${escapeHtml(league.name)}</h2>
+    <div class="exercise-meta">Temporada ${league.seasonNo} · ${daysLeft === 0 ? "termina hoy" : `quedan ${daysLeft} días`}</div>
+    <div class="choice-row league-tabs">
+      ${tabs.map(([id, label]) => `<button class="choice-chip ${leagueState.tab === id ? "active" : ""}" data-tab="${id}">${label}</button>`).join("")}
+    </div>
+    <div id="league-tab"></div>
+  `;
+
+  const rerender = () => renderLeagueDetail(container, leagueId);
+  document.getElementById("league-back").addEventListener("click", () => {
+    leagueState.openId = null;
+    renderLeagueView(container);
+  });
+  container.querySelectorAll("[data-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      leagueState.tab = btn.dataset.tab;
+      rerender();
+    });
+  });
+
+  const tabEl = document.getElementById("league-tab");
+  if (leagueState.tab === "chat") renderLeagueChat(tabEl, data, rerender);
+  else if (leagueState.tab === "members") renderLeagueMembers(tabEl, data, rerender);
+  else if (leagueState.tab === "settings") renderLeagueSettings(tabEl, data, container, rerender);
+  else renderLeagueRanking(tabEl, data);
+}
+
+function renderLeagueRanking(el, data) {
+  const { league, me } = data;
+  if (leagueState.exercise && !league.exercises.includes(leagueState.exercise)) leagueState.exercise = null;
+  const metrics = [
+    ["strength", "💪 Fuerza relativa"],
+    ["progress", "📈 Progreso"],
+    ["consistency", "📅 Constancia"],
+  ];
+
+  let rows;
+  let explain;
+  if (leagueState.metric === "progress") {
+    rows = progressRows(data);
+    explain = "Cuánto ha mejorado cada uno su fuerza estimada esta temporada respecto a cómo empezó.";
+  } else if (leagueState.metric === "consistency") {
+    rows = consistencyRows(data);
+    explain = "Días entrenados esta temporada.";
+  } else {
+    rows = strengthRows(data, leagueState.exercise);
+    explain = "Fuerza estimada (1RM) dividida entre el peso corporal: 1,5× = levantas 1,5 veces lo que pesas. Para que cuente, registra tu peso en ☰ → Peso.";
+  }
+
+  el.innerHTML = `
+    <div class="choice-row">
+      ${metrics.map(([id, label]) => `<button class="choice-chip ${leagueState.metric === id ? "active" : ""}" data-metric="${id}">${label}</button>`).join("")}
+    </div>
+    ${
+      leagueState.metric === "strength"
+        ? `<div class="choice-row">
+            <button class="choice-chip ${!leagueState.exercise ? "active" : ""}" data-exercise="">General</button>
+            ${league.exercises
+              .map((n) => `<button class="choice-chip ${leagueState.exercise === n ? "active" : ""}" data-exercise="${escapeHtml(n)}">${escapeHtml(n)}</button>`)
+              .join("")}
+          </div>`
+        : ""
+    }
+    <p class="hint">${explain}</p>
+    ${rankingHtml(rows, me)}
+    ${
+      data.pastSeasons.length
+        ? `<h3 class="section-subtitle">Temporadas anteriores</h3>
+           <ul class="split-list">${data.pastSeasons.map((s) => `<li>Temporada ${s.seasonNo}: ${pastSeasonWinners(s, league)}</li>`).join("")}</ul>`
+        : ""
+    }
+  `;
+
+  el.querySelectorAll("[data-metric]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      leagueState.metric = btn.dataset.metric;
+      renderLeagueRanking(el, data);
+    });
+  });
+  el.querySelectorAll("[data-exercise]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      leagueState.exercise = btn.dataset.exercise || null;
+      renderLeagueRanking(el, data);
+    });
+  });
+}
+
+function pastSeasonWinners(season, league) {
+  const fake = {
+    league,
+    members: season.results.map((r) => ({ id: r.userId, nickname: r.nickname, stats: r.data })),
+  };
+  const top = (rows) => (rows[0] && rows[0].value !== null ? escapeHtml(rows[0].m.nickname) : "–");
+  return `💪 ${top(strengthRows(fake, null))} · 📈 ${top(progressRows(fake))} · 📅 ${top(consistencyRows(fake))}`;
+}
+
+function renderLeagueChat(el, data, rerender) {
+  el.innerHTML = `
+    <div class="chat-list">
+      ${
+        data.messages.length
+          ? data.messages
+              .map(
+                (m) => `
+          <div class="chat-msg ${m.userId === data.me ? "me" : ""}">
+            <div class="chat-author">${escapeHtml(m.nickname)} · ${new Date(m.at).toLocaleString("es-ES", {
+                  day: "numeric",
+                  month: "short",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}</div>
+            <div>${escapeHtml(m.text)}</div>
+          </div>`
+              )
+              .join("")
+          : `<p class="hint">Aún no hay mensajes. ¡Rompe el hielo!</p>`
+      }
+    </div>
+    <div class="field-row-inline">
+      <input type="text" id="chat-text" class="note-input" maxlength="300" placeholder="Escribe un mensaje…" />
+      <button class="primary-btn" id="chat-send">Enviar</button>
+    </div>
+    <button class="secondary-btn" id="chat-refresh">🔄 Actualizar</button>
+  `;
+  const list = el.querySelector(".chat-list");
+  list.scrollTop = list.scrollHeight;
+  el.querySelector("#chat-refresh").addEventListener("click", rerender);
+  el.querySelector("#chat-send").addEventListener("click", async (e) => {
+    const text = el.querySelector("#chat-text").value.trim();
+    if (!text) return;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      await api(`leagues/${data.league.id}/messages`, { method: "POST", body: { text } });
+      rerender();
+    } catch (err) {
+      alert(err.message);
+      btn.disabled = false;
+    }
+  });
+}
+
+function renderLeagueMembers(el, data, rerender) {
+  const { league, me } = data;
+  el.innerHTML = `
+    <div class="sheet-options">
+      ${data.members
+        .map(
+          (m) => `
+        <div class="alt-option">
+          <div>
+            <div class="alt-name">${escapeHtml(m.nickname)}${m.isOwner ? " 👑" : ""}${m.id === me ? " (tú)" : ""}</div>
+            <div class="hint">${m.stats ? daysAgoText(m.stats.lastTrained) : "aún sin datos"}</div>
+          </div>
+          <div class="alt-actions">
+            ${m.id !== me ? `<button class="secondary-btn" data-nudge="${m.id}">🔔 Toque</button>` : ""}
+            ${league.isOwner && m.id !== me ? `<button class="row-icon-btn" data-kick="${m.id}" title="Echar de la liga">🚫</button>` : ""}
+          </div>
+        </div>`
+        )
+        .join("")}
+    </div>
+    <button class="secondary-btn" id="league-invite">📨 Invitar amigos</button>
+  `;
+
+  const inviteBtn = el.querySelector("#league-invite");
+  inviteBtn.addEventListener("click", () => {
+    if (league.code) shareInvite(league);
+    else alert("Pídele el enlace de invitación a quien creó la liga (👑).");
+  });
+
+  el.querySelectorAll("[data-nudge]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = data.members.find((m) => m.id === btn.dataset.nudge);
+      openNudgeSheet(league, target);
+    });
+  });
+
+  el.querySelectorAll("[data-kick]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const target = data.members.find((m) => m.id === btn.dataset.kick);
+      if (!confirm(`¿Echar a ${target.nickname} de la liga?`)) return;
+      try {
+        await api(`leagues/${league.id}/members/${target.id}`, { method: "DELETE" });
+        rerender();
+      } catch (e) {
+        alert(e.message);
+      }
+    });
+  });
+}
+
+function openNudgeSheet(league, target) {
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">🔔 Toque a ${escapeHtml(target.nickname)}</div>
+      <p class="hint">Le saldrá la próxima vez que abra Cutfy.</p>
+      <div class="sheet-options">
+        ${NUDGE_PRESETS.map((t, i) => `<button class="secondary-btn burger-item" data-preset="${i}">${escapeHtml(t)}</button>`).join("")}
+      </div>
+      <input type="text" id="nudge-custom" class="note-input" maxlength="140" placeholder="…o escribe el tuyo" />
+      <button class="primary-btn" id="nudge-send-custom">Enviar</button>
+      <button class="secondary-btn" id="nudge-cancel">Cancelar</button>
+    </div>
+  `);
+  async function send(text) {
+    try {
+      await api(`leagues/${league.id}/nudges`, { method: "POST", body: { to: target.id, text } });
+      overlay.remove();
+      alert(`Toque enviado a ${target.nickname} 😈`);
+    } catch (e) {
+      alert(e.message);
+    }
+  }
+  overlay.querySelectorAll("[data-preset]").forEach((btn) => btn.addEventListener("click", () => send(NUDGE_PRESETS[Number(btn.dataset.preset)])));
+  overlay.querySelector("#nudge-send-custom").addEventListener("click", () => {
+    const text = overlay.querySelector("#nudge-custom").value.trim();
+    if (text) send(text);
+  });
+  overlay.querySelector("#nudge-cancel").addEventListener("click", () => overlay.remove());
+}
+
+function renderLeagueSettings(el, data, container, rerender) {
+  const { league } = data;
+  el.innerHTML = `
+    ${
+      league.isOwner
+        ? `
+      <div class="theme-section">
+        <h3 class="section-subtitle">📨 Invitar</h3>
+        <p class="hint">Código: <strong class="league-code">${escapeHtml(league.code)}</strong></p>
+        <button class="primary-btn" id="ls-share">Compartir enlace de invitación</button>
+        <button class="secondary-btn" id="ls-code">🔁 Cambiar código</button>
+        <p class="hint">Si el enlace llega a quien no debe, cambia el código: el anterior deja de valer y los que ya están siguen dentro.</p>
+      </div>
+      <div class="theme-section">
+        <h3 class="section-subtitle">Ejercicios que cuentan</h3>
+        <ul class="split-list">${league.exercises.map((n) => `<li>${escapeHtml(n)}</li>`).join("")}</ul>
+        <button class="secondary-btn" id="ls-edit">✏️ Cambiar nombre o ejercicios</button>
+      </div>`
+        : `
+      <div class="theme-section">
+        <h3 class="section-subtitle">Ejercicios que cuentan</h3>
+        <ul class="split-list">${league.exercises.map((n) => `<li>${escapeHtml(n)}</li>`).join("")}</ul>
+        <p class="hint">Solo quien creó la liga (👑) puede cambiarlos.</p>
+      </div>`
+    }
+    <button class="secondary-btn" id="ls-leave">🚪 Salir de la liga</button>
+  `;
+
+  if (league.isOwner) {
+    el.querySelector("#ls-share").addEventListener("click", () => shareInvite(league));
+    el.querySelector("#ls-edit").addEventListener("click", () => openLeagueEditor(container, league));
+    el.querySelector("#ls-code").addEventListener("click", async () => {
+      if (!confirm("¿Cambiar el código? El enlace anterior dejará de funcionar.")) return;
+      try {
+        await api(`leagues/${league.id}/code`, { method: "POST" });
+        rerender();
+      } catch (e) {
+        alert(e.message);
+      }
+    });
+  }
+  el.querySelector("#ls-leave").addEventListener("click", async () => {
+    if (!confirm(`¿Salir de "${league.name}"?`)) return;
+    try {
+      await api(`leagues/${league.id}/members/${data.me}`, { method: "DELETE" });
+      leagueState.openId = null;
+      renderLeagueView(container);
+    } catch (e) {
+      alert(e.message);
+    }
+  });
+}
+
+window.renderLeagueView = renderLeagueView;
+window.syncAllLeagues = syncAllLeagues;
+window.checkNudges = checkNudges;
+window.consumeJoinLinkFromUrl = consumeJoinLinkFromUrl;

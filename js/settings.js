@@ -41,6 +41,7 @@ async function renderSettingsView(container) {
       <button class="secondary-btn" id="backup-import-btn">📥 Importar copia</button>
       <input type="file" id="backup-file-input" accept=".json,application/json" hidden />
     </div>
+    <p class="hint app-version">Cutfy ${APP_VERSION}</p>
   `;
 
   document.getElementById("profile-height-input").addEventListener("change", async (e) => {

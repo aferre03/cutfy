@@ -123,7 +123,7 @@ function openWeekDaysSheet(plan, onChanged) {
   });
 }
 
-function todayHeroHtml(plan, zones = []) {
+function todayHeroHtml(plan, zones = [], showFinish = false) {
   const goal = TRAINING_GOALS[plan.goal];
   const goalText = `${goal.emoji} ${goal.label}`;
   const dayText =
@@ -159,6 +159,7 @@ function todayHeroHtml(plan, zones = []) {
         <button class="secondary-btn" id="change-day-btn">🔀 Cambiar día</button>
         <button class="secondary-btn" id="week-days-btn">📅 ${plan.daysPerWeek} días/semana</button>
       </div>
+      ${showFinish ? `<button class="primary-btn finish-day-btn" id="finish-day-btn">✅ Hemos terminado</button>` : ""}
     </div>
   `;
 }
@@ -207,17 +208,16 @@ async function renderWorkoutView(container) {
            </div>`
         : ""
     }
-    ${todayHeroHtml(plan, zonesForExercises(exercises.map((ex) => effectiveExercise(ex).name)))}
+    ${todayHeroHtml(
+      plan,
+      zonesForExercises(exercises.map((ex) => effectiveExercise(ex).name)),
+      exercises.length > 0 && plan.status !== "finished"
+    )}
     ${
       exercises.length
         ? `<ul class="exercise-list">${rows.join("")}</ul>`
         : plan.dayId
         ? `<p class="hint">Este día no tiene ejercicios. Añádelos en ☰ → Rutina.</p>`
-        : ""
-    }
-    ${
-      exercises.length && plan.status !== "finished"
-        ?`<button class="primary-btn finish-day-btn" id="finish-day-btn">✅ Hemos terminado</button>`
         : ""
     }
   `;
@@ -285,6 +285,7 @@ async function finishDay(dayId, date, onDone) {
   const settings = await DB.get("settings", "main");
   settings.dayFinished = true;
   await DB.put("settings", settings);
+  syncAllLeagues(); // sube las marcas nuevas a las ligas (si hay conexion)
 
   const overlay = openSheetOverlay(`
     <div class="sheet">

@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cutfy",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-10-06",
+  "observability": {
+    "enabled": true
+  },
+  // La app (archivos estaticos) la sirve Cloudflare directamente; lo que no
+  // es un archivo (la API en /api/) pasa al worker.
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "cutfy-db",
+      "database_id": "f24f712a-7ebd-4e36-aab7-94be5c6eafb3"
+    }
+  ]
+}

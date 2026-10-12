@@ -21,7 +21,7 @@ function closeTopSheet() {
 }
 
 function isInSubView() {
-  return Boolean(workoutState.activeExerciseId) || Boolean(historyState.openDate);
+  return Boolean(workoutState.activeExerciseId) || Boolean(historyState.openDate) || Boolean(leagueState.openId);
 }
 
 function exitSubView() {
@@ -32,6 +32,9 @@ function exitSubView() {
   } else if (historyState.openDate) {
     historyState.openDate = null;
     if (appState.view === "history") renderHistoryView(container);
+  } else if (leagueState.openId) {
+    leagueState.openId = null;
+    if (appState.view === "league") renderLeagueView(container);
   }
 }
 

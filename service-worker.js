@@ -3,7 +3,7 @@
 // Cutfy siga funcionando en el gym sin señal. Los datos reales viven en
 // IndexedDB, no aqui.
 
-const CACHE_NAME = "cutfy-cache-v33";
+const CACHE_NAME = "cutfy-cache-v34";
 const ASSETS = [
   "./",
   "./index.html",
@@ -25,6 +25,7 @@ const ASSETS = [
   "./js/routine.js",
   "./js/weight.js",
   "./js/nutrition.js",
+  "./js/league.js",
   "./js/back-nav.js",
   "./js/app.js",
   "./icons/icon-192.png",
@@ -65,6 +66,8 @@ self.addEventListener("notificationclick", (event) => {
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  // La API de las ligas siempre en directo, nunca desde la copia guardada.
+  if (new URL(event.request.url).pathname.startsWith("/api/")) return;
 
   event.respondWith(
     fetch(event.request)

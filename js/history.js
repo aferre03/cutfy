@@ -367,41 +367,59 @@ function openSetEditorSheet({ mode, set, exercise, date, setNumber, onSaved }) {
 }
 
 /** Hoja para meter un dia retroactivo (p.ej. entrenaste sin el movil a
- * mano): fecha + dia + cuantas series hiciste de cada ejercicio de ese dia.
- * No pide peso/reps exactos por serie, solo el recuento - queda marcado en
- * el historial y cuenta para el % completado igual que un dia normal. */
+ * mano). Primero se elige que rutina se hizo; despues la fecha y cuantas
+ * series de cada ejercicio. No pide peso/reps exactos por serie, solo el
+ * recuento - queda marcado en el historial y cuenta para el % completado
+ * igual que un dia normal. */
 async function openAddDaySheet(container) {
   const today = todayISO();
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-  let selectedDay = getDayIds()[0];
-  let dayExercises = await getDayExercises(selectedDay);
+  let selectedDay = null;
+  let dayExercises = [];
+  let date = yesterday;
   const counts = {};
-
-  function ensureCounts() {
-    for (const ex of dayExercises) {
-      if (!(ex.id in counts)) counts[ex.id] = ex.plannedSets;
-    }
-  }
-  ensureCounts();
 
   const overlay = openSheetOverlay(`<div class="sheet" id="add-day-sheet"></div>`);
   const sheetEl = overlay.querySelector("#add-day-sheet");
 
-  function paint() {
+  async function paintPickDay() {
+    const days = await Promise.all(
+      getDayIds().map(async (id) => ({ id, count: (await getDayExercises(id)).length }))
+    );
     sheetEl.innerHTML = `
-      <div class="sheet-title">Añadir día al historial</div>
-      <label class="field-label" for="add-day-date">Fecha</label>
-      <input type="date" id="add-day-date" class="note-input" max="${today}" value="${yesterday}" />
-
-      <label class="field-label">Día</label>
-      <div class="day-tabs">
-        ${getDayIds()
+      <div class="sheet-title">¿Qué rutina hiciste?</div>
+      <p class="hint">Para apuntar un entreno que hiciste sin el móvil.</p>
+      <div class="sheet-options">
+        ${days
           .map(
-            (id) => `<button class="day-tab ${id === selectedDay ? "active" : ""}" data-day-id="${id}">${dayLabel(id)}</button>`
+            (d) => `
+          <button class="secondary-btn burger-item" data-day-id="${d.id}">
+            ${escapeHtml(dayLabel(d.id))} <span class="hint">· ${d.count} ejercicios</span>
+          </button>`
           )
           .join("")}
       </div>
+      <button class="secondary-btn" id="add-day-cancel">Cancelar</button>
+    `;
+    sheetEl.querySelector("#add-day-cancel").addEventListener("click", () => overlay.remove());
+    sheetEl.querySelectorAll("[data-day-id]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        selectedDay = btn.dataset.dayId;
+        dayExercises = await getDayExercises(selectedDay);
+        for (const ex of dayExercises) if (!(ex.id in counts)) counts[ex.id] = ex.plannedSets;
+        paintDetails();
+      });
+    });
+  }
 
+  function paintDetails() {
+    sheetEl.innerHTML = `
+      <button class="back-btn" id="add-day-back">← Elegir otra rutina</button>
+      <div class="sheet-title">${escapeHtml(dayLabel(selectedDay))}</div>
+      <label class="field-label" for="add-day-date">Fecha</label>
+      <input type="date" id="add-day-date" class="note-input" max="${today}" value="${date}" />
+
+      <label class="field-label">Series que hiciste de cada ejercicio</label>
       <div class="sheet-options">
         ${dayExercises
           .map(
@@ -423,14 +441,11 @@ async function openAddDaySheet(container) {
       <button class="secondary-btn" id="add-day-cancel">Cancelar</button>
     `;
 
-    sheetEl.querySelectorAll(".day-tab").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        selectedDay = btn.dataset.dayId;
-        dayExercises = await getDayExercises(selectedDay);
-        ensureCounts();
-        paint();
-      });
+    sheetEl.querySelector("#add-day-date").addEventListener("change", (e) => {
+      date = e.target.value;
     });
+    sheetEl.querySelector("#add-day-back").addEventListener("click", paintPickDay);
+    sheetEl.querySelector("#add-day-cancel").addEventListener("click", () => overlay.remove());
 
     sheetEl.querySelectorAll(".stepper-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -441,10 +456,7 @@ async function openAddDaySheet(container) {
       });
     });
 
-    sheetEl.querySelector("#add-day-cancel").addEventListener("click", () => overlay.remove());
-
     sheetEl.querySelector("#add-day-save").addEventListener("click", async () => {
-      const date = sheetEl.querySelector("#add-day-date").value;
       if (!date) return;
 
       const existingSets = await DB.getAll("sets");
@@ -484,7 +496,7 @@ async function openAddDaySheet(container) {
     });
   }
 
-  paint();
+  paintPickDay();
 }
 
 window.renderHistoryView = renderHistoryView;

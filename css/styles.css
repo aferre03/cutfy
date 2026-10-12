@@ -165,6 +165,46 @@ body {
   text-align: center;
 }
 
+/* --- Liga --- */
+.league-tabs .choice-chip { padding: 0.5rem 0.4rem; font-size: 0.82rem; }
+.field-row-inline { display: flex; gap: 0.5rem; align-items: flex-start; }
+.field-row-inline .note-input { flex: 1; margin-bottom: 0.6rem; }
+.field-row-inline .primary-btn, .field-row-inline .secondary-btn { width: auto; padding: 0.7rem 1rem; font-size: 0.95rem; }
+.rank-list { list-style: none; margin: 0 0 1rem; padding: 0; }
+.rank-row {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.7rem 0.85rem;
+  margin-bottom: 0.45rem;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+.rank-row.me { border-color: var(--accent); }
+.rank-pos { font-size: 1.2rem; min-width: 1.8rem; text-align: center; }
+.rank-name { flex: 1; font-weight: 700; min-width: 0; }
+.rank-hint { display: block; color: var(--muted); font-size: 0.78rem; font-weight: 400; }
+.rank-value { font-weight: 800; color: var(--accent); white-space: nowrap; }
+.chat-list { max-height: 55vh; overflow-y: auto; margin-bottom: 0.75rem; }
+.chat-msg {
+  max-width: 85%;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.45rem;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  font-size: 0.92rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.chat-msg.me { margin-left: auto; background: rgba(var(--accent-rgb), 0.15); border-color: var(--accent-dark); }
+.chat-author { color: var(--muted); font-size: 0.72rem; margin-bottom: 0.15rem; }
+.nudge-item { padding: 0.6rem 0; border-bottom: 1px solid var(--border); }
+.nudge-item:last-child { border-bottom: none; }
+.league-code { font-size: 1.1rem; letter-spacing: 0.12em; color: var(--text); }
+.app-version { text-align: center; margin-top: 1.5rem; }
+
 /* --- Rutina --- */
 .split-list { list-style: none; margin: 0 0 0.4rem; padding: 0; font-size: 0.85rem; color: var(--muted); }
 .split-list li { padding: 0.25rem 0; }
@@ -241,7 +281,7 @@ body {
 .row-btn-pair { display: flex; gap: 0.5rem; }
 .row-btn-pair > button { flex: 1; width: auto; margin-bottom: 0.9rem; }
 
-.finish-day-btn { margin-top: 1rem; }
+.finish-day-btn { margin: 0.6rem 0 0; }
 
 .swap-banner {
   background: rgba(234, 179, 8, 0.12);

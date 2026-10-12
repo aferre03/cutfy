@@ -1,0 +1,390 @@
+// Servidor de Cutfy (Cloudflare Worker): sirve la app (archivos estaticos)
+// y una pequena API en /api/ para las ligas entre amigos, guardada en D1.
+//
+// Lo unico que sale del movil de cada uno es: su apodo y, por cada liga en
+// la que este, un resumen de esa temporada (peso corporal, mejor fuerza
+// estimada en los ejercicios de la liga, dias entrenados...). El resto de
+// datos sigue solo en el movil.
+//
+// Identidad sin email: al crear el perfil el servidor da un token secreto
+// aleatorio que la app guarda (y que va en la copia de seguridad). Solo se
+// guarda su hash.
+
+const SEASON_DAYS = 30;
+const MAX_TEXT = 300;
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sin 0/O/1/I para no confundir
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, nickname TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS leagues (id TEXT PRIMARY KEY, name TEXT NOT NULL, code TEXT NOT NULL UNIQUE, owner_id TEXT NOT NULL, exercises TEXT NOT NULL, season_no INTEGER NOT NULL, season_start INTEGER NOT NULL, season_end INTEGER NOT NULL, created_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS members (league_id TEXT NOT NULL, user_id TEXT NOT NULL, joined_at INTEGER NOT NULL, PRIMARY KEY (league_id, user_id))`,
+  `CREATE TABLE IF NOT EXISTS stats (league_id TEXT NOT NULL, user_id TEXT NOT NULL, season_no INTEGER NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (league_id, user_id, season_no))`,
+  `CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, league_id TEXT NOT NULL, user_id TEXT NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS nudges (id INTEGER PRIMARY KEY AUTOINCREMENT, league_id TEXT NOT NULL, from_id TEXT NOT NULL, to_id TEXT NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS seasons (league_id TEXT NOT NULL, season_no INTEGER NOT NULL, season_start INTEGER NOT NULL, season_end INTEGER NOT NULL, results TEXT NOT NULL, PRIMARY KEY (league_id, season_no))`,
+  `CREATE INDEX IF NOT EXISTS idx_messages_league ON messages (league_id, id)`,
+  `CREATE INDEX IF NOT EXISTS idx_nudges_to ON nudges (to_id, seen)`,
+];
+
+let schemaReady = null;
+function ensureSchema(db) {
+  if (!schemaReady) {
+    schemaReady = db.batch(SCHEMA.map((sql) => db.prepare(sql))).catch((e) => {
+      schemaReady = null;
+      throw e;
+    });
+  }
+  return schemaReady;
+}
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
+function randomId(bytes = 16) {
+  const buf = crypto.getRandomValues(new Uint8Array(bytes));
+  return [...buf].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function randomCode(len = 8) {
+  const buf = crypto.getRandomValues(new Uint8Array(len));
+  return [...buf].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
+}
+
+async function sha256(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function cleanText(value, max = MAX_TEXT) {
+  const text = String(value ?? "").trim().slice(0, max);
+  if (!text) throw new HttpError(400, "Texto vacío");
+  return text;
+}
+
+function cleanExercises(list) {
+  if (!Array.isArray(list)) throw new HttpError(400, "Ejercicios no válidos");
+  const names = [...new Set(list.map((n) => String(n).trim().slice(0, 80)).filter(Boolean))].slice(0, 8);
+  if (!names.length) throw new HttpError(400, "Elige al menos un ejercicio");
+  return names;
+}
+
+async function readJson(request) {
+  try {
+    return await request.json();
+  } catch {
+    throw new HttpError(400, "JSON no válido");
+  }
+}
+
+async function requireUser(request, db) {
+  const auth = request.headers.get("authorization") || "";
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+  if (!token) throw new HttpError(401, "Falta el perfil");
+  const user = await db.prepare("SELECT id, nickname FROM users WHERE token_hash = ?").bind(await sha256(token)).first();
+  if (!user) throw new HttpError(401, "Perfil no encontrado");
+  return user;
+}
+
+async function requireMember(db, leagueId, userId) {
+  const league = await db.prepare("SELECT * FROM leagues WHERE id = ?").bind(leagueId).first();
+  if (!league) throw new HttpError(404, "Liga no encontrada");
+  const member = await db
+    .prepare("SELECT 1 FROM members WHERE league_id = ? AND user_id = ?")
+    .bind(leagueId, userId)
+    .first();
+  if (!member) throw new HttpError(403, "No estás en esta liga");
+  return league;
+}
+
+/** Si la temporada ha terminado, guarda la clasificacion final y empieza
+ * otra (las que hagan falta si nadie ha abierto la liga en meses). */
+async function rollSeason(db, league) {
+  const now = Date.now();
+  let changed = false;
+  while (league.season_end <= now) {
+    const rows = await db
+      .prepare(
+        `SELECT s.user_id, u.nickname, s.data FROM stats s JOIN users u ON u.id = s.user_id
+         WHERE s.league_id = ? AND s.season_no = ?`
+      )
+      .bind(league.id, league.season_no)
+      .all();
+    const results = rows.results.map((r) => ({ userId: r.user_id, nickname: r.nickname, data: JSON.parse(r.data) }));
+    await db
+      .prepare("INSERT OR REPLACE INTO seasons (league_id, season_no, season_start, season_end, results) VALUES (?, ?, ?, ?, ?)")
+      .bind(league.id, league.season_no, league.season_start, league.season_end, JSON.stringify(results))
+      .run();
+    league.season_no += 1;
+    league.season_start = league.season_end;
+    league.season_end = league.season_start + SEASON_DAYS * 86400000;
+    changed = true;
+  }
+  if (changed) {
+    await db
+      .prepare("UPDATE leagues SET season_no = ?, season_start = ?, season_end = ? WHERE id = ?")
+      .bind(league.season_no, league.season_start, league.season_end, league.id)
+      .run();
+  }
+  return league;
+}
+
+function leagueSummary(league, userId) {
+  return {
+    id: league.id,
+    name: league.name,
+    code: league.owner_id === userId ? league.code : undefined,
+    isOwner: league.owner_id === userId,
+    exercises: JSON.parse(league.exercises),
+    seasonNo: league.season_no,
+    seasonStart: league.season_start,
+    seasonEnd: league.season_end,
+  };
+}
+
+async function handleApi(request, env, path) {
+  const db = env.DB;
+  await ensureSchema(db);
+  const method = request.method;
+  const parts = path.split("/").filter(Boolean); // ["api", ...]
+
+  // POST /api/profile -> crea perfil
+  if (parts[1] === "profile" && parts.length === 2) {
+    if (method === "POST") {
+      const body = await readJson(request);
+      const nickname = cleanText(body.nickname, 24);
+      const id = randomId(8);
+      const token = randomId(32);
+      await db
+        .prepare("INSERT INTO users (id, nickname, token_hash, created_at) VALUES (?, ?, ?, ?)")
+        .bind(id, nickname, await sha256(token), Date.now())
+        .run();
+      return json({ id, nickname, token });
+    }
+    if (method === "PATCH") {
+      const user = await requireUser(request, db);
+      const body = await readJson(request);
+      const nickname = cleanText(body.nickname, 24);
+      await db.prepare("UPDATE users SET nickname = ? WHERE id = ?").bind(nickname, user.id).run();
+      return json({ id: user.id, nickname });
+    }
+  }
+
+  const user = await requireUser(request, db);
+
+  // GET /api/nudges -> toques pendientes (y los marca como vistos)
+  if (parts[1] === "nudges" && method === "GET") {
+    const rows = await db
+      .prepare(
+        `SELECT n.id, n.text, n.created_at, u.nickname AS from_name, l.name AS league_name
+         FROM nudges n JOIN users u ON u.id = n.from_id JOIN leagues l ON l.id = n.league_id
+         WHERE n.to_id = ? AND n.seen = 0 ORDER BY n.id`
+      )
+      .bind(user.id)
+      .all();
+    if (rows.results.length) {
+      await db.prepare("UPDATE nudges SET seen = 1 WHERE to_id = ? AND seen = 0").bind(user.id).run();
+    }
+    return json(rows.results.map((r) => ({ text: r.text, at: r.created_at, from: r.from_name, league: r.league_name })));
+  }
+
+  if (parts[1] !== "leagues") throw new HttpError(404, "No existe");
+
+  // GET /api/leagues -> mis ligas
+  if (parts.length === 2 && method === "GET") {
+    const rows = await db
+      .prepare("SELECT l.* FROM leagues l JOIN members m ON m.league_id = l.id WHERE m.user_id = ? ORDER BY l.created_at")
+      .bind(user.id)
+      .all();
+    const leagues = [];
+    for (const l of rows.results) leagues.push(leagueSummary(await rollSeason(db, l), user.id));
+    return json(leagues);
+  }
+
+  // POST /api/leagues -> crear liga (empieza la temporada 1)
+  if (parts.length === 2 && method === "POST") {
+    const body = await readJson(request);
+    const now = Date.now();
+    const league = {
+      id: randomId(8),
+      name: cleanText(body.name, 40),
+      code: randomCode(),
+      owner_id: user.id,
+      exercises: JSON.stringify(cleanExercises(body.exercises)),
+      season_no: 1,
+      season_start: now,
+      season_end: now + SEASON_DAYS * 86400000,
+      created_at: now,
+    };
+    await db.batch([
+      db
+        .prepare(
+          "INSERT INTO leagues (id, name, code, owner_id, exercises, season_no, season_start, season_end, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        )
+        .bind(league.id, league.name, league.code, league.owner_id, league.exercises, 1, league.season_start, league.season_end, now),
+      db.prepare("INSERT INTO members (league_id, user_id, joined_at) VALUES (?, ?, ?)").bind(league.id, user.id, now),
+    ]);
+    return json(leagueSummary(league, user.id));
+  }
+
+  // POST /api/leagues/join {code}
+  if (parts[2] === "join" && method === "POST") {
+    const body = await readJson(request);
+    const code = String(body.code || "").trim().toUpperCase();
+    const league = await db.prepare("SELECT * FROM leagues WHERE code = ?").bind(code).first();
+    if (!league) throw new HttpError(404, "Código no válido (puede que lo hayan cambiado)");
+    await db
+      .prepare("INSERT OR IGNORE INTO members (league_id, user_id, joined_at) VALUES (?, ?, ?)")
+      .bind(league.id, user.id, Date.now())
+      .run();
+    return json(leagueSummary(await rollSeason(db, league), user.id));
+  }
+
+  const leagueId = parts[2];
+  let league = await requireMember(db, leagueId, user.id);
+  league = await rollSeason(db, league);
+  const isOwner = league.owner_id === user.id;
+  const sub = parts[3];
+
+  // GET /api/leagues/:id -> todo lo de la liga
+  if (!sub && method === "GET") {
+    const [members, stats, messages, seasons] = await Promise.all([
+      db
+        .prepare("SELECT u.id, u.nickname, m.joined_at FROM members m JOIN users u ON u.id = m.user_id WHERE m.league_id = ?")
+        .bind(league.id)
+        .all(),
+      db.prepare("SELECT user_id, data, updated_at FROM stats WHERE league_id = ? AND season_no = ?").bind(league.id, league.season_no).all(),
+      db
+        .prepare(
+          `SELECT msg.id, msg.text, msg.created_at, msg.user_id, u.nickname FROM messages msg JOIN users u ON u.id = msg.user_id
+           WHERE msg.league_id = ? ORDER BY msg.id DESC LIMIT 60`
+        )
+        .bind(league.id)
+        .all(),
+      db.prepare("SELECT season_no, season_end, results FROM seasons WHERE league_id = ? ORDER BY season_no DESC LIMIT 6").bind(league.id).all(),
+    ]);
+    const statsByUser = new Map(stats.results.map((s) => [s.user_id, { ...JSON.parse(s.data), updatedAt: s.updated_at }]));
+    return json({
+      league: leagueSummary(league, user.id),
+      me: user.id,
+      members: members.results.map((m) => ({
+        id: m.id,
+        nickname: m.nickname,
+        isOwner: m.id === league.owner_id,
+        stats: statsByUser.get(m.id) || null,
+      })),
+      messages: messages.results.reverse().map((m) => ({ id: m.id, text: m.text, at: m.created_at, userId: m.user_id, nickname: m.nickname })),
+      pastSeasons: seasons.results.map((s) => ({ seasonNo: s.season_no, end: s.season_end, results: JSON.parse(s.results) })),
+    });
+  }
+
+  // PATCH /api/leagues/:id {name, exercises} (solo quien la creo; vale a mitad de temporada)
+  if (!sub && method === "PATCH") {
+    if (!isOwner) throw new HttpError(403, "Solo quien creó la liga puede cambiarla");
+    const body = await readJson(request);
+    const name = body.name !== undefined ? cleanText(body.name, 40) : league.name;
+    const exercises = body.exercises !== undefined ? JSON.stringify(cleanExercises(body.exercises)) : league.exercises;
+    await db.prepare("UPDATE leagues SET name = ?, exercises = ? WHERE id = ?").bind(name, exercises, league.id).run();
+    return json(leagueSummary({ ...league, name, exercises }, user.id));
+  }
+
+  // POST /api/leagues/:id/code -> nuevo codigo (el viejo deja de valer)
+  if (sub === "code" && method === "POST") {
+    if (!isOwner) throw new HttpError(403, "Solo quien creó la liga puede cambiar el código");
+    const code = randomCode();
+    await db.prepare("UPDATE leagues SET code = ? WHERE id = ?").bind(code, league.id).run();
+    return json({ code });
+  }
+
+  // DELETE /api/leagues/:id/members/:userId -> echar a alguien o salirse
+  if (sub === "members" && parts[4] && method === "DELETE") {
+    const target = parts[4];
+    if (target !== user.id && !isOwner) throw new HttpError(403, "Solo puedes salirte tú");
+    if (target === league.owner_id) {
+      // Si se va quien la creo, la liga pasa al miembro mas antiguo; si no queda nadie, se borra.
+      const next = await db
+        .prepare("SELECT user_id FROM members WHERE league_id = ? AND user_id != ? ORDER BY joined_at LIMIT 1")
+        .bind(league.id, target)
+        .first();
+      if (next) await db.prepare("UPDATE leagues SET owner_id = ? WHERE id = ?").bind(next.user_id, league.id).run();
+      else {
+        await db.batch(
+          ["leagues WHERE id", "members WHERE league_id", "stats WHERE league_id", "messages WHERE league_id", "nudges WHERE league_id", "seasons WHERE league_id"].map(
+            (t) => db.prepare(`DELETE FROM ${t} = ?`).bind(league.id)
+          )
+        );
+        return json({ ok: true, deleted: true });
+      }
+    }
+    await db.prepare("DELETE FROM members WHERE league_id = ? AND user_id = ?").bind(league.id, target).run();
+    return json({ ok: true });
+  }
+
+  // PUT /api/leagues/:id/stats -> mi resumen de esta temporada
+  if (sub === "stats" && method === "PUT") {
+    const body = await readJson(request);
+    const data = JSON.stringify(body.stats || {});
+    if (data.length > 8000) throw new HttpError(400, "Demasiados datos");
+    await db
+      .prepare("INSERT OR REPLACE INTO stats (league_id, user_id, season_no, data, updated_at) VALUES (?, ?, ?, ?, ?)")
+      .bind(league.id, user.id, league.season_no, data, Date.now())
+      .run();
+    return json({ ok: true, seasonNo: league.season_no });
+  }
+
+  // POST /api/leagues/:id/messages {text}
+  if (sub === "messages" && method === "POST") {
+    const body = await readJson(request);
+    const text = cleanText(body.text);
+    await db
+      .prepare("INSERT INTO messages (league_id, user_id, text, created_at) VALUES (?, ?, ?, ?)")
+      .bind(league.id, user.id, text, Date.now())
+      .run();
+    return json({ ok: true });
+  }
+
+  // POST /api/leagues/:id/nudges {to, text} -> dar un toque
+  if (sub === "nudges" && method === "POST") {
+    const body = await readJson(request);
+    const to = String(body.to || "");
+    if (to === user.id) throw new HttpError(400, "No te puedes dar un toque a ti mismo");
+    await requireMember(db, league.id, to);
+    const recent = await db
+      .prepare("SELECT 1 FROM nudges WHERE from_id = ? AND to_id = ? AND created_at > ?")
+      .bind(user.id, to, Date.now() - 6 * 3600000)
+      .first();
+    if (recent) throw new HttpError(429, "Ya le has dado un toque hace poco. Déjale respirar unas horas 😅");
+    await db
+      .prepare("INSERT INTO nudges (league_id, from_id, to_id, text, created_at) VALUES (?, ?, ?, ?, ?)")
+      .bind(league.id, user.id, to, cleanText(body.text, 140), Date.now())
+      .run();
+    return json({ ok: true });
+  }
+
+  throw new HttpError(404, "No existe");
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/")) {
+      try {
+        return await handleApi(request, env, url.pathname);
+      } catch (e) {
+        if (e instanceof HttpError) return json({ error: e.message }, e.status);
+        return json({ error: "Error del servidor" }, 500);
+      }
+    }
+    return env.ASSETS.fetch(request);
+  },
+};

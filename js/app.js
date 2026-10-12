@@ -6,9 +6,14 @@ const TABS = [
   { id: "history", label: "Historial", icon: "📈" },
   { id: "nutrition", label: "Nutrición", icon: "🍽️" },
   { id: "weight", label: "Peso", icon: "⚖️" },
+  { id: "league", label: "Liga", icon: "🏆" },
   { id: "routine", label: "Rutina", icon: "📋" },
   { id: "settings", label: "Ajustes", icon: "⚙️" },
 ];
+
+// Mismo numero que CACHE_NAME en service-worker.js (se sube en cada
+// publicacion); sale en Ajustes para saber que version tiene cada movil.
+const APP_VERSION = "v34";
 
 const appState = { view: "workout" };
 
@@ -17,11 +22,15 @@ async function init() {
   await initTheme();
   await loadDays();
   initBackNavigation();
+  // Abierta con un enlace de invitacion a una liga: directa a la seccion Liga.
+  if (consumeJoinLinkFromUrl()) appState.view = "league";
   renderNav();
   await renderView();
 
   document.getElementById("burger-btn").addEventListener("click", openBurgerMenu);
   maybeShowRestDayNotice();
+  checkNudges();
+  syncAllLeagues();
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("service-worker.js").catch(() => {});
@@ -72,6 +81,7 @@ async function switchToView(viewId) {
   appState.view = viewId;
   workoutState.activeExerciseId = null;
   historyState.openDate = null;
+  leagueState.openId = null;
   renderNav();
   document.getElementById("view-container").scrollTop = 0;
   await renderView();
@@ -117,6 +127,7 @@ const VIEW_RENDERERS = {
   history: renderHistoryView,
   nutrition: renderNutritionView,
   weight: renderWeightView,
+  league: renderLeagueView,
   routine: renderRoutineView,
   settings: renderSettingsView,
 };
