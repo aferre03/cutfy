@@ -1,13 +1,31 @@
-// Pantalla Rutina: que objetivo de entreno se sigue, cuantos dias se
-// entrena por semana (y como se reparten), y el editor de dias y
-// ejercicios del objetivo activo (antes estaba en Ajustes).
+// Pantalla Rutina: el programa de entreno (objetivo, enfoque, nivel y donde
+// se entrena; ver js/programs.js), cuantos dias se entrena por semana (y
+// como se reparten), y el editor de dias y ejercicios del programa activo.
 
 const routineState = { selectedDayId: null };
 
+function trainingChipsHtml(field, options, current) {
+  return `
+    <div class="choice-row">
+      ${Object.entries(options)
+        .map(
+          ([id, o]) =>
+            `<button class="choice-chip ${id === current ? "active" : ""}" data-tr-field="${field}" data-value="${id}">${
+              o.emoji ? `${o.emoji} ` : ""
+            }${o.label}</button>`
+        )
+        .join("")}
+    </div>
+    <p class="hint">${options[current].desc}</p>
+  `;
+}
+
 async function renderRoutineView(container) {
   const settings = await DB.get("settings", "main");
-  const { goal, daysPerWeek } = settings.training;
+  const training = settings.training;
+  const { daysPerWeek } = training;
   const weekStart = weekStartISO(todayISO());
+  const comeback = comebackActive(training);
 
   const dayIds = getDayIds();
   const dayId = routineState.selectedDayId && dayIds.includes(routineState.selectedDayId)
@@ -36,12 +54,18 @@ async function renderRoutineView(container) {
     .join("");
 
   container.innerHTML = `
-    <h2 class="section-title">🎯 ¿Qué buscas?</h2>
+    <div class="program-summary">
+      <div class="today-kicker">Tu programa</div>
+      <div class="program-summary-title">${programLabel(training)}</div>
+      <p class="hint">Cambia lo que quieras: cada combinación tiene sus propios días, y si vuelves a una anterior la recuperas tal cual la dejaste. Tu historial y el progreso de cada ejercicio se mantienen.</p>
+    </div>
+
+    <h2 class="section-title">🎯 Objetivo</h2>
     <div class="choice-list">
       ${Object.entries(TRAINING_GOALS)
         .map(
           ([id, g]) => `
-        <button class="choice-item ${id === goal ? "active" : ""}" data-goal="${id}">
+        <button class="choice-item ${id === training.goal ? "active" : ""}" data-tr-field="goal" data-value="${id}">
           <span class="choice-item-label">${g.emoji} ${g.label}</span>
           <span class="choice-item-hint">${g.desc}</span>
         </button>
@@ -49,6 +73,21 @@ async function renderRoutineView(container) {
         )
         .join("")}
     </div>
+
+    <h2 class="section-title">🔍 Enfoque</h2>
+    ${trainingChipsHtml("focus", TRAINING_FOCUSES, training.focus)}
+
+    <h2 class="section-title">📈 Nivel</h2>
+    ${trainingChipsHtml("level", TRAINING_LEVELS, training.level)}
+    <label class="check-row comeback-row">
+      <input type="checkbox" id="comeback-toggle" ${comeback ? "checked" : ""} />
+      <span>🔁 Vuelvo tras un parón${
+        comeback ? ` <span class="hint">(hasta el ${formatDateLabel(training.comebackUntil)})</span>` : ""
+      }<br /><span class="hint">Durante ${COMEBACK_DAYS / 7} semanas, una serie menos por ejercicio para volver sin lesionarte.</span></span>
+    </label>
+
+    <h2 class="section-title">📍 Dónde entrenas</h2>
+    ${trainingChipsHtml("place", TRAINING_PLACES, training.place)}
 
     <h2 class="section-title">📅 Días esta semana</h2>
     <div class="choice-row">
@@ -60,10 +99,7 @@ async function renderRoutineView(container) {
       ${[1, 2, 3, 4, 5, 6]
         .map(
           (n) =>
-            `<li class="${n === daysPerWeek ? "active" : ""}"><strong>${n} ${n === 1 ? "día" : "días"}:</strong> ${splitDescription(
-              goal,
-              n
-            )}</li>`
+            `<li class="${n === daysPerWeek ? "active" : ""}"><strong>${n} ${n === 1 ? "día" : "días"}:</strong> ${splitDescription(n)}</li>`
         )
         .join("")}
     </ul>
@@ -86,26 +122,30 @@ async function renderRoutineView(container) {
 
   const rerender = () => renderRoutineView(container);
 
-  container.querySelectorAll("[data-goal]").forEach((btn) => {
+  container.querySelectorAll("[data-tr-field]").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      const newGoal = btn.dataset.goal;
-      if (newGoal === goal) return;
-      const g = TRAINING_GOALS[newGoal];
-      if (
-        !confirm(
-          `¿Cambiar a "${g.label}"? Tendrás sus propios días y ejercicios. Tu historial se queda, y el progreso de cada ejercicio sigue aunque cambies (va por nombre). Puedes volver cuando quieras.`
-        )
-      )
-        return;
-      await ensureProgramDays(newGoal);
+      const field = btn.dataset.trField;
+      const value = btn.dataset.value;
+      if (training[field] === value) return;
+      const next = { ...training, [field]: value };
+      await ensureProgramDays(next);
       const fresh = await DB.get("settings", "main");
-      fresh.training.goal = newGoal;
+      fresh.training = { ...fresh.training, [field]: value };
       fresh.suggestedDayOverride = null;
       await DB.put("settings", fresh);
       await loadDays();
       routineState.selectedDayId = null;
       rerender();
     });
+  });
+
+  document.getElementById("comeback-toggle").addEventListener("change", async (e) => {
+    const fresh = await DB.get("settings", "main");
+    fresh.training.comebackUntil = e.target.checked
+      ? new Date(Date.now() + COMEBACK_DAYS * 86400000).toISOString().slice(0, 10)
+      : null;
+    await DB.put("settings", fresh);
+    rerender();
   });
 
   container.querySelectorAll("[data-days]").forEach((btn) => {

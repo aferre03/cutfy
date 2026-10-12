@@ -776,3 +776,13 @@ body {
   cursor: pointer;
 }
 .league-nick { flex: 1; margin: 0.7rem 0; font-weight: 700; font-size: 1.05rem; }
+.program-summary {
+  background: var(--panel);
+  border: 1px solid var(--accent-dark);
+  border-radius: 14px;
+  padding: 0.9rem 1rem 0.2rem;
+  margin-bottom: 1.2rem;
+}
+.program-summary-title { font-size: 1.1rem; font-weight: 800; margin: 0.25rem 0 0.2rem; line-height: 1.35; }
+.comeback-row { align-items: flex-start; margin-bottom: 1rem; border-bottom: none; }
+.comeback-row input { margin-top: 0.2rem; flex-shrink: 0; }

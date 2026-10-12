@@ -97,10 +97,7 @@ function weekDaysChipsHtml(plan) {
         )
         .join("")}
     </div>
-    <p class="hint">${plan.daysPerWeek} ${plan.daysPerWeek === 1 ? "día" : "días"}: ${splitDescription(
-    plan.goal,
-    plan.daysPerWeek
-  )}</p>
+    <p class="hint">${plan.daysPerWeek} ${plan.daysPerWeek === 1 ? "día" : "días"}: ${splitDescription(plan.daysPerWeek)}</p>
   `;
 }
 
@@ -124,8 +121,7 @@ function openWeekDaysSheet(plan, onChanged) {
 }
 
 function todayHeroHtml(plan, zones = [], showFinish = false) {
-  const goal = TRAINING_GOALS[plan.goal];
-  const goalText = `${goal.emoji} ${goal.label}`;
+  const goalText = programLabel(plan.training);
   const dayText =
     plan.dayNumber <= plan.daysPerWeek ? `Día ${plan.dayNumber} de ${plan.daysPerWeek} esta semana` : "Día extra esta semana";
 
@@ -155,6 +151,11 @@ function todayHeroHtml(plan, zones = [], showFinish = false) {
           ? `<div class="today-zones">💪 Hoy trabajas: <strong>${zones.join(" · ")}</strong></div>`
           : ""
       }
+      ${
+        plan.comeback
+          ? `<div class="today-zones">🔁 Modo vuelta: una serie menos por ejercicio hasta el ${formatDateLabel(plan.training.comebackUntil)}</div>`
+          : ""
+      }
       <div class="today-actions">
         <button class="secondary-btn" id="change-day-btn">🔀 Cambiar día</button>
         <button class="secondary-btn" id="week-days-btn">📅 ${plan.daysPerWeek} días/semana</button>
@@ -176,6 +177,7 @@ async function renderWorkoutView(container) {
   const rows = await Promise.all(
     exercises.map(async (ex) => {
       const view = effectiveExercise(ex);
+      if (plan.comeback) view.plannedSets = Math.max(2, view.plannedSets - 1);
       const done = (await getTodaySets(ex.id, today)).length;
       const complete = done >= view.plannedSets;
       return `
@@ -312,6 +314,8 @@ async function renderLogSetScreen(container, exerciseId) {
   const todaySets = await getTodaySets(exerciseId, today);
   const settings = await DB.get("settings", "main");
   const inCut = isInCut(settings);
+  // "Vuelvo tras un paron": una serie menos por ejercicio unas semanas.
+  if (comebackActive(settings.training)) exercise.plannedSets = Math.max(2, exercise.plannedSets - 1);
   // Kg de la barra/maquina que se suman a lo apuntado (solo discos).
   const base = baseWeightFor(exercise.name, settings.equipmentBase);
   const hintInfo = weightHintInfo(exercise.name, settings.equipmentBase);

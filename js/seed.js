@@ -11,9 +11,9 @@
 const ROUTINE_VERSION = 2;
 
 const SEED_DAYS = [
-  { id: "push", name: "Push", order: 0, program: "athletic", slot: "push" },
-  { id: "pull", name: "Pull", order: 1, program: "athletic", slot: "pull" },
-  { id: "leg", name: "Leg", order: 2, program: "athletic", slot: "leg" },
+  { id: "push", name: "Push", order: 0, program: "athletic|none|intermediate|gym", slot: "push" },
+  { id: "pull", name: "Pull", order: 1, program: "athletic|none|intermediate|gym", slot: "pull" },
+  { id: "leg", name: "Leg", order: 2, program: "athletic|none|intermediate|gym", slot: "leg" },
 ];
 
 function alt(name, overrides = {}) {
@@ -95,11 +95,21 @@ const SEED_SETTINGS = {
   sex: null,
   age: null,
   dietPlan: null, // { goal, sex, age, heightCm, startWeightKg, activity, targetWeightKg, weeklyRateKg, proteinFactor, fatFactor, startDate, acknowledgedRisks }
-  // goal: objetivo de entreno (ver TRAINING_GOALS en programs.js);
-  // daysPerWeek: dias que se van a entrenar esta semana; weekAsked: lunes
-  // de la ultima semana en la que se respondio a "cuantos dias";
-  // generated: objetivos cuyos dias ya se han creado.
-  training: { goal: "athletic", daysPerWeek: 6, weekAsked: null, generated: {} },
+  // Programa de entreno (ver programs.js): goal/focus/level/place eligen la
+  // combinacion; comebackUntil: fecha hasta la que dura "vuelvo tras un
+  // paron"; daysPerWeek: dias que se entrenan esta semana; weekAsked: lunes
+  // de la ultima semana en que se respondio; generated: combinaciones cuyos
+  // dias ya se han creado.
+  training: {
+    goal: "athletic",
+    focus: "none",
+    level: "intermediate",
+    place: "gym",
+    comebackUntil: null,
+    daysPerWeek: 6,
+    weekAsked: null,
+    generated: {},
+  },
 };
 
 async function ensureSeeded() {
@@ -131,22 +141,44 @@ async function migrateSetNames() {
   }
 }
 
-/** Paso a programas por objetivo: los dias que ya existian (el PPL de
- * siempre y los que cada uno haya creado) pasan a ser del objetivo
- * atletico, y se crean los Upper/Lower/Full Body que le faltan. */
+/** Objetivos antiguos (antes de separar objetivo/enfoque/nivel/lugar) y
+ * la combinacion a la que equivalen. */
+const OLD_TRAINING_GOALS = {
+  athletic: {},
+  glutes: { focus: "glutes" },
+  arms: { focus: "arms" },
+  powerlifting: { goal: "strength" },
+  hiit: { goal: "conditioning" },
+};
+
+function migratedTraining(oldGoal) {
+  return { ...DEFAULT_TRAINING, ...(OLD_TRAINING_GOALS[oldGoal] || {}) };
+}
+
+/** Paso a programas: los dias que ya existian conservan todo, solo se les
+ * pone el programa (combinacion) al que pertenecen; y se crean los dias
+ * que le falten al programa elegido. */
 async function migrateTraining() {
   const settings = await DB.get("settings", "main");
   if (!settings.training) {
     settings.training = { ...SEED_SETTINGS.training, generated: {} };
-    await DB.put("settings", settings);
+  } else if (!settings.training.focus) {
+    // Formato antiguo: un solo "goal" con todo mezclado.
+    const old = settings.training;
+    const generated = {};
+    for (const k of Object.keys(old.generated || {})) generated[programKey(migratedTraining(k))] = true;
+    settings.training = { ...old, ...migratedTraining(old.goal), comebackUntil: null, generated };
   }
+  await DB.put("settings", settings);
+
   for (const day of await DB.getAll("days")) {
-    if (day.program) continue;
-    day.program = "athletic";
-    day.slot = ["push", "pull", "leg"].includes(day.id) ? day.id : null;
+    if (day.program && day.program.includes("|")) continue;
+    // Sin programa = PPL de siempre (o dias propios); con uno antiguo, su equivalente.
+    day.program = programKey(migratedTraining(day.program || "athletic"));
+    if (day.slot === undefined) day.slot = ["push", "pull", "leg"].includes(day.id) ? day.id : null;
     await DB.put("days", day);
   }
-  await ensureProgramDays(settings.training.goal);
+  await ensureProgramDays(settings.training);
 }
 
 /** Anade a ejercicios ya guardados los campos incorporados despues del

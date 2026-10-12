@@ -1,6 +1,11 @@
-// Programas de entreno: cada persona elige un objetivo (atletico, gluteo,
-// brazos, fuerza, quemar grasa) y cuantos dias va a entrenar ESA semana, y
-// la app reparte los entrenos segun los dias:
+// Programas de entreno. Se eligen cuatro cosas que se combinan:
+//   - Objetivo: atletico, hipertrofia, fuerza, powerbuilding, tonificacion,
+//     acondicionamiento (fuerza + HIIT).
+//   - Enfoque (opcional): gluteo y pierna, brazos, hombros y pecho, espalda.
+//   - Nivel: principiante, intermedio, avanzado (+ "vuelvo tras un paron",
+//     que baja las series unas semanas; ver comebackActive).
+//   - Donde: gimnasio o casa (mancuernas, banco y barra de dominadas).
+// Y cada semana, cuantos dias se entrena; los entrenos se reparten asi:
 //   1 dia  -> Full Body
 //   2 dias -> Full Body A / Full Body B
 //   3 dias -> Upper / Lower / Full Body
@@ -9,12 +14,17 @@
 //   6 dias -> Push / Pull / Leg x2
 // La idea de fondo: cada musculo ~2 veces por semana siempre que se pueda.
 //
-// Cada objetivo tiene sus propios dias (en la store `days`, con `program`
-// y `slot`) que se crean la primera vez que se elige ese objetivo y luego
-// son editables como cualquier otro dia. El PPL de siempre (push/pull/leg)
-// es el del objetivo atletico. El progreso de cada ejercicio va por nombre,
-// asi que si "Sentadilla en la hack" sale en Leg y en Lower, comparte
-// historial.
+// Cada dia se monta con "patrones" de movimiento (press de pecho, remo,
+// sentadilla...) y para cada patron se elige el ejercicio segun donde se
+// entrena, el nivel y el objetivo (en fuerza, los basicos con barra). Las
+// series y reps salen del objetivo y el nivel; el enfoque anade ejercicios
+// y series de su zona.
+//
+// Cada combinacion tiene sus propios dias (store `days`, con `program` =
+// clave de la combinacion y `slot`), que se crean la primera vez que se
+// elige y luego son editables. El PPL de siempre (push/pull/leg) es el de
+// "Atletico, sin enfoque, intermedio, gimnasio". El progreso de cada
+// ejercicio va por nombre, asi que se mantiene al cambiar de programa.
 
 const SLOT_ORDER = ["push", "pull", "leg", "upper", "lower", "full_a", "full_b"];
 
@@ -27,7 +37,7 @@ const SPLITS = {
   6: ["push", "pull", "leg", "push", "pull", "leg"],
 };
 
-const DEFAULT_SLOT_LABELS = {
+const SLOT_LABELS = {
   push: "Push",
   pull: "Pull",
   leg: "Leg",
@@ -37,355 +47,272 @@ const DEFAULT_SLOT_LABELS = {
   full_b: "Full Body B",
 };
 
+const TRAINING_GOALS = {
+  athletic: {
+    label: "Atlético",
+    emoji: "🏃",
+    desc: "Cuerpo equilibrado: músculo en todo el cuerpo y algo de fuerza.",
+    main: { sets: 3, lo: 6, hi: 10, rest: 150 },
+    acc: { sets: 3, lo: 10, hi: 15, rest: 90 },
+    maxExercises: 7,
+  },
+  hypertrophy: {
+    label: "Hipertrofia",
+    emoji: "🦍",
+    desc: "Ganar el máximo músculo: más volumen y más ejercicios de aislamiento.",
+    main: { sets: 4, lo: 8, hi: 12, rest: 120 },
+    acc: { sets: 3, lo: 12, hi: 15, rest: 75 },
+    maxExercises: 8,
+  },
+  strength: {
+    label: "Fuerza",
+    emoji: "🏋️",
+    desc: "Levantar lo máximo posible: básicos con barra, pocas reps (3-5) y descansos largos.",
+    main: { sets: 5, lo: 3, hi: 5, rest: 240 },
+    acc: { sets: 3, lo: 6, hi: 10, rest: 120 },
+    maxExercises: 5,
+    barbellMains: true,
+  },
+  powerbuilding: {
+    label: "Powerbuilding",
+    emoji: "⚡",
+    desc: "Fuerza y estética a la vez: básicos pesados con barra y después trabajo de músculo.",
+    main: { sets: 4, lo: 4, hi: 6, rest: 210 },
+    acc: { sets: 3, lo: 8, hi: 12, rest: 90 },
+    maxExercises: 7,
+    barbellMains: true,
+  },
+  toning: {
+    label: "Tonificación",
+    emoji: "✨",
+    desc: "Definir sin ganar mucho volumen: reps altas (12-20), poco descanso y algo de abdomen.",
+    main: { sets: 3, lo: 12, hi: 15, rest: 75 },
+    acc: { sets: 3, lo: 15, hi: 20, rest: 45 },
+    maxExercises: 7,
+    extraCore: true,
+  },
+  conditioning: {
+    label: "Acondicionamiento",
+    emoji: "🔥",
+    desc: "Fuerza con descansos cortos y un HIIT al final de cada día. Ojo: la grasa se pierde sobre todo con la dieta; esto ayuda a gastar más y a la resistencia.",
+    main: { sets: 3, lo: 10, hi: 12, rest: 60 },
+    acc: { sets: 2, lo: 12, hi: 15, rest: 45 },
+    maxExercises: 6,
+    finisher: true,
+  },
+};
+
+const TRAINING_FOCUSES = {
+  none: { label: "Sin enfoque", emoji: "⚖️", desc: "Todo el cuerpo por igual." },
+  glutes: { label: "Glúteo y pierna", emoji: "🍑", desc: "Más volumen y frecuencia para glúteo y pierna." },
+  arms: { label: "Brazos", emoji: "💪", desc: "Más series de bíceps y tríceps." },
+  shoulders_chest: { label: "Hombros y pecho", emoji: "🛡️", desc: "Hombros anchos y pecho: la forma de V por delante." },
+  back: { label: "Espalda", emoji: "🦅", desc: "Espalda ancha y gruesa: más jalones y remos." },
+};
+
+const TRAINING_LEVELS = {
+  beginner: { label: "Principiante", desc: "Menos de 1 año: pocos ejercicios, más máquinas, técnica primero." },
+  intermediate: { label: "Intermedio", desc: "1-3 años entrenando con constancia." },
+  advanced: { label: "Avanzado", desc: "Más de 3 años: más volumen y series al fallo." },
+};
+
+const TRAINING_PLACES = {
+  gym: { label: "Gimnasio", emoji: "🏢", desc: "Con máquinas, poleas y barras." },
+  home: { label: "Casa", emoji: "🏠", desc: "Con mancuernas, un banco y una barra de dominadas." },
+};
+
+const COMEBACK_DAYS = 21;
+
 const LAT = "Elevación lateral (mancuerna ligera o cable)";
 const TRI_OH = "Extensión tríceps encima cabeza (cuerda en polea)";
 const TRI_ONE = "Extensión tríceps una mano (cuerda en polea)";
 
-/** Ejercicio de plantilla: nombre, series, reps min-max, descanso (s), nota. */
-function tx(name, plannedSets, repsLow, repsHigh, defaultRestSeconds, note = "") {
-  return { name, plannedSets, repsLow, repsHigh, defaultRestSeconds, note };
+/** Para cada patron de movimiento, que ejercicio usar: en gimnasio, en
+ * gimnasio con barra (objetivos de fuerza, solo en los principales), en
+ * gimnasio para principiantes, y en casa (null = no se hace en casa). */
+const PATTERNS = {
+  squat: { gym: "Sentadilla en la hack", barbell: "Sentadilla con barra", beginner: "Prensa (leg press)", home: "Sentadilla goblet" },
+  hinge: { gym: "Peso muerto rumano", barbell: "Peso muerto", beginner: "Peso muerto rumano con mancuernas", home: "Peso muerto rumano con mancuernas" },
+  hip_thrust: { gym: "Hip thrust con barra", beginner: "Hip thrust en máquina", home: "Puente de glúteo con mancuerna" },
+  lunge: { gym: "Sentadilla búlgara", beginner: "Zancadas", home: "Sentadilla búlgara" },
+  knee_ext: { gym: "Extensión de pierna", home: null },
+  knee_flex: { gym: "Seated leg curl", home: "Peso muerto rumano a una pierna" },
+  calves: { gym: "Gemelos", home: "Gemelo a una pierna con mancuerna" },
+  abductor: { gym: "Abductor", home: "Puente de glúteo con banda" },
+  glute_iso: { gym: "Patada de glúteo en polea", home: "Puente de glúteo con banda" },
+  chest_press: { gym: "Press pecho en máquina", barbell: "Press banca con barra", home: "Press banca con mancuernas" },
+  chest_upper: { gym: "Press inclinado mancuernas", barbell: "Press inclinado con barra", home: "Flexiones" },
+  chest_fly: { gym: "Pec deck", home: "Aperturas con mancuernas" },
+  shoulder_press: { gym: "Shoulder press en máquina", barbell: "Press militar con barra", home: "Press militar mancuernas" },
+  lateral_raise: { gym: LAT, home: "Elevación lateral con mancuernas" },
+  rear_delt: { gym: "Face pull", home: "Pájaros con mancuernas" },
+  vertical_pull: { gym: "Jalón triángulo", barbell: "Dominadas", home: "Dominadas" },
+  vertical_pull_wide: { gym: "Jalón agarre ancho", home: "Dominadas asistidas" },
+  horizontal_pull: { gym: "Remo pecho apoyado", barbell: "Remo con barra", home: "Remo con mancuerna a una mano" },
+  horizontal_pull_cable: { gym: "Remo sentado triángulo", home: "Remo con mancuerna a una mano" },
+  biceps: { gym: "Bíceps con cuerda", home: "Curl con mancuernas" },
+  biceps_hammer: { gym: "Curl martillo", home: "Curl martillo" },
+  triceps: { gym: TRI_OH, home: "Extensión tríceps con mancuerna" },
+  triceps_2: { gym: TRI_ONE, home: "Fondos en banco" },
+  core: { gym: "Rueda abdominal", home: "Plancha" },
+};
+
+/** Patrones de cada dia; con "*" los principales (multiarticulares). */
+const SLOT_PATTERNS = {
+  push: ["chest_press*", "shoulder_press*", "chest_fly", "lateral_raise", "triceps", "triceps_2"],
+  pull: ["horizontal_pull*", "vertical_pull*", "horizontal_pull_cable", "rear_delt", "biceps", "biceps_hammer"],
+  leg: ["squat*", "hinge*", "hip_thrust", "knee_ext", "knee_flex", "calves", "abductor"],
+  upper: ["chest_press*", "horizontal_pull*", "shoulder_press", "vertical_pull", "lateral_raise", "biceps", "triceps"],
+  lower: ["squat*", "hinge*", "hip_thrust", "knee_ext", "knee_flex", "calves"],
+  full_a: ["squat*", "chest_press*", "horizontal_pull*", "knee_flex", "lateral_raise", "biceps"],
+  full_b: ["hinge*", "chest_upper*", "vertical_pull*", "hip_thrust", "shoulder_press", "triceps"],
+};
+
+const LOWER_SLOTS = ["leg", "lower"];
+const UPPER_SLOTS = ["push", "pull", "upper"];
+
+/** Lo que anade cada enfoque a cada dia: `front` = principales que van
+ * delante, `add` = accesorios que entran antes que los normales (para que
+ * no se queden fuera por el limite de ejercicios), `boost` = patrones con
+ * una serie mas. */
+function focusRules(focus, slot) {
+  const isLower = LOWER_SLOTS.includes(slot);
+  const isFull = slot.startsWith("full");
+  switch (focus) {
+    case "glutes":
+      if (isLower || isFull) return { front: ["hip_thrust"], add: ["lunge", "abductor", "glute_iso"], boost: ["hip_thrust", "hinge"] };
+      return { add: [slot === "pull" ? "abductor" : "glute_iso"] };
+    case "arms":
+      if (isLower) return { add: ["biceps", "triceps"] };
+      return { add: ["biceps", "triceps", "biceps_hammer", "triceps_2"], boost: ["biceps", "triceps"] };
+    case "shoulders_chest":
+      if (isLower) return { add: ["lateral_raise"] };
+      if (slot === "pull") return { add: ["rear_delt"], boost: ["rear_delt"] };
+      return { add: ["lateral_raise", "chest_upper", "rear_delt"], boost: ["lateral_raise", "chest_press"] };
+    case "back":
+      if (isLower) return { add: ["rear_delt"] };
+      if (slot === "push") return { add: ["horizontal_pull_cable"] };
+      return { add: ["vertical_pull_wide", "horizontal_pull_cable", "rear_delt"], boost: ["horizontal_pull", "vertical_pull"] };
+    default:
+      return {};
+  }
+}
+
+function pickExercise(pattern, { place, level, main, barbellMains }) {
+  const p = PATTERNS[pattern];
+  if (!p) return null;
+  if (place === "home") return p.home;
+  if (main && barbellMains && p.barbell && level !== "beginner") return p.barbell;
+  if (level === "beginner" && p.beginner) return p.beginner;
+  return p.gym;
+}
+
+/** Ejercicios de un dia para una combinacion de objetivo/enfoque/nivel/lugar. */
+function buildDayTemplate(slot, t) {
+  const goal = TRAINING_GOALS[t.goal];
+  const rules = focusRules(t.focus, slot);
+  const base = SLOT_PATTERNS[slot].map((p) => ({ pattern: p.replace("*", ""), main: p.endsWith("*") }));
+  const mains = base.filter((e) => e.main);
+  const accs = base.filter((e) => !e.main);
+  const front = (rules.front || []).map((pattern) => ({ pattern, main: true }));
+  const added = (rules.add || []).map((pattern) => ({ pattern, main: false }));
+  if (goal.extraCore) added.push({ pattern: "core", main: false });
+
+  let maxExercises = goal.maxExercises;
+  if (t.level === "beginner") maxExercises = Math.min(maxExercises, 5);
+  if (t.level === "advanced") maxExercises += 1;
+  if (goal.finisher) maxExercises -= 1; // deja hueco al HIIT
+
+  const out = [];
+  const seen = new Set();
+  for (const entry of [...front, ...mains, ...added, ...accs]) {
+    if (out.length >= maxExercises) break;
+    const name = pickExercise(entry.pattern, { place: t.place, level: t.level, main: entry.main, barbellMains: goal.barbellMains });
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+
+    const scheme = entry.main ? goal.main : goal.acc;
+    let sets = scheme.sets;
+    let { lo, hi } = scheme;
+    let note = "";
+    if (t.level === "beginner") {
+      sets = Math.min(sets, 3);
+      if (lo < 6) {
+        lo = 6;
+        hi = 8;
+      }
+      if (entry.main) note = "Técnica primero: deja 2-3 reps en recámara";
+    } else if (t.level === "advanced") {
+      if (entry.main) sets += 1;
+      else note = "Última serie al fallo";
+    }
+    if ((rules.boost || []).includes(entry.pattern)) sets += 1;
+    out.push({ name, plannedSets: sets, repsLow: lo, repsHigh: hi, defaultRestSeconds: scheme.rest, note });
+  }
+
+  if (goal.finisher) {
+    const hiit =
+      t.place === "home"
+        ? "HIIT: burpees"
+        : { push: "HIIT: burpees", pull: "HIIT: kettlebell swing", full_a: "HIIT: kettlebell swing" }[slot] || "HIIT: bici sprints";
+    out.push({
+      name: hiit,
+      plannedSets: t.level === "beginner" ? 5 : 8,
+      repsLow: 15,
+      repsHigh: 20,
+      defaultRestSeconds: 40,
+      note: "Rondas de 20 s a tope / 40 s suave. Reps = repeticiones o segundos, peso 0",
+    });
+  }
+  return out;
 }
 
 /** Plantilla de un dia del PPL de fabrica, sacada de SEED_EXERCISES. */
 function seedDayTemplate(dayId) {
   return SEED_EXERCISES.filter((e) => e.dayId === dayId)
     .sort((a, b) => a.order - b.order)
-    .map((e) => tx(e.name, e.plannedSets, e.repsLow, e.repsHigh, e.defaultRestSeconds, e.note || ""));
+    .map((e) => ({
+      name: e.name,
+      plannedSets: e.plannedSets,
+      repsLow: e.repsLow,
+      repsHigh: e.repsHigh,
+      defaultRestSeconds: e.defaultRestSeconds,
+      note: e.note || "",
+    }));
 }
 
-const TRAINING_GOALS = {
-  athletic: {
-    label: "Atlético",
-    emoji: "🏃",
-    desc: "Cuerpo equilibrado: músculo en todo el cuerpo y algo de fuerza. Hipertrofia de 6 a 15 reps.",
-    templates: {
-      push: () => seedDayTemplate("push"),
-      pull: () => seedDayTemplate("pull"),
-      leg: () => seedDayTemplate("leg"),
-      upper: () => [
-        tx("Press pecho en máquina", 3, 8, 10, 150),
-        tx("Remo pecho apoyado", 3, 8, 10, 120),
-        tx("Shoulder press en máquina", 3, 10, 12, 120),
-        tx("Jalón triángulo", 3, 10, 12, 90),
-        tx(LAT, 3, 12, 15, 90),
-        tx("Bíceps con cuerda", 2, 10, 15, 60),
-        tx(TRI_OH, 2, 10, 15, 60),
-      ],
-      lower: () => [
-        tx("Sentadilla en la hack", 3, 6, 10, 180),
-        tx("Seated leg curl", 3, 10, 15, 120),
-        tx("Hip thrust en máquina", 3, 8, 12, 150),
-        tx("Extensión de pierna", 3, 10, 15, 90),
-        tx("Abductor", 2, 15, 20, 60),
-        tx("Gemelos", 3, 10, 15, 90),
-      ],
-      full_a: () => [
-        tx("Sentadilla en la hack", 3, 6, 10, 180),
-        tx("Press pecho en máquina", 3, 8, 10, 150),
-        tx("Remo pecho apoyado", 3, 8, 10, 120),
-        tx("Seated leg curl", 2, 10, 15, 90),
-        tx(LAT, 2, 12, 15, 60),
-        tx("Bíceps con cuerda", 2, 10, 15, 60),
-      ],
-      full_b: () => [
-        tx("Prensa (leg press)", 3, 8, 12, 150),
-        tx("Press inclinado mancuernas", 3, 8, 12, 120),
-        tx("Jalón triángulo", 3, 10, 12, 90),
-        tx("Hip thrust en máquina", 3, 8, 12, 120),
-        tx("Shoulder press en máquina", 2, 10, 12, 90),
-        tx(TRI_ONE, 2, 10, 15, 60),
-      ],
-    },
-  },
+const DEFAULT_TRAINING = { goal: "athletic", focus: "none", level: "intermediate", place: "gym" };
 
-  glutes: {
-    label: "Enfoque glúteo",
-    emoji: "🍑",
-    desc: "Glúteo y pierna como prioridad (más volumen y frecuencia), manteniendo el tren superior.",
-    slotLabels: { leg: "Glúteo y pierna", lower: "Glúteo (Lower)" },
-    templates: {
-      push: () => [
-        tx("Press pecho en máquina", 3, 8, 12, 120),
-        tx("Shoulder press en máquina", 3, 10, 12, 90),
-        tx(LAT, 3, 12, 15, 60),
-        tx(TRI_ONE, 2, 10, 15, 60),
-        tx("Patada de glúteo en polea", 3, 12, 15, 60),
-      ],
-      pull: () => [
-        tx("Jalón triángulo", 3, 10, 12, 90),
-        tx("Remo sentado triángulo", 3, 10, 12, 90),
-        tx("Face pull", 2, 15, 20, 60),
-        tx("Bíceps con cuerda", 2, 10, 15, 60),
-        tx("Abductor", 3, 15, 20, 60),
-      ],
-      leg: () => [
-        tx("Hip thrust con barra", 4, 8, 12, 150),
-        tx("Sentadilla búlgara", 3, 8, 12, 120, "Torso un poco inclinado = más glúteo"),
-        tx("Peso muerto rumano", 3, 8, 10, 150),
-        tx("Abductor", 3, 15, 20, 60),
-        tx("Patada de glúteo en polea", 3, 12, 15, 60),
-        tx("Seated leg curl", 2, 10, 15, 90),
-      ],
-      upper: () => [
-        tx("Press pecho en máquina", 3, 8, 12, 120),
-        tx("Remo pecho apoyado", 3, 8, 12, 120),
-        tx("Jalón triángulo", 3, 10, 12, 90),
-        tx("Shoulder press en máquina", 2, 10, 12, 90),
-        tx(LAT, 2, 12, 15, 60),
-      ],
-      lower: () => [
-        tx("Hip thrust con barra", 4, 8, 12, 150),
-        tx("Sentadilla en la hack", 3, 8, 12, 150),
-        tx("Peso muerto rumano", 3, 8, 10, 150),
-        tx("Abductor", 3, 15, 20, 60),
-        tx("Patada de glúteo en polea", 3, 12, 15, 60),
-        tx("Gemelos", 2, 10, 15, 60),
-      ],
-      full_a: () => [
-        tx("Hip thrust con barra", 4, 8, 12, 150),
-        tx("Sentadilla en la hack", 3, 8, 12, 150),
-        tx("Press pecho en máquina", 3, 8, 12, 120),
-        tx("Jalón triángulo", 3, 10, 12, 90),
-        tx("Abductor", 3, 15, 20, 60),
-      ],
-      full_b: () => [
-        tx("Peso muerto rumano", 3, 8, 10, 150),
-        tx("Sentadilla búlgara", 3, 8, 12, 120),
-        tx("Remo pecho apoyado", 3, 8, 12, 120),
-        tx("Shoulder press en máquina", 2, 10, 12, 90),
-        tx("Patada de glúteo en polea", 3, 12, 15, 60),
-      ],
-    },
-  },
-
-  arms: {
-    label: "Enfoque brazos",
-    emoji: "💪",
-    desc: "Brazos, hombros y pecho como prioridad (más series de bíceps y tríceps), sin abandonar la pierna.",
-    templates: {
-      push: () => [
-        tx("Press pecho en máquina", 3, 8, 10, 150),
-        tx("Press inclinado mancuernas", 3, 8, 12, 120),
-        tx("Shoulder press en máquina", 3, 10, 12, 120),
-        tx(LAT, 3, 12, 15, 60),
-        tx(TRI_OH, 3, 10, 12, 60),
-        tx(TRI_ONE, 3, 10, 15, 60),
-      ],
-      pull: () => [
-        tx("Jalón triángulo", 3, 10, 12, 90),
-        tx("Remo pecho apoyado", 3, 8, 10, 120),
-        tx("Face pull", 2, 15, 20, 60),
-        tx("Curl con barra Z", 3, 8, 12, 90),
-        tx("Curl martillo", 3, 10, 12, 60),
-        tx("Bíceps máquina", 2, 12, 15, 60),
-      ],
-      leg: () => [
-        tx("Sentadilla en la hack", 3, 6, 10, 180),
-        tx("Seated leg curl", 3, 10, 15, 120),
-        tx("Extensión de pierna", 3, 10, 15, 90),
-        tx("Hip thrust en máquina", 2, 8, 12, 120),
-        tx("Gemelos", 3, 10, 15, 60),
-      ],
-      upper: () => [
-        tx("Press pecho en máquina", 3, 8, 10, 150),
-        tx("Remo pecho apoyado", 3, 8, 10, 120),
-        tx("Shoulder press en máquina", 2, 10, 12, 90),
-        tx("Jalón triángulo", 2, 10, 12, 90),
-        tx("Curl con barra Z", 3, 8, 12, 60),
-        tx(TRI_OH, 3, 10, 12, 60),
-        tx(LAT, 2, 12, 15, 60),
-      ],
-      lower: () => [
-        tx("Sentadilla en la hack", 3, 6, 10, 180),
-        tx("Seated leg curl", 3, 10, 15, 120),
-        tx("Extensión de pierna", 2, 10, 15, 90),
-        tx("Gemelos", 3, 10, 15, 60),
-        tx("Curl martillo", 2, 10, 12, 60),
-        tx(TRI_ONE, 2, 10, 15, 60),
-      ],
-      full_a: () => [
-        tx("Sentadilla en la hack", 3, 6, 10, 180),
-        tx("Press pecho en máquina", 3, 8, 10, 150),
-        tx("Remo pecho apoyado", 3, 8, 10, 120),
-        tx("Curl con barra Z", 3, 8, 12, 60),
-        tx(TRI_OH, 3, 10, 12, 60),
-      ],
-      full_b: () => [
-        tx("Prensa (leg press)", 3, 8, 12, 150),
-        tx("Press inclinado mancuernas", 3, 8, 12, 120),
-        tx("Jalón triángulo", 3, 10, 12, 90),
-        tx("Curl martillo", 3, 10, 12, 60),
-        tx(TRI_ONE, 3, 10, 15, 60),
-        tx(LAT, 2, 12, 15, 60),
-      ],
-    },
-  },
-
-  powerlifting: {
-    label: "Fuerza (powerlifting)",
-    emoji: "🏋️",
-    desc: "Levantar lo máximo posible en sentadilla, banca y peso muerto: pocas reps (2-5), mucho peso y descansos largos.",
-    slotLabels: { push: "Día de banca", pull: "Día de peso muerto", leg: "Día de sentadilla" },
-    templates: {
-      push: () => [
-        tx("Press banca con barra", 5, 3, 5, 240),
-        tx("Press banca pausado", 3, 4, 6, 180, "1 s de pausa en el pecho"),
-        tx("Press militar con barra", 3, 5, 8, 150),
-        tx("Remo con barra", 3, 6, 8, 120),
-        tx("Extensión tríceps en polea", 3, 10, 12, 90),
-      ],
-      pull: () => [
-        tx("Peso muerto", 4, 2, 5, 300),
-        tx("Peso muerto rumano", 3, 6, 8, 180),
-        tx("Dominadas", 3, 5, 8, 150),
-        tx("Remo con barra", 3, 6, 8, 120),
-        tx("Curl con barra Z", 2, 8, 12, 60),
-      ],
-      leg: () => [
-        tx("Sentadilla con barra", 5, 3, 5, 300),
-        tx("Sentadilla pausada", 3, 3, 5, 180, "2 s de pausa abajo"),
-        tx("Prensa (leg press)", 3, 8, 10, 150),
-        tx("Seated leg curl", 3, 8, 12, 90),
-        tx("Rueda abdominal", 3, 8, 12, 60),
-      ],
-      upper: () => [
-        tx("Press banca con barra", 4, 3, 5, 240),
-        tx("Remo con barra", 4, 5, 8, 150),
-        tx("Press militar con barra", 3, 5, 8, 150),
-        tx("Dominadas", 3, 5, 8, 120),
-        tx("Extensión tríceps en polea", 2, 10, 12, 60),
-      ],
-      lower: () => [
-        tx("Sentadilla con barra", 4, 3, 5, 300),
-        tx("Peso muerto", 3, 2, 4, 300),
-        tx("Seated leg curl", 3, 8, 12, 90),
-        tx("Rueda abdominal", 3, 8, 12, 60),
-      ],
-      full_a: () => [
-        tx("Sentadilla con barra", 4, 3, 5, 300),
-        tx("Press banca con barra", 4, 3, 5, 240),
-        tx("Remo con barra", 3, 6, 8, 120),
-        tx("Rueda abdominal", 2, 8, 12, 60),
-      ],
-      full_b: () => [
-        tx("Peso muerto", 3, 2, 4, 300),
-        tx("Press banca pausado", 3, 4, 6, 180),
-        tx("Press militar con barra", 3, 5, 8, 150),
-        tx("Dominadas", 3, 5, 8, 120),
-      ],
-    },
-  },
-
-  hiit: {
-    label: "Quemar grasa (fuerza + HIIT)",
-    emoji: "🔥",
-    desc: "Fuerza con descansos cortos y un finisher de HIIT al final de cada día. En los HIIT, apunta las reps (o segundos) con peso 0.",
-    templates: {
-      push: () => [
-        tx("Press pecho en máquina", 3, 10, 12, 75),
-        tx("Shoulder press en máquina", 3, 10, 12, 75),
-        tx("Fondos en máquina", 3, 10, 15, 60),
-        tx(LAT, 2, 12, 15, 45),
-        tx("HIIT: burpees", 6, 10, 15, 30, "Rondas de 20 s a tope / 40 s suave"),
-      ],
-      pull: () => [
-        tx("Jalón triángulo", 3, 10, 12, 75),
-        tx("Remo sentado triángulo", 3, 10, 12, 75),
-        tx("Face pull", 2, 15, 20, 45),
-        tx("Bíceps con cuerda", 2, 12, 15, 45),
-        tx("HIIT: kettlebell swing", 6, 15, 20, 30),
-      ],
-      leg: () => [
-        tx("Prensa (leg press)", 3, 10, 12, 90),
-        tx("Peso muerto rumano", 3, 10, 12, 90),
-        tx("Zancadas", 3, 10, 12, 60),
-        tx("Gemelos", 2, 12, 15, 45),
-        tx("HIIT: bici sprints", 8, 20, 30, 40, "Reps = segundos de sprint"),
-      ],
-      upper: () => [
-        tx("Press pecho en máquina", 3, 10, 12, 75),
-        tx("Remo pecho apoyado", 3, 10, 12, 75),
-        tx("Shoulder press en máquina", 2, 10, 12, 60),
-        tx("Jalón triángulo", 2, 10, 12, 60),
-        tx("HIIT: burpees", 6, 10, 15, 30, "Rondas de 20 s a tope / 40 s suave"),
-      ],
-      lower: () => [
-        tx("Sentadilla goblet", 3, 10, 15, 75),
-        tx("Peso muerto rumano", 3, 10, 12, 90),
-        tx("Zancadas", 3, 10, 12, 60),
-        tx("Hip thrust en máquina", 2, 10, 15, 60),
-        tx("HIIT: bici sprints", 8, 20, 30, 40, "Reps = segundos de sprint"),
-      ],
-      full_a: () => [
-        tx("Sentadilla goblet", 3, 10, 15, 60),
-        tx("Press pecho en máquina", 3, 10, 12, 60),
-        tx("Remo sentado triángulo", 3, 10, 12, 60),
-        tx("Hip thrust en máquina", 2, 10, 15, 60),
-        tx("HIIT: kettlebell swing", 6, 15, 20, 30),
-      ],
-      full_b: () => [
-        tx("Prensa (leg press)", 3, 10, 12, 60),
-        tx("Press inclinado mancuernas", 3, 10, 12, 60),
-        tx("Jalón triángulo", 3, 10, 12, 60),
-        tx("Zancadas", 2, 10, 12, 60),
-        tx("HIIT: bici sprints", 8, 20, 30, 40, "Reps = segundos de sprint"),
-      ],
-    },
-  },
-};
-
-/** Alternativas por nombre de ejercicio (ademas de las del PPL de fabrica). */
-const EXTRA_ALTERNATIVES = {
-  "Press inclinado mancuernas": ["Press inclinado en máquina", "Press inclinado con barra"],
-  "Prensa (leg press)": ["Sentadilla en la hack", "Sentadilla goblet"],
-  "Hip thrust con barra": ["Hip thrust en máquina", "Puente de glúteo con mancuerna"],
-  "Sentadilla búlgara": ["Zancadas", "Step-up al cajón"],
-  "Peso muerto rumano": ["Peso muerto rumano con mancuernas", "Buenos días"],
-  "Patada de glúteo en polea": ["Patada de glúteo en máquina", "Hiperextensión enfocada a glúteo"],
-  "Curl con barra Z": ["Curl con mancuernas", "Bíceps máquina"],
-  "Curl martillo": ["Curl martillo en polea con cuerda", "Curl cruzado"],
-  "Press banca con barra": ["Press banca con mancuernas", "Press pecho en máquina"],
-  "Press banca pausado": ["Press banca agarre cerrado", "Press banca con mancuernas"],
-  "Press militar con barra": ["Press militar mancuernas", "Shoulder press en máquina"],
-  "Remo con barra": ["Remo pecho apoyado", "Remo con mancuerna a una mano"],
-  "Peso muerto": ["Peso muerto sumo", "Peso muerto con trap bar"],
-  Dominadas: ["Jalón agarre ancho", "Dominadas asistidas"],
-  "Sentadilla con barra": ["Sentadilla en la hack", "Sentadilla frontal"],
-  "Sentadilla pausada": ["Sentadilla frontal", "Sentadilla en la hack"],
-  "Extensión tríceps en polea": ["Press francés", "Fondos en máquina"],
-  "Rueda abdominal": ["Plancha", "Crunch en polea"],
-  "Fondos en máquina": ["Fondos en paralelas", "Extensión tríceps en polea"],
-  Zancadas: ["Sentadilla búlgara", "Step-up al cajón"],
-  "Sentadilla goblet": ["Prensa (leg press)", "Sentadilla en la hack"],
-  "HIIT: burpees": ["HIIT: comba", "HIIT: mountain climbers"],
-  "HIIT: kettlebell swing": ["HIIT: thrusters con mancuernas", "HIIT: burpees"],
-  "HIIT: bici sprints": ["HIIT: remo ergómetro sprints", "HIIT: cinta en cuesta sprints"],
-};
-
-function alternativesFor(name) {
-  const seed = SEED_EXERCISES.find((e) => e.name === name);
-  if (seed) return seed.alternatives.map((a) => ({ ...a }));
-  return (EXTRA_ALTERNATIVES[name] || []).map((n) => ({ name: n }));
+/** Clave del programa (combinacion elegida): es el `program` de sus dias. */
+function programKey(t) {
+  return [t.goal, t.focus, t.level, t.place].join("|");
 }
 
-function slotLabel(goal, slot) {
-  return TRAINING_GOALS[goal]?.slotLabels?.[slot] || DEFAULT_SLOT_LABELS[slot] || slot;
+const DEFAULT_PROGRAM = programKey(DEFAULT_TRAINING);
+
+/** "🏃 Atlético · 🍑 Glúteo y pierna · Intermedio · 🏠 Casa" (sin lo que es por defecto). */
+function programLabel(t) {
+  const parts = [`${TRAINING_GOALS[t.goal].emoji} ${TRAINING_GOALS[t.goal].label}`];
+  if (t.focus !== "none") parts.push(`${TRAINING_FOCUSES[t.focus].emoji} ${TRAINING_FOCUSES[t.focus].label}`);
+  parts.push(TRAINING_LEVELS[t.level].label);
+  if (t.place !== "gym") parts.push(`${TRAINING_PLACES[t.place].emoji} ${TRAINING_PLACES[t.place].label}`);
+  return parts.join(" · ");
 }
 
-/** Crea (una sola vez por objetivo) los dias que le falten a ese objetivo,
- * con sus ejercicios de plantilla. Lo que ya existe no se toca nunca. */
-async function ensureProgramDays(goal) {
+/** Crea (una sola vez por combinacion) los dias que le falten, con sus
+ * ejercicios. Lo que ya existe no se toca nunca. */
+async function ensureProgramDays(t) {
+  const key = programKey(t);
   const settings = await DB.get("settings", "main");
-  const training = settings.training;
-  if (training.generated?.[goal]) return;
+  if (settings.training.generated?.[key]) return;
 
   const days = await DB.getAll("days");
-  const templates = TRAINING_GOALS[goal].templates;
   for (const slot of SLOT_ORDER) {
-    if (days.some((d) => d.program === goal && d.slot === slot)) continue;
-    const dayId = `${goal}_${slot}`;
-    await DB.put("days", { id: dayId, name: slotLabel(goal, slot), order: SLOT_ORDER.indexOf(slot), program: goal, slot });
-    const exercises = templates[slot]();
+    if (days.some((d) => d.program === key && d.slot === slot)) continue;
+    const dayId = key === DEFAULT_PROGRAM && ["push", "pull", "leg"].includes(slot) ? slot : `${key}|${slot}`;
+    await DB.put("days", { id: dayId, name: SLOT_LABELS[slot], order: SLOT_ORDER.indexOf(slot), program: key, slot });
+    const exercises =
+      key === DEFAULT_PROGRAM && ["push", "pull", "leg"].includes(slot) ? seedDayTemplate(slot) : buildDayTemplate(slot, t);
     for (let i = 0; i < exercises.length; i++) {
       await DB.add("exercises", {
         ...exercises[i],
@@ -394,13 +321,19 @@ async function ensureProgramDays(goal) {
         machineFields: [],
         machineValues: {},
         swapToday: null,
-        alternatives: alternativesFor(exercises[i].name),
+        alternatives: [],
       });
     }
   }
 
-  training.generated = { ...(training.generated || {}), [goal]: true };
-  await DB.put("settings", settings);
+  const fresh = await DB.get("settings", "main");
+  fresh.training.generated = { ...(fresh.training.generated || {}), [key]: true };
+  await DB.put("settings", fresh);
+}
+
+/** "Vuelvo tras un paron" sigue activo (baja una serie por ejercicio). */
+function comebackActive(training) {
+  return Boolean(training?.comebackUntil && training.comebackUntil >= todayISO());
 }
 
 /** Lunes (fecha ISO) de la semana de una fecha ISO. Mismo formato UTC que
@@ -411,8 +344,8 @@ function weekStartISO(dateISO) {
   return d.toISOString().slice(0, 10);
 }
 
-function dayIdForSlot(goal, slot) {
-  return getDays().find((d) => d.program === goal && d.slot === slot)?.id || null;
+function dayIdForSlot(program, slot) {
+  return getDays().find((d) => d.program === program && d.slot === slot)?.id || null;
 }
 
 /** Que dia se entreno en una fecha: el de la sesion cerrada si la hay; si
@@ -442,7 +375,9 @@ async function computeTodayPlan() {
     DB.getAll("exercises"),
     DB.getAll("sessions"),
   ]);
-  const { goal, daysPerWeek } = settings.training;
+  const training = settings.training;
+  const program = programKey(training);
+  const { daysPerWeek } = training;
   const split = SPLITS[daysPerWeek] || SPLITS[3];
   const today = todayISO();
   const weekStart = weekStartISO(today);
@@ -467,7 +402,7 @@ async function computeTodayPlan() {
     if (idx !== -1) remaining.splice(idx, 1);
     else remaining.pop(); // otro dia cualquiera tambien cuenta como un dia de la semana
   }
-  const nextAvailable = (slots) => slots.map((s) => dayIdForSlot(goal, s)).find(Boolean) || null;
+  const nextAvailable = (slots) => slots.map((s) => dayIdForSlot(program, s)).find(Boolean) || null;
 
   let dayId = null;
   let status;
@@ -487,26 +422,34 @@ async function computeTodayPlan() {
   const doneCount = trainedDates.length;
   return {
     settings,
-    goal,
+    training,
+    program,
     daysPerWeek,
     split,
     weekStart,
     dayId,
     status,
     trainedToday,
+    comeback: comebackActive(training),
     dayNumber: trainedToday ? doneCount : doneCount + 1,
     nextDayId: nextAvailable(trainedToday || status === "override" ? remaining : remaining.slice(1)),
-    weekQuestionPending: settings.training.weekAsked !== weekStart,
+    weekQuestionPending: training.weekAsked !== weekStart,
   };
 }
 
-function splitDescription(goal, n) {
-  return (SPLITS[n] || []).map((slot) => slotLabel(goal, slot)).join(" · ");
+function splitDescription(n) {
+  return (SPLITS[n] || []).map((slot) => SLOT_LABELS[slot]).join(" · ");
 }
 
 window.TRAINING_GOALS = TRAINING_GOALS;
+window.TRAINING_FOCUSES = TRAINING_FOCUSES;
+window.TRAINING_LEVELS = TRAINING_LEVELS;
+window.TRAINING_PLACES = TRAINING_PLACES;
 window.SPLITS = SPLITS;
 window.ensureProgramDays = ensureProgramDays;
 window.computeTodayPlan = computeTodayPlan;
 window.splitDescription = splitDescription;
 window.weekStartISO = weekStartISO;
+window.programKey = programKey;
+window.programLabel = programLabel;
+window.comebackActive = comebackActive;

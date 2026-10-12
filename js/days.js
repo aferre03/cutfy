@@ -9,11 +9,11 @@
 // dia del historial de un objetivo anterior).
 
 let daysCache = [];
-let activeProgram = "athletic";
+let activeProgram = null;
 
 async function loadDays() {
   const settings = await DB.get("settings", "main");
-  activeProgram = settings?.training?.goal || "athletic";
+  activeProgram = settings?.training?.focus ? programKey(settings.training) : DEFAULT_PROGRAM;
   daysCache = (await DB.getAll("days")).sort((a, b) => a.order - b.order);
   return daysCache;
 }

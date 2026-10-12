@@ -112,6 +112,8 @@ async function openAlternativesSheet(exercise, onChanged) {
   const [settings, dayExercises] = await Promise.all([DB.get("settings", "main"), getDayExercises(exercise.dayId)]);
   const { current, ranked, custom } = alternativesForExercise(exercise, {
     goal: settings.training?.goal,
+    focus: settings.training?.focus,
+    place: settings.training?.place,
     dayNames: dayExercises.filter((e) => e.id !== exercise.id).map((e) => e.name),
   });
   const options = [...ranked, ...custom];

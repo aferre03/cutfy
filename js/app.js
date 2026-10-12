@@ -13,7 +13,7 @@ const TABS = [
 
 // Mismo numero que CACHE_NAME en service-worker.js (se sube en cada
 // publicacion); sale en Ajustes para saber que version tiene cada movil.
-const APP_VERSION = "v37";
+const APP_VERSION = "v38";
 
 const appState = { view: "workout" };
 

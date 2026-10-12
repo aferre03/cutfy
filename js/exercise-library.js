@@ -162,6 +162,10 @@ const EXERCISE_LIBRARY = {
     "Tumbado, bajar la barra hacia la frente: cabeza larga del tríceps con mucha carga. Cuidado con los codos."),
   "Fondos en máquina": lib("triceps", "machine", ["triceps"], ["chest", "front_delt"],
     "Fondos guiados: mucho tríceps y algo de pecho, sin cargar tanto el hombro como en paralelas."),
+  "Extensión tríceps con mancuerna": lib("triceps", "dumbbell", ["triceps_long"], ["triceps"],
+    "Una mancuerna con las dos manos por detrás de la cabeza: cabeza larga del tríceps sin poleas."),
+  "Fondos en banco": lib("triceps", "bodyweight", ["triceps"], ["chest", "front_delt"],
+    "Manos en un banco por detrás y bajar el cuerpo: tríceps con tu peso. Pies más lejos = más duro."),
 
   // Biceps
   "Bíceps con cuerda": lib("biceps", "cable", ["biceps", "brachialis"], ["forearms"],
@@ -493,26 +497,36 @@ function overlap(a, b) {
   return inter / new Set([...a, ...b]).size;
 }
 
-/** Cuanto encaja cada objetivo con una alternativa (prioriza lo que busca
- * ese objetivo: gluteo, brazos, barra para fuerza, cardio para HIIT). */
-const GOAL_BONUS = {
-  glutes: (e) => (e.primary.some((m) => m === "glutes" || m === "glute_med") ? 8 : 0),
-  arms: (e) => (e.primary.some((m) => ["biceps", "brachialis", "triceps", "triceps_long"].includes(m)) ? 8 : 0),
-  powerlifting: (e) => (e.equipment === "barbell" ? 8 : 0),
-  hiit: (e) => (e.primary.includes("cardio") ? 8 : 0),
+/** Cuanto encaja una alternativa con el programa de la rutina: lo que busca
+ * el enfoque (gluteo, brazos...), barra para objetivos de fuerza, cardio
+ * para acondicionamiento, y en casa lo que se puede hacer sin maquinas. */
+const FOCUS_MUSCLES = {
+  glutes: ["glutes", "glute_med"],
+  arms: ["biceps", "brachialis", "triceps", "triceps_long"],
+  shoulders_chest: ["side_delt", "front_delt", "rear_delt", "chest", "chest_upper"],
+  back: ["lats", "upper_back"],
 };
+
+function programBonus(e, ctx) {
+  let bonus = 0;
+  if ((FOCUS_MUSCLES[ctx.focus] || []).some((m) => e.primary.includes(m))) bonus += 8;
+  if ((ctx.goal === "strength" || ctx.goal === "powerbuilding") && e.equipment === "barbell") bonus += 8;
+  if (ctx.goal === "conditioning" && e.primary.includes("cardio")) bonus += 8;
+  if (ctx.place === "home") bonus += ["dumbbell", "bodyweight"].includes(e.equipment) ? 15 : -25;
+  return bonus;
+}
 
 /** TODAS las alternativas posibles a un ejercicio (mismo tipo de movimiento
  * o que trabajen alguno de sus musculos principales), ordenadas de la que
  * mas se parece/mejor encaja a la que menos: mismo movimiento, mismos
  * musculos, mismo material, bonus segun el objetivo de la rutina y
  * penalizacion si ya esta en el dia. Al final, las guardadas a mano que no
- * estan en el catalogo. ctx: { goal, dayNames }. */
+ * estan en el catalogo. ctx: { goal, focus, place, dayNames }. */
 function alternativesForExercise(exercise, ctx = {}) {
   const current = getExerciseInfo(exercise.name);
   const selfKey = (exercise.name || "").trim().toLowerCase();
   const inDay = new Set((ctx.dayNames || []).map((n) => n.trim().toLowerCase()));
-  const bonus = GOAL_BONUS[ctx.goal] || (() => 0);
+  const bonus = (e) => programBonus(e, ctx);
 
   let ranked = [];
   if (current) {
