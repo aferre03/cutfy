@@ -91,6 +91,41 @@ body {
 .today-kicker { color: var(--accent); font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
 .today-title { font-size: 2.2rem; font-weight: 800; line-height: 1.1; margin: 0.2rem 0 0.35rem; }
 .today-meta { color: var(--muted); font-size: 0.9rem; line-height: 1.4; }
+.today-zones { font-size: 0.88rem; margin-top: 0.45rem; }
+
+/* --- Musculos que se trabajan y alternativas --- */
+.muscles-box {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.65rem 0.85rem;
+  margin: 0.6rem 0 0.75rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+.muscles-box summary { cursor: pointer; }
+.muscles-box p { color: var(--muted); margin: 0.5rem 0; }
+.muscles-row { margin-top: 0.35rem; }
+.muscles-row span { display: block; color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
+
+.alt-card { padding: 0.75rem 0; border-bottom: 1px solid var(--border); }
+.alt-card:last-child { border-bottom: none; }
+.alt-card .alt-actions { margin-top: 0.5rem; }
+.alt-desc { color: var(--muted); font-size: 0.85rem; line-height: 1.4; margin-top: 0.25rem; }
+.alt-diff { font-size: 0.82rem; line-height: 1.4; margin-top: 0.3rem; }
+.alt-tag {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.1rem 0.4rem;
+  border-radius: 6px;
+  background: var(--panel-alt);
+  color: var(--muted);
+  vertical-align: middle;
+}
+.alt-tag.best { color: var(--up); }
+.alt-tag.warn { color: var(--equal); }
+
 .today-actions { display: flex; gap: 0.5rem; margin-top: 0.85rem; }
 .today-actions .secondary-btn { flex: 1; margin: 0; padding: 0.55rem 0.4rem; font-size: 0.85rem; }
 

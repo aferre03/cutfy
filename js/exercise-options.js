@@ -102,14 +102,46 @@ function openMachineConfigSheet(exercise, onSaved) {
   });
 }
 
-function openAlternativesSheet(exercise, onChanged) {
-  const alternatives = exercise.alternatives || [];
+/** Hoja para cambiar un ejercicio, solo hoy o de forma definitiva. Lista
+ * TODAS las alternativas posibles ordenadas de la que mas se parece / mejor
+ * encaja con la rutina a la que menos, cada una con lo que trabaja y en que
+ * se diferencia del ejercicio actual (ver js/exercise-library.js). */
+async function openAlternativesSheet(exercise, onChanged) {
   const today = todayISO();
   const swappedNow = exercise.swapToday && exercise.swapToday.date === today;
+  const [settings, dayExercises] = await Promise.all([DB.get("settings", "main"), getDayExercises(exercise.dayId)]);
+  const { current, ranked, custom } = alternativesForExercise(exercise, {
+    goal: settings.training?.goal,
+    dayNames: dayExercises.filter((e) => e.id !== exercise.id).map((e) => e.name),
+  });
+  const options = [...ranked, ...custom];
+
+  function cardHtml(alt, i) {
+    const tags = [];
+    if (i === 0 && alt.sameGroup) tags.push(`<span class="alt-tag best">★ La más parecida</span>`);
+    else if (alt.sameGroup) tags.push(`<span class="alt-tag">Mismo movimiento</span>`);
+    if (alt.alreadyInDay) tags.push(`<span class="alt-tag warn">Ya está en este día</span>`);
+    return `
+      <div class="alt-card">
+        <div class="alt-name">${escapeHtml(alt.name)} ${tags.join("")}</div>
+        ${alt.desc ? `<div class="alt-desc">${alt.desc}</div>` : ""}
+        ${current && !alt.custom ? `<div class="alt-diff">↔️ ${alternativeDiff(current, alt)}</div>` : ""}
+        <div class="alt-actions">
+          <button class="secondary-btn alt-btn" data-i="${i}" data-mode="today">Solo hoy</button>
+          <button class="secondary-btn alt-btn" data-i="${i}" data-mode="permanent">Definitivo</button>
+        </div>
+      </div>
+    `;
+  }
 
   const overlay = openSheetOverlay(`
     <div class="sheet">
-      <div class="sheet-title">Alternativas a ${escapeHtml(exercise.name)}</div>
+      <div class="sheet-title">Cambiar ${escapeHtml(exercise.name)}</div>
+      ${
+        current
+          ? `<p class="hint">${current.desc}</p>`
+          : `<p class="hint">Este ejercicio no está en el catálogo, así que no puedo buscarle parecidos; abajo tienes las alternativas que tenga guardadas.</p>`
+      }
       ${
         swappedNow
           ? `<div class="swap-banner">Hoy haces: <strong>${escapeHtml(exercise.swapToday.alt.name)}</strong></div>
@@ -117,23 +149,10 @@ function openAlternativesSheet(exercise, onChanged) {
           : ""
       }
       ${
-        alternatives.length === 0
-          ? `<p class="hint">No hay alternativas guardadas para este ejercicio todavía.</p>`
-          : `<div class="sheet-options">
-              ${alternatives
-                .map(
-                  (a, i) => `
-                <div class="alt-option">
-                  <div class="alt-name">${escapeHtml(a.name)}</div>
-                  <div class="alt-actions">
-                    <button class="secondary-btn alt-btn" data-i="${i}" data-mode="today">Hoy</button>
-                    <button class="secondary-btn alt-btn" data-i="${i}" data-mode="permanent">Definitivo</button>
-                  </div>
-                </div>
-              `
-                )
-                .join("")}
-            </div>`
+        options.length
+          ? `<p class="hint">${options.length} alternativas, de la que más se parece a la que menos.</p>
+             <div class="sheet-options">${options.map(cardHtml).join("")}</div>`
+          : `<p class="hint">No hay alternativas para este ejercicio.</p>`
       }
       <button class="secondary-btn" id="alt-cancel">Cerrar</button>
     </div>
@@ -153,17 +172,18 @@ function openAlternativesSheet(exercise, onChanged) {
 
   overlay.querySelectorAll(".alt-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      const chosen = alternatives[Number(btn.dataset.i)];
+      const chosen = { name: options[Number(btn.dataset.i)].name };
       if (btn.dataset.mode === "today") {
         exercise.swapToday = { date: today, alt: chosen };
       } else {
         if (!confirm(`¿Cambiar definitivamente este hueco de la rutina a "${chosen.name}"?`)) return;
+        // Se queda el antiguo como alternativa por si se quiere volver.
+        const previous = exercise.name;
+        exercise.alternatives = [
+          { name: previous },
+          ...(exercise.alternatives || []).filter((a) => a.name !== chosen.name && a.name !== previous),
+        ];
         exercise.name = chosen.name;
-        exercise.repsLow = chosen.repsLow ?? exercise.repsLow;
-        exercise.repsHigh = chosen.repsHigh ?? exercise.repsHigh;
-        exercise.plannedSets = chosen.plannedSets ?? exercise.plannedSets;
-        exercise.defaultRestSeconds = chosen.defaultRestSeconds ?? exercise.defaultRestSeconds;
-        exercise.note = chosen.note ?? exercise.note;
         exercise.swapToday = null;
         await markRoutineCustomized();
       }

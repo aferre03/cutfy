@@ -123,7 +123,7 @@ function openWeekDaysSheet(plan, onChanged) {
   });
 }
 
-function todayHeroHtml(plan) {
+function todayHeroHtml(plan, zones = []) {
   const goal = TRAINING_GOALS[plan.goal];
   const goalText = `${goal.emoji} ${goal.label}`;
   const dayText =
@@ -150,6 +150,11 @@ function todayHeroHtml(plan) {
       <div class="today-kicker">${kicker}</div>
       <div class="today-title">${title}</div>
       <div class="today-meta">${meta}</div>
+      ${
+        zones.length && plan.status !== "weekDone"
+          ? `<div class="today-zones">💪 Hoy trabajas: <strong>${zones.join(" · ")}</strong></div>`
+          : ""
+      }
       <div class="today-actions">
         <button class="secondary-btn" id="change-day-btn">🔀 Cambiar día</button>
         <button class="secondary-btn" id="week-days-btn">📅 ${plan.daysPerWeek} días/semana</button>
@@ -202,7 +207,7 @@ async function renderWorkoutView(container) {
            </div>`
         : ""
     }
-    ${todayHeroHtml(plan)}
+    ${todayHeroHtml(plan, zonesForExercises(exercises.map((ex) => effectiveExercise(ex).name)))}
     ${
       exercises.length
         ? `<ul class="exercise-list">${rows.join("")}</ul>`
@@ -211,8 +216,8 @@ async function renderWorkoutView(container) {
         : ""
     }
     ${
-      plan.trainedToday && plan.status !== "finished"
-        ? `<button class="primary-btn finish-day-btn" id="finish-day-btn">✅ Hemos terminado</button>`
+      exercises.length && plan.status !== "finished"
+        ?`<button class="primary-btn finish-day-btn" id="finish-day-btn">✅ Hemos terminado</button>`
         : ""
     }
   `;
@@ -249,6 +254,10 @@ async function renderWorkoutView(container) {
   if (finishBtn) {
     finishBtn.addEventListener("click", async () => {
       if (finishBtn.disabled) return;
+      if (!plan.trainedToday) {
+        alert("Aún no has apuntado ninguna serie hoy. Registra lo que hagas y luego dale a terminar.");
+        return;
+      }
       finishBtn.disabled = true;
       await finishDay(plan.dayId, today, rerender);
     });
@@ -426,6 +435,7 @@ async function renderLogSetScreen(container, exerciseId) {
       exercise.note ? " · " + escapeHtml(exercise.note) : ""
     }
         </div>
+        ${musclesBoxHtml(exercise.name)}
         <div class="row-btn-pair">
           <button class="secondary-btn" id="swap-exercise-btn">🔄 Cambiar ejercicio</button>
           <button class="secondary-btn" id="next-exercise-btn">${
