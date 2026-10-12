@@ -90,6 +90,7 @@ const SEED_SETTINGS = {
   accentColor: null,
   dietStartWeightKg: null,
   proteinTargetG: null,
+  restNoticeDate: null, // ultimo dia que salio el aviso de "toca descanso"
   sex: null,
   age: null,
   dietPlan: null, // { goal, sex, age, heightCm, startWeightKg, activity, targetWeightKg, weeklyRateKg, proteinFactor, fatFactor, startDate, acknowledgedRisks }

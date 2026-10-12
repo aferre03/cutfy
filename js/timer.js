@@ -66,12 +66,22 @@ function notifyRestDone() {
     .catch(() => {});
 }
 
+// Temporizador en curso (solo puede haber uno). Al cambiar de pestana se
+// minimiza a una barrita bajo la cabecera que sigue contando; tocandola
+// vuelve a pantalla completa.
+let activeRestTimer = null;
+
+function minimizeRestTimer() {
+  if (activeRestTimer) activeRestTimer.minimize();
+}
+
 function showRestTimer(initialSeconds, comparison, onDone) {
   // Por si un doble tap en "Guardar serie" ya habia disparado un temporizador:
   // sin esto, el overlay viejo se queda apilado encima de todo (y su interval
   // sigue corriendo de fondo), bloqueando cualquier toque aunque no se vea
   // (el bug de "las pestañas no reaccionan").
-  document.querySelectorAll(".rest-overlay").forEach((el) => {
+  if (activeRestTimer) activeRestTimer.discard();
+  document.querySelectorAll(".rest-overlay, .rest-pill").forEach((el) => {
     clearInterval(el._restInterval);
     el.remove();
   });
@@ -85,6 +95,7 @@ function showRestTimer(initialSeconds, comparison, onDone) {
   let endTime = Date.now() + initialSeconds * 1000;
   let finished = false;
   let wakeLock = null;
+  let minimized = false;
 
   const overlay = document.createElement("div");
   overlay.className = "rest-overlay";
@@ -96,6 +107,28 @@ function showRestTimer(initialSeconds, comparison, onDone) {
     overlay.style.top = `${topbarEl.getBoundingClientRect().height}px`;
   }
   document.body.appendChild(overlay);
+
+  const pill = document.createElement("button");
+  pill.className = "rest-pill";
+  pill.hidden = true;
+  if (topbarEl) topbarEl.after(pill);
+  else document.body.prepend(pill);
+  pill.addEventListener("click", () => (finished ? close() : expand()));
+
+  function minimize() {
+    minimized = true;
+    overlay.hidden = true;
+    pill.hidden = false;
+    paint();
+  }
+
+  function expand() {
+    minimized = false;
+    pill.hidden = true;
+    overlay.hidden = false;
+    if (topbarEl) overlay.style.top = `${topbarEl.getBoundingClientRect().height}px`;
+    paint();
+  }
 
   requestScreenWakeLock().then((lock) => {
     wakeLock = lock;
@@ -118,6 +151,13 @@ function showRestTimer(initialSeconds, comparison, onDone) {
 
   function paint() {
     const remaining = remainingSeconds();
+    if (minimized) {
+      pill.className = `rest-pill ${finished ? "done" : ""}`;
+      pill.textContent = finished
+        ? "✅ ¡Descanso terminado! Toca para continuar"
+        : `⏱️ Descanso ${formatSeconds(remaining)} · toca para abrir`;
+      return;
+    }
     overlay.innerHTML = `
       ${
         comparison
@@ -135,7 +175,11 @@ function showRestTimer(initialSeconds, comparison, onDone) {
              </div>`
       }
       <button class="primary-btn" id="rest-continue">${finished ? "Continuar" : "Saltar descanso"}</button>
+      ${finished ? "" : `<button class="rest-minimize-btn" id="rest-minimize">Minimizar y seguir usando la app ⬇️</button>`}
     `;
+
+    const minimizeBtn = overlay.querySelector("#rest-minimize");
+    if (minimizeBtn) minimizeBtn.addEventListener("click", minimize);
 
     if (!finished) {
       overlay.querySelector("#rest-minus").addEventListener("click", () => {
@@ -151,11 +195,18 @@ function showRestTimer(initialSeconds, comparison, onDone) {
     overlay.querySelector("#rest-continue").addEventListener("click", close);
   }
 
-  function close() {
+  /** Quita el temporizador sin llamar a onDone (lo sustituye otro nuevo). */
+  function discard() {
     clearInterval(interval);
     document.removeEventListener("visibilitychange", onVisibilityChange);
     if (wakeLock) wakeLock.release().catch(() => {});
     overlay.remove();
+    pill.remove();
+    if (activeRestTimer && activeRestTimer.discard === discard) activeRestTimer = null;
+  }
+
+  function close() {
+    discard();
     onDone();
   }
 
@@ -173,8 +224,10 @@ function showRestTimer(initialSeconds, comparison, onDone) {
     paint();
   }, 1000);
   overlay._restInterval = interval;
+  activeRestTimer = { minimize, discard };
 
   paint();
 }
 
 window.showRestTimer = showRestTimer;
+window.minimizeRestTimer = minimizeRestTimer;

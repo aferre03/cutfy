@@ -357,6 +357,32 @@ body.subview-active .bottom-nav {
 .rest-adjust .secondary-btn { width: auto; padding: 0.7rem 1.4rem; margin-bottom: 0; }
 
 .rest-overlay .primary-btn { max-width: 320px; }
+.rest-overlay[hidden], .rest-pill[hidden] { display: none; }
+.rest-minimize-btn {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0.5rem;
+}
+
+/* Barrita del temporizador minimizado (bajo la cabecera, en cualquier pestana) */
+.rest-pill {
+  flex-shrink: 0;
+  width: 100%;
+  padding: 0.55rem 1rem;
+  border: none;
+  border-bottom: 1px solid var(--accent-dark);
+  background: rgba(var(--accent-rgb), 0.15);
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.rest-pill.done { background: var(--accent); color: #fff; }
 
 /* --- Hojas modales (config. de maquina, alternativas) --- */
 .sheet-overlay {
@@ -484,24 +510,6 @@ body.subview-active .bottom-nav {
 .macro-value { font-size: 1.5rem; font-weight: 800; color: var(--accent); }
 .macro-label { color: var(--muted); font-size: 0.8rem; margin-top: 0.2rem; }
 
-/* --- Aviso de mudanza (solo en la version vieja de GitHub Pages) --- */
-.move-banner {
-  flex-shrink: 0;
-  padding: 0.6rem 0.9rem;
-  background: rgba(var(--accent-rgb), 0.15);
-  border-bottom: 1px solid var(--accent-dark);
-  font-size: 0.85rem;
-  line-height: 1.4;
-}
-.move-banner-actions { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
-.move-banner-actions .primary-btn, .move-banner-actions .secondary-btn {
-  flex: 1;
-  margin: 0;
-  padding: 0.5rem;
-  font-size: 0.85rem;
-  text-align: center;
-  text-decoration: none;
-}
 
 /* --- Nutricion: formulario del plan --- */
 .choice-row { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.6rem; }

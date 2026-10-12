@@ -56,31 +56,47 @@ async function init() {
   await renderView();
 
   document.getElementById("burger-btn").addEventListener("click", openBurgerMenu);
-  showMoveBanner();
+  maybeShowRestDayNotice();
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("service-worker.js").catch(() => {});
   }
 }
 
-// Cutfy se ha mudado de GitHub Pages a Cloudflare. Los datos viven en el
-// navegador y van atados a la direccion, asi que en la version vieja se
-// avisa de que hay que exportar la copia e importarla en la nueva.
-const NEW_APP_URL = "https://cutfy.aferre2003.workers.dev/";
+const STREAK_REST_AFTER = 3;
 
-function showMoveBanner() {
-  if (!location.hostname.endsWith("github.io")) return;
-  const banner = document.createElement("div");
-  banner.className = "move-banner";
-  banner.innerHTML = `
-    <div><strong>📦 Cutfy se muda.</strong> 1) Ajustes → Exportar copia. 2) Abre la nueva dirección, instálala e importa la copia allí.</div>
-    <div class="move-banner-actions">
-      <button class="secondary-btn" id="move-export">Ir a Ajustes</button>
-      <a class="primary-btn" href="${NEW_APP_URL}" target="_blank" rel="noopener">Nueva dirección</a>
+/** Dias seguidos con alguna serie registrada que terminan ayer (hoy aun no
+ * se ha entrenado). Usa el mismo formato de fecha que guardan las series. */
+function trainingStreakUntilYesterday(trainedDates) {
+  const dayISO = (daysAgo) => new Date(Date.now() - daysAgo * 86400000).toISOString().slice(0, 10);
+  if (trainedDates.has(dayISO(0))) return 0;
+  let streak = 0;
+  while (trainedDates.has(dayISO(streak + 1))) streak++;
+  return streak;
+}
+
+/** Al abrir la app despues de 3+ dias seguidos entrenando, recomienda
+ * descansar. Sale como mucho una vez al dia y no si hoy ya se ha entrenado. */
+async function maybeShowRestDayNotice() {
+  const settings = await DB.get("settings", "main");
+  const today = todayISO();
+  if (settings.restNoticeDate === today) return;
+
+  const sets = await DB.getAll("sets");
+  const streak = trainingStreakUntilYesterday(new Set(sets.map((s) => s.date)));
+  if (streak < STREAK_REST_AFTER) return;
+
+  settings.restNoticeDate = today;
+  await DB.put("settings", settings);
+
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">😮‍💨 Ya van ${streak} días seguidos</div>
+      <p class="hint">Hoy toca descanso o algo de cardio suave (caminar, bici, nadar...). El músculo crece mientras descansas, no mientras entrenas.</p>
+      <button class="primary-btn" id="rest-notice-ok">Entendido</button>
     </div>
-  `;
-  document.querySelector(".topbar").after(banner);
-  banner.querySelector("#move-export").addEventListener("click", () => switchToView("settings"));
+  `);
+  overlay.querySelector("#rest-notice-ok").addEventListener("click", () => overlay.remove());
 }
 
 /** Cambia a otra pestana desde cualquier sitio (menu de abajo o menu
@@ -88,6 +104,7 @@ function showMoveBanner() {
  * aunque se estuviera dentro de un sub-detalle (una serie, un dia del
  * historial...). */
 async function switchToView(viewId) {
+  minimizeRestTimer();
   appState.view = viewId;
   workoutState.activeExerciseId = null;
   historyState.openDate = null;

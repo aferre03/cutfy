@@ -463,7 +463,11 @@ async function renderLogSetScreen(container, exerciseId) {
 
       const comparison = compareToPrevious(newSet.segments, previousForThisSet?.segments);
       showRestTimer(exercise.defaultRestSeconds, comparison, () => {
-        renderLogSetScreen(container, exerciseId);
+        // Si durante el descanso se ha ido a otra pestana (o a otro
+        // ejercicio), no se le saca de donde esta.
+        if (appState.view === "workout" && workoutState.activeExerciseId === exerciseId) {
+          renderLogSetScreen(container, exerciseId);
+        }
       });
     });
   }

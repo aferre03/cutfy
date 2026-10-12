@@ -63,7 +63,7 @@ async function renderSettingsView(container) {
 
     <div class="theme-section">
       <h2 class="section-title">💾 Copia de seguridad</h2>
-      <p class="hint">Guarda todos tus datos (entrenos, historial, pesos, plan de dieta y ajustes) en un archivo, para pasarlos a otro móvil o a la nueva dirección de Cutfy.</p>
+      <p class="hint">Guarda todos tus datos (entrenos, historial, pesos, plan de dieta y ajustes) en un archivo, para tener una copia o pasarlos a otro móvil.</p>
       <button class="secondary-btn" id="backup-export-btn">📤 Exportar copia</button>
       <button class="secondary-btn" id="backup-import-btn">📥 Importar copia</button>
       <input type="file" id="backup-file-input" accept=".json,application/json" hidden />
