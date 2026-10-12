@@ -10,20 +10,29 @@ const TUTORIAL_STEPS = [
     title: "👋 Bienvenido a Cutfy",
     body: `
       <p>Cutfy te dice <strong>qué entrenar cada día</strong>, apunta lo que levantas y te avisa de cuándo subir de peso. También lleva tu peso corporal, tu dieta y una liga con tus amigos.</p>
-      <p>Todo se mueve con el botón <strong>☰</strong> de arriba a la derecha.</p>
+      <p>Todo se mueve con el botón <strong>☰</strong> de arriba a la derecha. Las ventanas que se abren se cierran con la <strong>✕</strong> de su esquina.</p>
     `,
   },
   {
     view: "routineEdit",
-    title: "📋 Primero, tu rutina",
+    title: "🛠️ Primero, elige tu rutina",
     body: `
-      <p>En <strong>☰ → Editar rutina</strong> eliges:</p>
+      <p>En <strong>☰ → Editar rutina</strong>, pestaña <strong>🎯 Programa</strong>, eliges:</p>
       <ul>
         <li><strong>Objetivo:</strong> qué buscas (músculo, fuerza, definirte…).</li>
         <li><strong>Enfoque:</strong> si quieres priorizar una zona (glúteo, brazos…).</li>
         <li><strong>Nivel</strong> y <strong>dónde</strong> entrenas (gimnasio o casa).</li>
       </ul>
-      <p>¿No sabes qué poner? <strong>Atlético + Principiante</strong> es un buen comienzo. Dale a <strong>Guardar</strong> para aplicarlo. En <strong>☰ → Mi rutina</strong> ves cómo queda tu semana.</p>
+      <p>Abajo ves cómo quedaría. No cambia nada hasta que le das a <strong>💾 Guardar cambios</strong>. ¿No sabes qué poner? <strong>Atlético + Principiante</strong> es un buen comienzo.</p>
+      <p>En la pestaña <strong>🏋️ Ejercicios</strong> puedes cambiar, añadir o quitar ejercicios de cada día.</p>
+    `,
+  },
+  {
+    view: "routine",
+    title: "📋 Mi rutina",
+    body: `
+      <p>En <strong>☰ → Mi rutina</strong> ves tu semana: qué toca cada día y sus ejercicios (toca un día para verlos).</p>
+      <p>Aquí también eliges <strong>cuántos días vas a entrenar</strong>. Los que llevan <strong>★</strong> son los recomendados para tu nivel, y la app reparte los entrenos según tu programa (por ejemplo, con enfoque glúteo hay más días de pierna).</p>
     `,
   },
   {
@@ -32,8 +41,9 @@ const TUTORIAL_STEPS = [
     body: `
       <p>Es la pantalla principal. La tarjeta grande te dice <strong>qué toca hoy</strong> y qué zonas trabajas.</p>
       <ul>
-        <li>Cada lunes te pregunta <strong>cuántos días vas a poder ir</strong> esa semana y reparte los entrenos.</li>
-        <li><strong>🔄</strong> cambia un ejercicio por otro parecido (si la máquina está ocupada, por ejemplo).</li>
+        <li>Cada lunes te pregunta <strong>cuántos días vas a poder ir</strong> esa semana.</li>
+        <li><strong>🔀 Cambiar día</strong> te deja hacer hoy otro día de tu rutina.</li>
+        <li><strong>🔄</strong> cambia un ejercicio por otro parecido (si la máquina está ocupada, por ejemplo): te los ordena del más parecido al menos.</li>
         <li><strong>Toca un ejercicio</strong> para apuntar tus series.</li>
       </ul>
     `,

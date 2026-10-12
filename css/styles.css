@@ -848,3 +848,21 @@ body {
 }
 .routine-day-list { margin: 0.5rem 0 0; padding-left: 1.2rem; font-size: 0.9rem; line-height: 1.6; }
 .show-all-days { display: block; margin: -0.4rem 0 0.8rem; font-size: 0.85rem; }
+
+/* ✕ para cerrar cualquier hoja (fija arriba a la derecha al hacer scroll) */
+.sheet-close-x {
+  position: sticky;
+  top: 0;
+  float: right;
+  z-index: 2;
+  width: 2.2rem;
+  height: 2.2rem;
+  margin: -0.4rem -0.4rem 0 0.5rem;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--panel-alt);
+  color: var(--text);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}

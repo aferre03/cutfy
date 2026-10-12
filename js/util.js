@@ -46,6 +46,24 @@ function openSheetOverlay(innerHtml) {
   overlay.addEventListener("click", (e) => {
     if (e.target === overlay) overlay.remove();
   });
+  // ✕ arriba a la derecha (se queda fija al hacer scroll) para cerrar sin
+  // tener que bajar hasta el boton de Cerrar/Cancelar.
+  // Algunas hojas reescriben su contenido al actualizarse (pasos, listas);
+  // el observer vuelve a poner la ✕ si desaparece.
+  const sheet = overlay.querySelector(".sheet");
+  if (sheet) {
+    const addCloseX = () => {
+      if (sheet.querySelector(":scope > .sheet-close-x")) return;
+      const closeBtn = document.createElement("button");
+      closeBtn.className = "sheet-close-x";
+      closeBtn.title = "Cerrar";
+      closeBtn.textContent = "✕";
+      closeBtn.addEventListener("click", () => overlay.remove());
+      sheet.prepend(closeBtn);
+    };
+    addCloseX();
+    new MutationObserver(addCloseX).observe(sheet, { childList: true });
+  }
   document.body.appendChild(overlay);
   armBackTrap();
   return overlay;
