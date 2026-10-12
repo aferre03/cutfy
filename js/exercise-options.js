@@ -176,9 +176,21 @@ async function openAlternativesSheet(exercise, onChanged) {
       if (btn.dataset.mode === "today") {
         exercise.swapToday = { date: today, alt: chosen };
       } else {
-        if (!confirm(`¿Cambiar definitivamente este hueco de la rutina a "${chosen.name}"?`)) return;
+        let msg = `¿Cambiar definitivamente este hueco de la rutina a "${chosen.name}"?\n\nEs otro ejercicio: empieza su propio historial (el de "${exercise.name}" se conserva).`;
+        if (settings.league) {
+          msg += `\n\n⚠️ Ligas: se compara por nombre exacto. Si una liga usa "${exercise.name}", dejarás de sumar ahí con este hueco.`;
+        }
+        if (!confirm(msg)) return;
         // Se queda el antiguo como alternativa por si se quiere volver.
         const previous = exercise.name;
+        // Las series viejas sin nombre guardado se quedan con el del
+        // ejercicio antiguo (si no, pasarian a contar como el nuevo).
+        for (const s of await DB.getByIndex("sets", "byExercise", exercise.id)) {
+          if (!s.name) {
+            s.name = previous;
+            await DB.put("sets", s);
+          }
+        }
         exercise.alternatives = [
           { name: previous },
           ...(exercise.alternatives || []).filter((a) => a.name !== chosen.name && a.name !== previous),

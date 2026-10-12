@@ -764,3 +764,5 @@ body {
 .field-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }
 .field-row .note-input { margin-bottom: 0; }
 .sheet .note-input:first-of-type { margin-top: 0; }
+.weight-hint { margin: -0.3rem 0 0.75rem; }
+.league-rules li { margin-bottom: 0.5rem; }

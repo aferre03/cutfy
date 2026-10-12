@@ -181,19 +181,81 @@ async function shareInvite(league) {
 
 // --- Rankings ---------------------------------------------------------------
 
+function relativeStrength(s, name) {
+  return s && s.bw && s.ex?.[name] ? s.ex[name].best / s.bw : null;
+}
+
+/** Fuerza relativa. Por ejercicio: fuerza estimada / peso corporal, solo
+ * entre quienes hacen ESE ejercicio. General: puntos - en cada ejercicio de
+ * la liga el mejor saca 100 y el resto en proporcion, y se suman. Asi cada
+ * ejercicio pesa lo mismo aunque uno mueva mas kilos que otro (prensa vs
+ * hack), y no hacer un ejercicio da 0 en vez de mejorar la media. */
 function strengthRows(data, exerciseName) {
+  if (exerciseName) {
+    return data.members
+      .map((m) => {
+        const s = m.stats;
+        if (!s || !s.bw) return { m, value: null, hint: s ? "sin peso corporal registrado" : "aún sin datos" };
+        const value = relativeStrength(s, exerciseName);
+        if (value === null) return { m, value: null, hint: "aún sin marcas en este ejercicio" };
+        return {
+          m,
+          value,
+          display: `${value.toFixed(2).replace(".", ",")}×`,
+          hint: `${fmtKgLeague(s.ex[exerciseName].best)} kg estimados · pesa ${fmtKgLeague(s.bw)} kg`,
+        };
+      })
+      .sort(byValue);
+  }
+
+  const names = data.league.exercises;
+  const bestByName = new Map(
+    names.map((n) => [n, Math.max(0, ...data.members.map((m) => relativeStrength(m.stats, n) || 0))])
+  );
   return data.members
     .map((m) => {
       const s = m.stats;
       if (!s || !s.bw) return { m, value: null, hint: s ? "sin peso corporal registrado" : "aún sin datos" };
-      const names = exerciseName ? [exerciseName] : data.league.exercises;
-      const ratios = names.filter((n) => s.ex?.[n]).map((n) => s.ex[n].best / s.bw);
-      if (!ratios.length) return { m, value: null, hint: "aún sin marcas" };
-      const value = ratios.reduce((a, b) => a + b, 0) / ratios.length;
-      const hint = exerciseName ? `${fmtKgLeague(s.ex[exerciseName].best)} kg estimados · pesa ${fmtKgLeague(s.bw)} kg` : `media de ${ratios.length} ejercicio(s)`;
-      return { m, value, display: `${value.toFixed(2).replace(".", ",")}×`, hint };
+      const done = names.filter((n) => relativeStrength(s, n) !== null);
+      if (!done.length) return { m, value: null, hint: "aún sin marcas" };
+      const value = done.reduce((acc, n) => acc + (relativeStrength(s, n) / bestByName.get(n)) * 100, 0);
+      return {
+        m,
+        value,
+        display: `${Math.round(value)} pts`,
+        hint: `${done.length} de ${names.length} ejercicios · máx. ${names.length * 100} pts`,
+      };
     })
     .sort(byValue);
+}
+
+const LEAGUE_RULES_HTML = `
+  <ul class="tips-list league-rules">
+    <li><strong>Máquinas</strong> (hack, prensa, perfect squat, multipower…): apunta <strong>solo los discos que pones</strong>, sin el peso de la máquina.</li>
+    <li><strong>Barra</strong> (banca, sentadilla, peso muerto…): cuenta <strong>la barra + los discos</strong>. La barra olímpica pesa 20 kg (la de mujer, 15).</li>
+    <li><strong>Mancuernas</strong>: el peso de <strong>una</strong> mancuerna.</li>
+    <li><strong>Poleas</strong>: el número que marca la torre.</li>
+    <li>Las máquinas <strong>no pesan lo mismo en todos los gimnasios</strong> (el carro de una hack puede ir de 20 a 50 kg y la palanca cambia). Entre gimnasios distintos la comparación es aproximada; si queréis que sea exacta, elegid ejercicios con barra.</li>
+    <li>Se compara por <strong>nombre exacto</strong> del ejercicio: si alguien lo renombra, deja de contar.</li>
+    <li>Registra tu <strong>peso corporal</strong> (☰ → Peso): la fuerza se divide entre él.</li>
+  </ul>
+`;
+
+/** Reglas antes de crear o unirse a una liga; onAccept al darle a Entendido. */
+function openLeagueRulesSheet(onAccept, acceptLabel = "Entendido") {
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">📏 Reglas para que sea justo</div>
+      ${LEAGUE_RULES_HTML}
+      <button class="primary-btn" id="rules-ok">${acceptLabel}</button>
+      <button class="secondary-btn" id="rules-cancel">Cancelar</button>
+    </div>
+  `);
+  overlay.querySelector("#rules-cancel").addEventListener("click", () => overlay.remove());
+  overlay.querySelector("#rules-ok").addEventListener("click", () => {
+    overlay.remove();
+    if (onAccept) onAccept();
+  });
 }
 
 function progressRows(data) {
@@ -254,7 +316,12 @@ function rankingHtml(rows, me) {
 async function renderLeagueView(container) {
   const profile = await getLeagueProfile();
   if (!profile) return renderLeagueProfileForm(container);
-  if (leagueState.pendingCode) return joinLeague(container, leagueState.pendingCode);
+  if (leagueState.pendingCode) {
+    // Enlace de invitacion: primero las reglas, luego se une.
+    const code = leagueState.pendingCode;
+    leagueState.pendingCode = null;
+    openLeagueRulesSheet(() => joinLeague(container, code), "Entendido, unirme");
+  }
   if (leagueState.openId) return renderLeagueDetail(container, leagueState.openId);
 
   container.innerHTML = `<p class="hint">Cargando ligas…</p>`;
@@ -298,10 +365,12 @@ async function renderLeagueView(container) {
       renderLeagueView(container);
     });
   });
-  document.getElementById("league-create").addEventListener("click", () => openLeagueEditor(container, null));
+  document.getElementById("league-create").addEventListener("click", () =>
+    openLeagueRulesSheet(() => openLeagueEditor(container, null), "Entendido, crear liga")
+  );
   document.getElementById("league-join").addEventListener("click", () => {
     const code = document.getElementById("league-code").value.trim().toUpperCase();
-    if (code) joinLeague(container, code);
+    if (code) openLeagueRulesSheet(() => joinLeague(container, code), "Entendido, unirme");
   });
   document.getElementById("league-rename").addEventListener("click", async () => {
     const nickname = prompt("Tu apodo en las ligas:", profile.nickname);
@@ -495,7 +564,9 @@ function renderLeagueRanking(el, data) {
     explain = "Días entrenados esta temporada.";
   } else {
     rows = strengthRows(data, leagueState.exercise);
-    explain = "Fuerza estimada (1RM) dividida entre el peso corporal: 1,5× = levantas 1,5 veces lo que pesas. Para que cuente, registra tu peso en ☰ → Peso.";
+    explain = leagueState.exercise
+      ? "Fuerza estimada (1RM) dividida entre el peso corporal: 1,5× = levantas 1,5 veces lo que pesas. Solo compara a quienes hacen este ejercicio."
+      : "Puntos: en cada ejercicio el mejor (para su peso) saca 100 y el resto en proporción; se suman todos. Así cuenta igual la hack que la prensa, aunque en una se mueva mucho más peso.";
   }
 
   el.innerHTML = `
@@ -696,8 +767,11 @@ function renderLeagueSettings(el, data, container, rerender) {
         <p class="hint">Solo quien creó la liga (👑) puede cambiarlos.</p>
       </div>`
     }
+    <button class="secondary-btn" id="ls-rules">📏 Reglas de la liga</button>
     <button class="secondary-btn" id="ls-leave">🚪 Salir de la liga</button>
   `;
+
+  el.querySelector("#ls-rules").addEventListener("click", () => openLeagueRulesSheet(null));
 
   if (league.isOwner) {
     el.querySelector("#ls-share").addEventListener("click", () => shareInvite(league));

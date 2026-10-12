@@ -112,6 +112,22 @@ async function ensureSeeded() {
   await migrateExercises();
   await syncRoutine();
   await migrateTraining();
+  await migrateSetNames();
+}
+
+/** Las series antiguas no guardaban el nombre del ejercicio (se sacaba de
+ * su exerciseId). Como el progreso va por nombre, se lo graba a cada una con
+ * el nombre actual de su ejercicio, para que un cambio o borrado posterior
+ * del ejercicio no les cambie de historial. */
+async function migrateSetNames() {
+  const sets = await DB.getAll("sets");
+  if (sets.every((s) => s.name)) return;
+  const nameById = new Map((await DB.getAll("exercises")).map((e) => [e.id, e.name]));
+  for (const s of sets) {
+    if (s.name || !nameById.has(s.exerciseId)) continue;
+    s.name = nameById.get(s.exerciseId);
+    await DB.put("sets", s);
+  }
 }
 
 /** Paso a programas por objetivo: los dias que ya existian (el PPL de

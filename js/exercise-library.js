@@ -351,6 +351,22 @@ function musclesBoxHtml(name) {
   `;
 }
 
+const WEIGHT_HINTS = {
+  machine: "Apunta solo los discos que pones, sin el peso de la máquina (cambia de un gimnasio a otro).",
+  barbell: "Cuenta la barra + los discos (barra olímpica = 20 kg).",
+  dumbbell: "El peso de una mancuerna.",
+  cable: "El número que marca la polea.",
+  bodyweight: "Solo el peso extra (lastre); 0 si es con tu cuerpo.",
+};
+
+/** Como apuntar el peso de un ejercicio, para que todos lo hagan igual
+ * (importante en las ligas). */
+function weightHint(name) {
+  const info = getExerciseInfo(name);
+  if (info) return WEIGHT_HINTS[info.equipment];
+  return "Máquinas: solo los discos que pones · Barra: barra + discos · Mancuernas: una.";
+}
+
 /** Zonas del cuerpo (Pecho, Espalda...) que trabaja una lista de ejercicios. */
 function zonesForExercises(names) {
   const zones = new Set();
@@ -438,3 +454,4 @@ window.zonesForExercises = zonesForExercises;
 window.alternativesForExercise = alternativesForExercise;
 window.alternativeDiff = alternativeDiff;
 window.GROUP_LABELS = GROUP_LABELS;
+window.weightHint = weightHint;

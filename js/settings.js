@@ -138,6 +138,32 @@ async function importBackup(file) {
   location.reload();
 }
 
+/** Aviso al renombrar un ejercicio: el progreso y las ligas van por nombre. */
+async function renameWarning(oldName, newName) {
+  const settings = await DB.get("settings", "main");
+  let msg = `¿Cambiar "${oldName}" por "${newName}"?\n\nEs el mismo ejercicio con otro nombre: su historial y su progreso pasan al nombre nuevo.`;
+  if (settings.league) {
+    msg += `\n\n⚠️ Ligas: los ejercicios se comparan por nombre exacto. Si una liga usa "${oldName}", este ejercicio dejará de contar ahí, y solo te comparará con quien use "${newName}".`;
+  }
+  if (getExerciseInfo(oldName) && !getExerciseInfo(newName)) {
+    msg += `\n\n"${newName}" no está en el catálogo: no se mostrarán sus músculos ni alternativas parecidas.`;
+  }
+  return msg;
+}
+
+/** Al renombrar (mismo ejercicio), sus series pasan al nombre nuevo para
+ * no perder el progreso. Las que se hicieron con un sustituto "solo hoy"
+ * conservan el nombre del sustituto. */
+async function renameExerciseHistory(exerciseId, oldName, newName) {
+  const sets = await DB.getByIndex("sets", "byExercise", exerciseId);
+  for (const s of sets) {
+    if (!s.name || s.name === oldName) {
+      s.name = newName;
+      await DB.put("sets", s);
+    }
+  }
+}
+
 function openExerciseEditSheet(exercise, dayId, onSaved) {
   const isNew = !exercise;
   const overlay = openSheetOverlay(`
@@ -223,6 +249,11 @@ function openExerciseEditSheet(exercise, dayId, onSaved) {
         alternatives: [],
       });
     } else {
+      const oldName = exercise.name;
+      if (name !== oldName) {
+        if (!confirm(await renameWarning(oldName, name))) return;
+        await renameExerciseHistory(exercise.id, oldName, name);
+      }
       exercise.name = name;
       exercise.repsLow = repsLow;
       exercise.repsHigh = repsHigh;

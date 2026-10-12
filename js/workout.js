@@ -461,6 +461,7 @@ async function renderLogSetScreen(container, exerciseId) {
                   : `Serie ${setNumber} · extra`
               }</div>
                <div id="segments-container">${renderSegments()}</div>
+               <p class="hint weight-hint">⚖️ ${weightHint(exercise.name)}</p>
                <button class="secondary-btn" id="add-segment-btn">+ Nuevo segmento (menos/más peso, sin descanso)</button>
                <input type="text" id="set-note" class="note-input" placeholder="Nota (opcional, ej. 'N' agarre neutro)" maxlength="40" />
                <button class="primary-btn" id="save-set-btn">Guardar serie</button>`
