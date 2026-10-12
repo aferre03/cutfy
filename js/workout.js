@@ -116,7 +116,7 @@ function daysPerWeekPickerHtml(training, current, attr) {
 function openWeekDaysSheet(plan, onChanged) {
   const overlay = openSheetOverlay(`
     <div class="sheet">
-      <div class="sheet-title">¿Cuántos días entrenas esta semana?</div>
+      <div class="sheet-title">${plan.cycle ? "¿Cuántos días tiene tu ciclo?" : "¿Cuántos días entrenas esta semana?"}</div>
       <p class="hint">Según los días, la app reparte los entrenos para trabajar cada músculo lo más a menudo posible.</p>
       ${weekDaysChipsHtml(plan)}
       <button class="secondary-btn" id="week-days-cancel">Cerrar</button>
@@ -132,10 +132,14 @@ function openWeekDaysSheet(plan, onChanged) {
   });
 }
 
-function todayHeroHtml(plan, zones = [], showFinish = false) {
+function todayHeroHtml(plan, zones = [], showFinish = false, time = null) {
   const goalText = programLabel(plan.training);
   const dayText =
-    plan.dayNumber <= plan.daysPerWeek ? `Día ${plan.dayNumber} de ${plan.daysPerWeek} esta semana` : "Día extra esta semana";
+    plan.cycle
+      ? `Día ${plan.dayNumber} de tu ciclo de ${plan.split.length}`
+      : plan.dayNumber <= plan.daysPerWeek
+      ? `Día ${plan.dayNumber} de ${plan.daysPerWeek} esta semana`
+      : "Día extra esta semana";
 
   let kicker = "Hoy toca";
   let title = plan.dayId ? escapeHtml(dayLabel(plan.dayId)) : "";
@@ -170,8 +174,15 @@ function todayHeroHtml(plan, zones = [], showFinish = false) {
       }
       <div class="today-actions">
         <button class="secondary-btn" id="change-day-btn">🔀 Cambiar día</button>
-        <button class="secondary-btn" id="week-days-btn">📅 ${plan.daysPerWeek} días/semana</button>
+        <button class="secondary-btn" id="week-days-btn">${plan.cycle ? `🔁 Ciclo de ${plan.split.length}` : `📅 ${plan.daysPerWeek} días/semana`}</button>
       </div>
+      ${
+        time
+          ? `<button class="secondary-btn time-btn" id="time-btn">⏱️ ~${time.minutes} min${
+              time.version ? ` (versión de ${time.version} min)` : ""
+            } · ¿Tienes menos tiempo?</button>`
+          : ""
+      }
       ${showFinish ? `<button class="primary-btn finish-day-btn" id="finish-day-btn">✅ Hemos terminado</button>` : ""}
     </div>
   `;
@@ -186,29 +197,60 @@ async function renderWorkoutView(container) {
   const today = todayISO();
   const exercises = plan.dayId ? await getDayExercises(plan.dayId) : [];
 
+  // Series de hoy de cada ejercicio: las suyas + ajuste semanal (o menos en
+  // modo vuelta), y encima el recorte por tiempo / pendientes sumados.
+  const session = todaySession(plan.settings);
+  const items = exercises.map((ex) => {
+    const view = effectiveExercise(ex);
+    return {
+      id: ex.id,
+      name: view.name,
+      view,
+      boost: plan.boosts.get(ex.id) || 0,
+      sets: effectivePlannedSets(view.plannedSets, ex.id, plan.boosts, plan.comeback),
+      rest: view.defaultRestSeconds,
+    };
+  });
+  const setsToday = (it) => sessionSetsFor(it.id, it.sets, plan.settings);
+  const minutes = sessionMinutes(items.map((it) => ({ sets: setsToday(it), rest: it.rest })));
+
   const rows = await Promise.all(
-    exercises.map(async (ex) => {
-      const view = effectiveExercise(ex);
-      const extra = plan.boosts.get(ex.id) || 0;
-      view.plannedSets = effectivePlannedSets(view.plannedSets, ex.id, plan.boosts, plan.comeback);
-      const done = (await getTodaySets(ex.id, today)).length;
-      const complete = done >= view.plannedSets;
+    items.map(async (it) => {
+      const { view } = it;
+      const sets = setsToday(it);
+      const carry = session?.carry?.[it.id] || 0;
+      const trimmed = session?.sets && it.id in session.sets;
+      const done = (await getTodaySets(it.id, today)).length;
+      if (sets === 0) {
+        return `
+          <li class="exercise-row skipped" data-exercise-id="${it.id}">
+            <div class="exercise-row-main">
+              <div class="exercise-name">${escapeHtml(view.name)}</div>
+              <div class="exercise-meta">Fuera hoy por tiempo · se guarda como pendiente</div>
+            </div>
+            <div class="exercise-row-actions"><div class="exercise-progress">${done}/0</div></div>
+          </li>
+        `;
+      }
+      const complete = done >= sets;
+      const tags = [];
+      if (it.boost && !trimmed) tags.push(`<span class="boost-tag" title="Series añadidas para llegar al volumen semanal con tus días">+${it.boost} por tus días</span>`);
+      if (carry) tags.push(`<span class="boost-tag">+${carry} pendiente${carry === 1 ? "" : "s"}</span>`);
+      if (trimmed && sets < it.sets) tags.push(`<span class="swap-tag">⏱️ ${it.sets} → ${sets - carry}</span>`);
       return `
-        <li class="exercise-row ${complete ? "complete" : ""}" data-exercise-id="${ex.id}">
+        <li class="exercise-row ${complete ? "complete" : ""}" data-exercise-id="${it.id}">
           <div class="exercise-row-main">
             <div class="exercise-name">${escapeHtml(view.name)}${
         view.isSwapped ? ' <span class="swap-tag">🔁 hoy</span>' : ""
       }</div>
-            <div class="exercise-meta">${view.plannedSets}×${view.repsLow}-${view.repsHigh}${
-        extra ? ` <span class="boost-tag" title="Series añadidas para llegar al volumen semanal con tus días">+${extra} por tus días</span>` : ""
-      }${
+            <div class="exercise-meta">${sets}×${view.repsLow}-${view.repsHigh} ${tags.join(" ")}${
         view.note ? " · " + escapeHtml(view.note) : ""
       }</div>
             ${view.isSwapped ? `<div class="exercise-meta">en vez de ${escapeHtml(view.originalName)}</div>` : ""}
           </div>
           <div class="exercise-row-actions">
-            <button class="row-icon-btn" data-alt-id="${ex.id}" title="Cambiar ejercicio">🔄</button>
-            <div class="exercise-progress">${done}/${view.plannedSets}</div>
+            <button class="row-icon-btn" data-alt-id="${it.id}" title="Cambiar ejercicio">🔄</button>
+            <div class="exercise-progress">${done}/${sets}</div>
           </div>
         </li>
       `;
@@ -228,8 +270,10 @@ async function renderWorkoutView(container) {
     ${todayHeroHtml(
       plan,
       zonesForExercises(exercises.map((ex) => effectiveExercise(ex).name)),
-      exercises.length > 0 && plan.status !== "finished"
+      exercises.length > 0 && plan.status !== "finished",
+      exercises.length && plan.status !== "finished" ? { minutes, version: session?.sets ? session.minutes : null } : null
     )}
+    ${plan.status === "finished" ? "" : pendingCardHtml(plan.settings, items)}
     ${
       exercises.length
         ? `<ul class="exercise-list">${rows.join("")}</ul>`
@@ -240,6 +284,14 @@ async function renderWorkoutView(container) {
   `;
 
   const rerender = () => renderWorkoutView(container);
+
+  const timeBtn = document.getElementById("time-btn");
+  if (timeBtn) {
+    timeBtn.addEventListener("click", () =>
+      openTimeSheet(items, (id) => items.find((it) => it.id === id)?.name, rerender, Boolean(session?.sets))
+    );
+  }
+  bindPendingCard(items, rerender);
 
   document.getElementById("change-day-btn").addEventListener("click", () => openChangeDaySheet(plan, rerender));
   document.getElementById("week-days-btn").addEventListener("click", () => openWeekDaysSheet(plan, rerender));
@@ -334,6 +386,10 @@ async function renderLogSetScreen(container, exerciseId) {
   const boosts = await weeklySetBoosts(settings.training);
   const boostExtra = boosts.get(exerciseId) || 0;
   exercise.plannedSets = effectivePlannedSets(exercise.plannedSets, exerciseId, boosts, comebackActive(settings.training));
+  // Recorte por tiempo de hoy / series pendientes sumadas (si se quito por
+  // tiempo pero se abre igualmente, se deja hacer con sus series normales).
+  const sessionSets = sessionSetsFor(exerciseId, exercise.plannedSets, settings);
+  if (sessionSets > 0) exercise.plannedSets = sessionSets;
   // Kg de la barra/maquina que se suman a lo apuntado (solo discos).
   const base = baseWeightFor(exercise.name, settings.equipmentBase);
   const hintInfo = weightHintInfo(exercise.name, settings.equipmentBase);

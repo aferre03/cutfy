@@ -94,10 +94,21 @@ async function renderMyRoutineView(container) {
       <button class="secondary-btn" id="go-edit-routine">🛠️ Editar rutina</button>
     </div>
 
-    <h2 class="section-title">📅 Días esta semana</h2>
+    <h2 class="section-title">🗓️ Cómo organizas tus días</h2>
+    <div class="choice-row">
+      <button class="choice-chip ${training.schedule === "cycle" ? "" : "active"}" data-schedule="week">📅 Por semanas</button>
+      <button class="choice-chip ${training.schedule === "cycle" ? "active" : ""}" data-schedule="cycle">🔁 Ciclo seguido</button>
+    </div>
+    <p class="hint">${
+      training.schedule === "cycle"
+        ? "Rotas tus días sin fijarte en el calendario (p.ej. 3 de entreno y 1 de descanso): la app sigue por donde lo dejaste, descanses cuando descanses."
+        : "Cada lunes eliges cuántos días vas a ir esa semana y la app reparte los entrenos."
+    }</p>
+
+    <h2 class="section-title">${training.schedule === "cycle" ? "🔁 Días de tu ciclo" : "📅 Días esta semana"}</h2>
     ${daysPerWeekPickerHtml(training, n, "data-days")}
 
-    <h2 class="section-title">🗓️ Tu semana</h2>
+    <h2 class="section-title">${training.schedule === "cycle" ? "🔁 Tu ciclo" : "🗓️ Tu semana"}</h2>
     ${weekDays.map((w, i) => dayCardHtml(w, `Día ${i + 1}`)).join("")}
     ${
       custom.length
@@ -120,6 +131,14 @@ async function renderMyRoutineView(container) {
         boost: Number(btn.dataset.boost),
       })
     );
+  });
+  container.querySelectorAll("[data-schedule]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const settings = await DB.get("settings", "main");
+      settings.training.schedule = btn.dataset.schedule;
+      await DB.put("settings", settings);
+      renderMyRoutineView(container);
+    });
   });
   container.querySelectorAll("[data-days]").forEach((btn) => {
     btn.addEventListener("click", async () => {

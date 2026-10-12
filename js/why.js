@@ -51,6 +51,14 @@ const COMPOUND_GROUPS = ["chest_press", "shoulder_press", "vertical_pull", "hori
 
 const ROUTINE_FAQ = [
   {
+    q: "¿Y si no tengo tiempo para el entreno entero?",
+    a: "En Entreno de hoy toca ⏱️ y dile cuánto tiempo tienes. Te propone una versión más corta: primero quita las series extra y los ejercicios de aislamiento, y deja los principales. Lo que no hagas se guarda; el próximo día de esa semana que trabajes esos músculos te pregunta si quieres sumarlo, y si dices que no, no pasa nada.",
+  },
+  {
+    q: "No entreno por semanas (p.ej. 3 días sí y 1 no). ¿Cómo lo hago?",
+    a: "En Mi rutina elige \"Ciclo seguido\": la app rota tus días (Push, Pull, Leg…) y sigue por donde lo dejaste, descanses cuando descanses. Unas semanas harás 5 días y otras 6, y no pasa nada.",
+  },
+  {
     q: "¿Por qué ese orden de ejercicios?",
     a: "Primero van los ejercicios grandes (sentadilla, press, remo, peso muerto), que mueven más peso y necesitan que estés fresco y con buena técnica. Después, los de aislamiento (curl, extensiones, laterales), que cansan solo un músculo y se pueden hacer bien aunque ya estés cansado.",
   },

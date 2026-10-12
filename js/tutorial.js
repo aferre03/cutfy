@@ -32,6 +32,7 @@ const TUTORIAL_STEPS = [
     title: "📋 Mi rutina",
     body: `
       <p>En <strong>☰ → Mi rutina</strong> ves tu semana: qué toca cada día y sus ejercicios (toca un día para verlos).</p>
+      <p>Puedes organizarte <strong>por semanas</strong> (cada lunes eliges cuántos días) o en <strong>ciclo seguido</strong> (p.ej. 3 días de entreno y 1 de descanso, sin mirar el calendario).</p>
       <p>Aquí también eliges <strong>cuántos días vas a entrenar</strong>. Los que llevan <strong>★</strong> son los recomendados para tu nivel, y la app reparte los entrenos según tu programa (por ejemplo, con enfoque glúteo hay más días de pierna).</p>
       <p>Si con tus días un músculo se queda corto, la app le suma alguna serie (verás <strong>"+1 por tus días"</strong>). Toca <strong>❓</strong> en cualquier ejercicio para saber por qué está, y abajo tienes las <strong>dudas frecuentes</strong>.</p>
     `,
@@ -44,6 +45,7 @@ const TUTORIAL_STEPS = [
       <ul>
         <li>Cada lunes te pregunta <strong>cuántos días vas a poder ir</strong> esa semana.</li>
         <li><strong>🔀 Cambiar día</strong> te deja hacer hoy otro día de tu rutina.</li>
+        <li><strong>⏱️ ¿Tienes menos tiempo?</strong> Dile cuánto tienes y te propone una versión más corta. Lo que no hagas se guarda y otro día te pregunta si quieres recuperarlo (opcional).</li>
         <li><strong>🔄</strong> cambia un ejercicio por otro parecido (si la máquina está ocupada, por ejemplo): te los ordena del más parecido al menos.</li>
         <li><strong>Toca un ejercicio</strong> para apuntar tus series.</li>
       </ul>

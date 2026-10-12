@@ -109,6 +109,7 @@ const SEED_SETTINGS = {
     place: "gym",
     comebackUntil: null,
     autoVolume: true,
+    schedule: "week", // "week" (por semanas) o "cycle" (ciclo seguido)
     daysPerWeek: 6,
     weekAsked: null,
     generated: {},

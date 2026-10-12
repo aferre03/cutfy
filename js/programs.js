@@ -631,11 +631,76 @@ async function computeTodayPlan() {
     else remaining.pop(); // otro dia cualquiera tambien cuenta como un dia de la semana
   }
   const nextAvailable = (slots) => slots.map((s) => dayIdForSlot(program, s)).find(Boolean) || null;
+  const override =
+    settings.suggestedDayOverride && getDays().some((d) => d.id === settings.suggestedDayOverride)
+      ? settings.suggestedDayOverride
+      : null;
+
+  if (training.schedule === "cycle") {
+    // Ciclo seguido (p.ej. 3 dias de entreno y 1 de descanso): no hay
+    // semanas; se sigue la rotacion por donde se quedo, descanse cuando
+    // descanse. Para saber en que punto va, se buscan los ultimos dias
+    // entrenados dentro de la rotacion.
+    const allByDate = new Map();
+    for (const s of sets) {
+      if (s.date >= today) continue;
+      if (!allByDate.has(s.date)) allByDate.set(s.date, []);
+      allByDate.get(s.date).push(s);
+    }
+    const lastSlots = [...allByDate.keys()]
+      .sort()
+      .reverse()
+      .slice(0, 4)
+      .map((d) => getDays().find((x) => x.id === trainedDayIdForDate(d, allByDate.get(d), exerciseDay, sessions, false))?.slot)
+      .filter(Boolean);
+    const len = split.length;
+    let lastPos = -1;
+    let bestScore = 0;
+    for (let i = 0; i < len; i++) {
+      let score = 0;
+      for (let j = 0; j < lastSlots.length && split[(i - j + len * 4) % len] === lastSlots[j]; j++) score++;
+      if (score > bestScore) {
+        bestScore = score;
+        lastPos = i;
+      }
+    }
+    const pos = (lastPos + 1) % len; // posicion de hoy en la rotacion
+    let cycleDayId;
+    let cycleStatus;
+    if (override) {
+      cycleDayId = override;
+      cycleStatus = "override";
+    } else if (trainedToday) {
+      cycleDayId = todayDayId;
+      cycleStatus = sessions.some((s) => s.date === today) ? "finished" : "inProgress";
+    } else {
+      cycleDayId = dayIdForSlot(program, split[pos]);
+      cycleStatus = "planned";
+    }
+    return {
+      settings,
+      training,
+      program,
+      daysPerWeek,
+      split,
+      weekStart,
+      dayId: cycleDayId,
+      status: cycleStatus,
+      trainedToday,
+      cycle: true,
+      comeback: comebackActive(training),
+      boosts: await weeklySetBoosts(training),
+      dayNumber: pos + 1,
+      nextDayId: dayIdForSlot(program, split[(pos + 1) % len]),
+      weekQuestionPending: false,
+      routineDayIds: routineDayIds(training, daysPerWeek),
+    };
+  }
 
   let dayId = null;
   let status;
-  if (settings.suggestedDayOverride && getDays().some((d) => d.id === settings.suggestedDayOverride)) {
-    dayId = settings.suggestedDayOverride;
+  if (override) {
+    dayId = override;
     status = "override";
   } else if (trainedToday) {
     dayId = todayDayId;
