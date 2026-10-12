@@ -9,12 +9,6 @@
 // hay permiso, lanza una notificacion del sistema al terminar por si el
 // movil se ha bloqueado de todas formas.
 
-const COMPARE_LABEL = {
-  up: "⬆️ Subiste",
-  equal: "➡️ Igualaste",
-  down: "⬇️ Bajaste",
-};
-
 function playBeep() {
   try {
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -161,7 +155,7 @@ function showRestTimer(initialSeconds, comparison, onDone) {
     overlay.innerHTML = `
       ${
         comparison
-          ? `<div class="compare-chip compare-${comparison}">${COMPARE_LABEL[comparison]}</div>`
+          ? `<div class="compare-chip compare-${comparison.kind}">${comparison.label}</div><div class="compare-detail">${comparison.detail}</div>`
           : ""
       }
       <div class="rest-label">${finished ? "¡Descanso terminado!" : "Descanso"}</div>

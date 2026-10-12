@@ -3,9 +3,17 @@
 // en memoria (cargado una vez al arrancar) en vez de tener el ciclo escrito
 // a mano; se recarga cada vez que algo cambia desde la hoja de gestion.
 
+// La store guarda los dias de TODOS los objetivos (ver js/programs.js);
+// getDayIds() devuelve solo los del objetivo activo, que es lo que ve el
+// resto de la app. getDays() devuelve todos (p.ej. para poner nombre a un
+// dia del historial de un objetivo anterior).
+
 let daysCache = [];
+let activeProgram = "athletic";
 
 async function loadDays() {
+  const settings = await DB.get("settings", "main");
+  activeProgram = settings?.training?.goal || "athletic";
   daysCache = (await DB.getAll("days")).sort((a, b) => a.order - b.order);
   return daysCache;
 }
@@ -14,8 +22,12 @@ function getDays() {
   return daysCache;
 }
 
+function getActiveDays() {
+  return daysCache.filter((d) => d.program === activeProgram);
+}
+
 function getDayIds() {
-  return daysCache.map((d) => d.id);
+  return getActiveDays().map((d) => d.id);
 }
 
 function dayLabel(dayId) {
@@ -26,7 +38,9 @@ function dayLabel(dayId) {
 async function addDay(name) {
   const order = daysCache.length ? Math.max(...daysCache.map((d) => d.order)) + 1 : 0;
   const id = `day_${Date.now()}`;
-  await DB.put("days", { id, name, order });
+  // slot null: dia extra que no entra en el reparto automatico de la
+  // semana, pero se puede elegir a mano en "Cambiar día".
+  await DB.put("days", { id, name, order, program: activeProgram, slot: null });
   await loadDays();
 }
 
@@ -46,11 +60,12 @@ async function deleteDay(dayId) {
 }
 
 async function moveDay(dayId, direction) {
-  const idx = daysCache.findIndex((d) => d.id === dayId);
+  const list = getActiveDays();
+  const idx = list.findIndex((d) => d.id === dayId);
   const swapWith = idx + direction;
-  if (idx === -1 || swapWith < 0 || swapWith >= daysCache.length) return;
-  const a = daysCache[idx];
-  const b = daysCache[swapWith];
+  if (idx === -1 || swapWith < 0 || swapWith >= list.length) return;
+  const a = list[idx];
+  const b = list[swapWith];
   const tmpOrder = a.order;
   a.order = b.order;
   b.order = tmpOrder;
@@ -71,7 +86,7 @@ function openManageDaysSheet(onChanged) {
       <div class="sheet-title">Días de la rutina</div>
       <p class="hint">Crea, borra, renombra o reordena tus días. Al borrar uno se borran también sus ejercicios (el historial ya registrado se conserva).</p>
       <div class="sheet-options">
-        ${daysCache
+        ${getActiveDays()
           .map(
             (day, i) => `
           <div class="day-manage-row">
@@ -80,7 +95,7 @@ function openManageDaysSheet(onChanged) {
               i === 0 ? "disabled" : ""
             }>↑</button>
               <button class="row-icon-btn" data-move="1" data-day-id="${day.id}" ${
-              i === daysCache.length - 1 ? "disabled" : ""
+              i === getActiveDays().length - 1 ? "disabled" : ""
             }>↓</button>
             </div>
             <div class="day-manage-name">${escapeHtml(day.name)}</div>
@@ -116,7 +131,7 @@ function openManageDaysSheet(onChanged) {
 
     sheetEl.querySelectorAll("[data-delete-day]").forEach((btn) => {
       btn.addEventListener("click", async () => {
-        if (daysCache.length <= 1) {
+        if (getActiveDays().length <= 1) {
           alert("Tiene que quedar al menos un día.");
           return;
         }

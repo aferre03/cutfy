@@ -1,8 +1,9 @@
-// Pantalla de entreno: selector de dia, lista de ejercicios y registro de series.
-// Los dias (antes fijos Push/Pull/Leg) son datos editables - ver js/days.js.
+// Pantalla "Entreno de hoy": arriba y en grande el dia que toca segun el
+// objetivo y los dias que vas a entrenar esta semana (ver js/programs.js);
+// debajo, solo los ejercicios de ese dia, cada uno con su boton para
+// cambiarlo por una alternativa. Tocando un ejercicio se registran sus series.
 
 const workoutState = {
-  selectedDayId: null,
   activeExerciseId: null,
 };
 
@@ -18,81 +19,153 @@ async function getDayExercises(dayId) {
   return (await DB.getByIndex("exercises", "byDay", dayId)).sort((a, b) => a.order - b.order);
 }
 
-/** Que dia toca segun el ciclo de dias de la rutina (en el orden que cada
- * uno haya configurado). Si hay un dia forzado a mano (suggestedDayOverride),
- * manda por encima de todo hasta que se entrene de verdad. Si no, y ya se ha
- * entrenado hoy sin cerrar con "Hemos terminado", se queda en ese mismo dia
- * en vez de avanzar (para poder seguir metiendo series). En cuanto cambia la
- * fecha, o en cuanto cierras el dia, avanza. */
-function suggestedDayId(settings) {
-  if (settings.suggestedDayOverride) return settings.suggestedDayOverride;
-  const dayIds = getDayIds();
-  const today = todayISO();
-  if (!settings.lastDayId) return dayIds[0];
-  if (settings.lastDayDate === today && !settings.dayFinished) return settings.lastDayId;
-  const idx = dayIds.indexOf(settings.lastDayId);
-  return dayIds[(idx + 1) % dayIds.length];
-}
-
+/** Al registrar una serie: apunta que dia se ha entrenado hoy y, si ese
+ * dia era uno elegido a mano en "Cambiar dia", consume esa eleccion. */
 async function updateDayCycleBookkeeping(dayId, today) {
   const settings = await DB.get("settings", "main");
-  if (settings.lastDayDate === today) return;
-  settings.lastDayId = dayId;
-  settings.lastDayDate = today;
-  settings.dayFinished = false;
-  settings.suggestedDayOverride = null;
-  await DB.put("settings", settings);
+  let changed = false;
+  if (settings.suggestedDayOverride === dayId) {
+    settings.suggestedDayOverride = null;
+    changed = true;
+  }
+  if (settings.lastDayDate !== today || settings.lastDayId !== dayId) {
+    settings.lastDayId = dayId;
+    settings.lastDayDate = today;
+    settings.dayFinished = false;
+    changed = true;
+  }
+  if (changed) await DB.put("settings", settings);
 }
 
-/** Abre una hoja para forzar a mano que dia se sugiere la proxima vez,
- * con confirmacion antes de aplicarlo. El aviso deja claro que es solo
- * para "la proxima vez" - en cuanto se registre una serie, el ciclo
- * normal retoma desde ese dia. */
-function openSuggestedDaySheet(currentSuggestion, onChanged) {
+/** Hoja para hacer hoy otro dia distinto del que toca. El resto de la
+ * semana se reorganiza solo (cuenta lo que ya se ha hecho). */
+function openChangeDaySheet(plan, onChanged) {
   const overlay = openSheetOverlay(`
     <div class="sheet">
-      <div class="sheet-title">¿Qué día quieres que te sugiera?</div>
-      <p class="hint">Ahora mismo te sugiere ${dayLabel(currentSuggestion)}. En cuanto registres una serie, el ciclo sigue normal desde ese día.</p>
+      <div class="sheet-title">¿Qué día quieres hacer hoy?</div>
+      <p class="hint">El resto de la semana se reorganiza solo con lo que ya hayas hecho.</p>
       <div class="sheet-options">
-        ${getDayIds()
-          .map((id) => `<button class="secondary-btn suggest-day-btn" data-day-id="${id}">${dayLabel(id)}</button>`)
+        ${getActiveDays()
+          .map(
+            (d) =>
+              `<button class="secondary-btn burger-item ${d.id === plan.dayId ? "active" : ""}" data-day-id="${d.id}">${escapeHtml(
+                d.name
+              )}</button>`
+          )
           .join("")}
       </div>
-      <button class="secondary-btn" id="suggest-cancel">Cancelar</button>
+      ${
+        plan.status === "override"
+          ? `<button class="secondary-btn" id="change-day-reset">↩️ Volver a lo que tocaba</button>`
+          : ""
+      }
+      <button class="secondary-btn" id="change-day-cancel">Cancelar</button>
     </div>
   `);
 
-  overlay.querySelector("#suggest-cancel").addEventListener("click", () => overlay.remove());
+  async function setOverride(dayId) {
+    const settings = await DB.get("settings", "main");
+    settings.suggestedDayOverride = dayId;
+    await DB.put("settings", settings);
+    overlay.remove();
+    onChanged();
+  }
 
-  overlay.querySelectorAll(".suggest-day-btn").forEach((btn) => {
+  overlay.querySelector("#change-day-cancel").addEventListener("click", () => overlay.remove());
+  const resetBtn = overlay.querySelector("#change-day-reset");
+  if (resetBtn) resetBtn.addEventListener("click", () => setOverride(null));
+  overlay.querySelectorAll("[data-day-id]").forEach((btn) => {
+    btn.addEventListener("click", () => setOverride(btn.dataset.dayId));
+  });
+}
+
+/** Elegir cuantos dias se entrena esta semana (1-6). */
+async function saveDaysThisWeek(n, weekStart) {
+  const settings = await DB.get("settings", "main");
+  settings.training.daysPerWeek = n;
+  settings.training.weekAsked = weekStart;
+  await DB.put("settings", settings);
+}
+
+function weekDaysChipsHtml(plan) {
+  return `
+    <div class="choice-row">
+      ${[1, 2, 3, 4, 5, 6]
+        .map(
+          (n) =>
+            `<button class="choice-chip ${n === plan.daysPerWeek ? "active" : ""}" data-week-days="${n}">${n}</button>`
+        )
+        .join("")}
+    </div>
+    <p class="hint">${plan.daysPerWeek} ${plan.daysPerWeek === 1 ? "día" : "días"}: ${splitDescription(
+    plan.goal,
+    plan.daysPerWeek
+  )}</p>
+  `;
+}
+
+function openWeekDaysSheet(plan, onChanged) {
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">¿Cuántos días entrenas esta semana?</div>
+      <p class="hint">Según los días, la app reparte los entrenos para trabajar cada músculo lo más a menudo posible.</p>
+      ${weekDaysChipsHtml(plan)}
+      <button class="secondary-btn" id="week-days-cancel">Cerrar</button>
+    </div>
+  `);
+  overlay.querySelector("#week-days-cancel").addEventListener("click", () => overlay.remove());
+  overlay.querySelectorAll("[data-week-days]").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      const dayId = btn.dataset.dayId;
-      if (!confirm(`¿Cambiar el día sugerido a ${dayLabel(dayId)}?`)) return;
-      const settings = await DB.get("settings", "main");
-      settings.suggestedDayOverride = dayId;
-      await DB.put("settings", settings);
+      await saveDaysThisWeek(Number(btn.dataset.weekDays), plan.weekStart);
       overlay.remove();
       onChanged();
     });
   });
 }
 
-async function renderWorkoutView(container) {
-  updateNavVisibility();
-  const settings = await DB.get("settings", "main");
-  if (!workoutState.selectedDayId || !getDayIds().includes(workoutState.selectedDayId)) {
-    workoutState.selectedDayId = suggestedDayId(settings);
+function todayHeroHtml(plan) {
+  const goal = TRAINING_GOALS[plan.goal];
+  const goalText = `${goal.emoji} ${goal.label}`;
+  const dayText =
+    plan.dayNumber <= plan.daysPerWeek ? `Día ${plan.dayNumber} de ${plan.daysPerWeek} esta semana` : "Día extra esta semana";
+
+  let kicker = "Hoy toca";
+  let title = plan.dayId ? escapeHtml(dayLabel(plan.dayId)) : "";
+  let meta = `${dayText} · ${goalText}`;
+  if (plan.status === "override") {
+    kicker = "Hoy (elegido por ti)";
+  } else if (plan.status === "inProgress") {
+    kicker = "En curso";
+  } else if (plan.status === "finished") {
+    kicker = "✅ Hecho por hoy";
+    meta = plan.nextDayId ? `Próximo: ${escapeHtml(dayLabel(plan.nextDayId))} · ${goalText}` : "¡Semana completada! 🎉";
+  } else if (plan.status === "weekDone") {
+    kicker = `${plan.daysPerWeek} de ${plan.daysPerWeek} hechos`;
+    title = "Semana completada 🎉";
+    meta = "Toca descansar o hacer algo de cardio suave. Si aun así quieres entrenar, elige un día.";
   }
 
+  return `
+    <div class="today-hero">
+      <div class="today-kicker">${kicker}</div>
+      <div class="today-title">${title}</div>
+      <div class="today-meta">${meta}</div>
+      <div class="today-actions">
+        <button class="secondary-btn" id="change-day-btn">🔀 Cambiar día</button>
+        <button class="secondary-btn" id="week-days-btn">📅 ${plan.daysPerWeek} días/semana</button>
+      </div>
+    </div>
+  `;
+}
+
+async function renderWorkoutView(container) {
   if (workoutState.activeExerciseId) {
     return renderLogSetScreen(container, workoutState.activeExerciseId);
   }
 
-  const exercises = await getDayExercises(workoutState.selectedDayId);
-
+  const plan = await computeTodayPlan();
   const today = todayISO();
-  const trainedToday = settings.lastDayDate === today;
-  const suggestion = suggestedDayId(settings);
+  const exercises = plan.dayId ? await getDayExercises(plan.dayId) : [];
 
   const rows = await Promise.all(
     exercises.map(async (ex) => {
@@ -108,14 +181,10 @@ async function renderWorkoutView(container) {
             <div class="exercise-meta">${view.plannedSets}×${view.repsLow}-${view.repsHigh}${
         view.note ? " · " + escapeHtml(view.note) : ""
       }</div>
-            ${
-              view.isSwapped
-                ? `<div class="exercise-meta">en vez de ${escapeHtml(view.originalName)}</div>`
-                : ""
-            }
+            ${view.isSwapped ? `<div class="exercise-meta">en vez de ${escapeHtml(view.originalName)}</div>` : ""}
           </div>
           <div class="exercise-row-actions">
-            <button class="row-icon-btn" data-alt-id="${ex.id}" title="Alternativas">🔄</button>
+            <button class="row-icon-btn" data-alt-id="${ex.id}" title="Cambiar ejercicio">🔄</button>
             <div class="exercise-progress">${done}/${view.plannedSets}</div>
           </div>
         </li>
@@ -124,35 +193,39 @@ async function renderWorkoutView(container) {
   );
 
   container.innerHTML = `
-    <div class="day-tabs-row">
-      <div class="day-tabs">
-        ${getDayIds()
-          .map(
-            (id) => `
-          <button class="day-tab ${id === workoutState.selectedDayId ? "active" : ""}" data-day-id="${id}">
-            ${dayLabel(id)}${id === suggestion ? '<span class="suggested-dot"></span>' : ""}
-          </button>`
-          )
-          .join("")}
-      </div>
-      <button class="row-icon-btn" id="change-suggestion-btn" title="Cambiar día sugerido">🔀</button>
-    </div>
-    <ul class="exercise-list">${rows.join("")}</ul>
     ${
-      trainedToday
+      plan.weekQuestionPending
+        ? `<div class="week-card">
+             <div class="week-card-title">👋 Nueva semana</div>
+             <p class="hint">¿Cuántos días vas a poder entrenar esta semana?</p>
+             ${weekDaysChipsHtml(plan)}
+           </div>`
+        : ""
+    }
+    ${todayHeroHtml(plan)}
+    ${
+      exercises.length
+        ? `<ul class="exercise-list">${rows.join("")}</ul>`
+        : plan.dayId
+        ? `<p class="hint">Este día no tiene ejercicios. Añádelos en ☰ → Rutina.</p>`
+        : ""
+    }
+    ${
+      plan.trainedToday && plan.status !== "finished"
         ? `<button class="primary-btn finish-day-btn" id="finish-day-btn">✅ Hemos terminado</button>`
         : ""
     }
   `;
 
-  document.getElementById("change-suggestion-btn").addEventListener("click", () => {
-    openSuggestedDaySheet(suggestion, () => renderWorkoutView(container));
-  });
+  const rerender = () => renderWorkoutView(container);
 
-  container.querySelectorAll(".day-tab").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      workoutState.selectedDayId = btn.dataset.dayId;
-      renderWorkoutView(container);
+  document.getElementById("change-day-btn").addEventListener("click", () => openChangeDaySheet(plan, rerender));
+  document.getElementById("week-days-btn").addEventListener("click", () => openWeekDaysSheet(plan, rerender));
+
+  container.querySelectorAll(".week-card [data-week-days]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      await saveDaysThisWeek(Number(btn.dataset.weekDays), plan.weekStart);
+      rerender();
     });
   });
 
@@ -160,7 +233,7 @@ async function renderWorkoutView(container) {
     row.addEventListener("click", () => {
       workoutState.activeExerciseId = Number(row.dataset.exerciseId);
       armBackTrap();
-      renderWorkoutView(container);
+      rerender();
     });
   });
 
@@ -168,7 +241,7 @@ async function renderWorkoutView(container) {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
       const ex = exercises.find((x) => x.id === Number(btn.dataset.altId));
-      openAlternativesSheet(ex, () => renderWorkoutView(container));
+      openAlternativesSheet(ex, rerender);
     });
   });
 
@@ -177,19 +250,15 @@ async function renderWorkoutView(container) {
     finishBtn.addEventListener("click", async () => {
       if (finishBtn.disabled) return;
       finishBtn.disabled = true;
-      await finishDay(settings.lastDayId, today, () => {
-        workoutState.selectedDayId = null;
-        renderWorkoutView(container);
-      });
+      await finishDay(plan.dayId, today, rerender);
     });
   }
 }
 
 /** Cierra la sesion de hoy: la guarda en `sessions` (para que salga marcada
- * como completada en el Historial), marca el dia como terminado para que el
- * ciclo de dias avance ya mismo (sin esperar a que cambie la fecha) y
- * muestra un resumen. Las series ya estaban guardadas desde que se registro
- * cada una; esto solo anade el cierre explicito. */
+ * como completada en el Historial) y muestra un resumen. Las series ya
+ * estaban guardadas desde que se registro cada una; esto solo anade el
+ * cierre explicito. */
 async function finishDay(dayId, date, onDone) {
   const allSets = await DB.getAll("sets");
   const todaySets = allSets.filter((s) => s.date === date);
@@ -211,7 +280,7 @@ async function finishDay(dayId, date, onDone) {
   const overlay = openSheetOverlay(`
     <div class="sheet">
       <div class="sheet-title">¡Sesión guardada! 💪</div>
-      <p class="hint">${todaySets.length} series en ${exerciseIds.size} ejercicios (${dayLabel(dayId)}).</p>
+      <p class="hint">${todaySets.length} series en ${exerciseIds.size} ejercicios (${escapeHtml(dayLabel(dayId))}).</p>
       <button class="primary-btn" id="finish-view-history">Ver historial</button>
       <button class="secondary-btn" id="finish-close">Cerrar</button>
     </div>
@@ -222,9 +291,7 @@ async function finishDay(dayId, date, onDone) {
   });
   overlay.querySelector("#finish-view-history").addEventListener("click", () => {
     overlay.remove();
-    appState.view = "history";
-    renderNav();
-    renderView();
+    switchToView("history");
   });
 }
 
@@ -233,7 +300,15 @@ async function renderLogSetScreen(container, exerciseId) {
   const exercise = effectiveExercise(rawExercise);
   const today = todayISO();
   const todaySets = await getTodaySets(exerciseId, today);
-  const previousSets = await getPreviousSession(exerciseId, today);
+  const settings = await DB.get("settings", "main");
+  const inCut = isInCut(settings);
+  // Historial por nombre (el ejercicio de hoy, aunque sea un sustituto).
+  const history = await loadExerciseHistory(exercise.name, today);
+  const lastSession = history.sessions[0] || null;
+  const previousSets = lastSession ? lastSession.sets : [];
+  const advice = suggestForToday(exercise, history, { inCut });
+  const posNote = positionNote(history);
+  const laterBy = lastSession && lastSession.position ? history.todayPosition - lastSession.position : 0;
   const setNumber = todaySets.length + 1;
   const extraKey = extraSetsKey(exerciseId, today);
   const targetSets = exercise.plannedSets + (extraSetsRequested[extraKey] || 0);
@@ -246,12 +321,15 @@ async function renderLogSetScreen(container, exerciseId) {
   const previousForThisSet = previousSets[setNumber - 1];
   const lastKnown = previousForThisSet || previousSets[previousSets.length - 1];
 
-  const segmentsState = [
-    {
-      reps: lastKnown ? lastKnown.segments[0].reps : exercise.repsLow,
-      weight: lastKnown ? lastKnown.segments[0].weight : 20,
-    },
-  ];
+  // Valores de partida: la serie anterior de hoy si ya hay; si no, el peso
+  // sugerido (si toca subir) o lo de la ultima vez.
+  const lastToday = todaySets[todaySets.length - 1];
+  let start;
+  if (lastToday) start = lastToday.segments[0];
+  else if (advice.suggestedWeight) start = { reps: exercise.repsLow, weight: advice.suggestedWeight };
+  else if (lastKnown) start = lastKnown.segments[0];
+  else start = { reps: exercise.repsLow, weight: 20 };
+  const segmentsState = [{ reps: start.reps, weight: start.weight }];
 
   function renderPreviousBox() {
     if (previousSets.length === 0) {
@@ -259,7 +337,9 @@ async function renderLogSetScreen(container, exerciseId) {
     }
     return `
       <div class="previous-box">
-        <div class="previous-label">Última vez</div>
+        <div class="previous-label">Última vez · ${formatDateLabel(lastSession.date)}${
+      lastSession.position ? ` · lo hiciste el ${lastSession.position}º` : ""
+    }</div>
         ${previousSets
           .map(
             (s) =>
@@ -354,6 +434,9 @@ async function renderLogSetScreen(container, exerciseId) {
         </div>
 
         ${renderMachineSettingsBox(rawExercise)}
+
+        <div class="advice-box advice-${advice.kind}">💡 ${advice.text}</div>
+        ${posNote ? `<p class="hint">${posNote}</p>` : ""}
 
         ${renderPreviousBox()}
 
@@ -457,11 +540,18 @@ async function renderLogSetScreen(container, exerciseId) {
         segments: segmentsState.map((s) => ({ ...s })),
         note,
         timestamp: new Date().toISOString(),
+        // Nombre del ejercicio hecho de verdad (puede ser un sustituto de
+        // hoy): el progreso y el historial van por nombre.
+        name: exercise.name,
       };
       await DB.add("sets", newSet);
       await updateDayCycleBookkeeping(exercise.dayId, today);
 
-      const comparison = compareToPrevious(newSet.segments, previousForThisSet?.segments);
+      const comparison = compareSets(newSet.segments, previousForThisSet?.segments, {
+        inCut,
+        laterBy,
+        repsLow: exercise.repsLow,
+      });
       showRestTimer(exercise.defaultRestSeconds, comparison, () => {
         // Si durante el descanso se ha ido a otra pestana (o a otro
         // ejercicio), no se le saca de donde esta.

@@ -35,17 +35,16 @@ function summarizeDay(date, daySets, exercises, sessionByDate) {
   }
   const percent = totalPlanned > 0 ? Math.round((totalDoneCapped / totalPlanned) * 100) : 0;
 
-  return { dayId, session, percent, planExercises, byExercise };
+  return { dayId, session, percent, planExercises, byExercise, exercises };
 }
 
-async function deleteDay(date) {
+async function deleteHistoryDate(date) {
   const [allSets, allSessions] = await Promise.all([DB.getAll("sets"), DB.getAll("sessions")]);
   for (const s of allSets.filter((s) => s.date === date)) await DB.delete("sets", s.id);
   for (const sess of allSessions.filter((s) => s.date === date)) await DB.delete("sessions", sess.id);
 }
 
 async function renderHistoryView(container) {
-  updateNavVisibility();
   const [sets, exercises, sessions] = await Promise.all([
     DB.getAll("sets"),
     DB.getAll("exercises"),
@@ -116,15 +115,15 @@ async function renderHistoryView(container) {
       e.stopPropagation();
       const date = btn.dataset.deleteDate;
       if (!confirm(`¿Borrar el entreno del ${formatDateLabel(date)}? No se puede deshacer.`)) return;
-      await deleteDay(date);
+      await deleteHistoryDate(date);
       renderHistoryView(container);
     });
   });
 }
 
 function renderHistoryDetail(container, date, summary) {
-  const { dayId, session, percent, planExercises, byExercise } = summary;
-  const planIds = new Set(planExercises.map((e) => e.id));
+  const { dayId, session, percent, planExercises, byExercise, exercises } = summary;
+  const exById = new Map(exercises.map((e) => [e.id, e]));
 
   function setRowsHtml(exSets) {
     return exSets
@@ -142,32 +141,45 @@ function renderHistoryDetail(container, date, summary) {
       .join("");
   }
 
-  const plannedRows = planExercises
-    .map((ex) => {
-      const exSets = (byExercise.get(ex.id) || []).slice().sort((a, b) => a.setNumber - b.setNumber);
+  // Ejercicios hechos, en el orden real en que se hicieron (segun la primera
+  // serie de cada uno), y al final los del plan que no se hicieron.
+  const doneGroups = Array.from(byExercise.entries())
+    .map(([exId, exSets]) => {
+      const sorted = exSets.slice().sort((a, b) => a.setNumber - b.setNumber);
+      const first = exSets.reduce((min, s) => (s.timestamp < min ? s.timestamp : min), exSets[0].timestamp);
+      return { exId, sets: sorted, first };
+    })
+    .sort((a, b) => a.first.localeCompare(b.first));
+
+  function addSetBtn(exId, nextNumber) {
+    if (!exById.has(exId)) return "";
+    return `<button class="secondary-btn history-add-set-btn" data-add-set-exercise="${exId}" data-add-set-number="${nextNumber}">+ Añadir serie</button>`;
+  }
+
+  const doneRows = doneGroups
+    .map(({ exId, sets: exSets }, i) => {
+      const name = exSets.find((s) => s.name)?.name || exById.get(exId)?.name || "Ejercicio eliminado";
       return `
         <div class="history-exercise">
-          <div class="history-exercise-name">${escapeHtml(ex.name)}</div>
-          ${exSets.length ? setRowsHtml(exSets) : `<div class="history-exercise-sets">No hecho</div>`}
-          <button class="secondary-btn history-add-set-btn" data-add-set-exercise="${ex.id}" data-add-set-number="${
-        exSets.length + 1
-      }">+ Añadir serie</button>
+          <div class="history-exercise-name"><span class="order-badge">${i + 1}º</span>${escapeHtml(name)}</div>
+          ${setRowsHtml(exSets)}
+          ${addSetBtn(exId, exSets.length + 1)}
         </div>
       `;
     })
     .join("");
 
-  const orphanRows = Array.from(byExercise.entries())
-    .filter(([exId]) => !planIds.has(exId))
-    .map(([, exSets]) => {
-      exSets.sort((a, b) => a.setNumber - b.setNumber);
-      return `
+  const notDoneRows = planExercises
+    .filter((ex) => !byExercise.has(ex.id))
+    .map(
+      (ex) => `
         <div class="history-exercise">
-          <div class="history-exercise-name">Ejercicio eliminado</div>
-          ${setRowsHtml(exSets)}
+          <div class="history-exercise-name">${escapeHtml(ex.name)}</div>
+          <div class="history-exercise-sets">No hecho</div>
+          ${addSetBtn(ex.id, 1)}
         </div>
-      `;
-    })
+      `
+    )
     .join("");
 
   container.innerHTML = `
@@ -179,8 +191,9 @@ function renderHistoryDetail(container, date, summary) {
     session ? " · ✅ cerrado" : ""
   }
       </div>
-      ${plannedRows}
-      ${orphanRows}
+      ${doneGroups.length > 1 ? `<p class="hint">En el orden en que los hiciste.</p>` : ""}
+      ${doneRows}
+      ${notDoneRows}
       <button class="secondary-btn" id="history-delete-day">🗑️ Borrar este día</button>
     </div>
   `;
@@ -192,7 +205,7 @@ function renderHistoryDetail(container, date, summary) {
 
   document.getElementById("history-delete-day").addEventListener("click", async () => {
     if (!confirm(`¿Borrar el entreno del ${formatDateLabel(date)}? No se puede deshacer.`)) return;
-    await deleteDay(date);
+    await deleteHistoryDate(date);
     historyState.openDate = null;
     renderHistoryView(container);
   });
@@ -202,7 +215,7 @@ function renderHistoryDetail(container, date, summary) {
   container.querySelectorAll("[data-edit-set]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const set = allSets.find((s) => s.id === Number(btn.dataset.editSet));
-      const exercise = planExercises.find((e) => e.id === set.exerciseId) || null;
+      const exercise = exById.get(set.exerciseId) || null;
       openSetEditorSheet({
         mode: "edit",
         set,
@@ -223,7 +236,7 @@ function renderHistoryDetail(container, date, summary) {
 
   container.querySelectorAll("[data-add-set-exercise]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const exercise = planExercises.find((e) => e.id === Number(btn.dataset.addSetExercise));
+      const exercise = exById.get(Number(btn.dataset.addSetExercise));
       openSetEditorSheet({
         mode: "add",
         exercise,
@@ -337,6 +350,7 @@ function openSetEditorSheet({ mode, set, exercise, date, setNumber, onSaved }) {
       } else {
         await DB.add("sets", {
           exerciseId: exercise.id,
+          name: exercise.name,
           date,
           setNumber,
           segments: cleanSegments,
@@ -445,6 +459,7 @@ async function openAddDaySheet(container) {
         for (let i = 1; i <= n; i++) {
           await DB.add("sets", {
             exerciseId: ex.id,
+            name: ex.name,
             date,
             setNumber: i,
             segments: [{ reps: ex.repsLow, weight: 0 }],

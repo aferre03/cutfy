@@ -11,9 +11,9 @@
 const ROUTINE_VERSION = 2;
 
 const SEED_DAYS = [
-  { id: "push", name: "Push", order: 0 },
-  { id: "pull", name: "Pull", order: 1 },
-  { id: "leg", name: "Leg", order: 2 },
+  { id: "push", name: "Push", order: 0, program: "athletic", slot: "push" },
+  { id: "pull", name: "Pull", order: 1, program: "athletic", slot: "pull" },
+  { id: "leg", name: "Leg", order: 2, program: "athletic", slot: "leg" },
 ];
 
 function alt(name, overrides = {}) {
@@ -94,6 +94,11 @@ const SEED_SETTINGS = {
   sex: null,
   age: null,
   dietPlan: null, // { goal, sex, age, heightCm, startWeightKg, activity, targetWeightKg, weeklyRateKg, proteinFactor, fatFactor, startDate, acknowledgedRisks }
+  // goal: objetivo de entreno (ver TRAINING_GOALS en programs.js);
+  // daysPerWeek: dias que se van a entrenar esta semana; weekAsked: lunes
+  // de la ultima semana en la que se respondio a "cuantos dias";
+  // generated: objetivos cuyos dias ya se han creado.
+  training: { goal: "athletic", daysPerWeek: 6, weekAsked: null, generated: {} },
 };
 
 async function ensureSeeded() {
@@ -106,6 +111,25 @@ async function ensureSeeded() {
   }
   await migrateExercises();
   await syncRoutine();
+  await migrateTraining();
+}
+
+/** Paso a programas por objetivo: los dias que ya existian (el PPL de
+ * siempre y los que cada uno haya creado) pasan a ser del objetivo
+ * atletico, y se crean los Upper/Lower/Full Body que le faltan. */
+async function migrateTraining() {
+  const settings = await DB.get("settings", "main");
+  if (!settings.training) {
+    settings.training = { ...SEED_SETTINGS.training, generated: {} };
+    await DB.put("settings", settings);
+  }
+  for (const day of await DB.getAll("days")) {
+    if (day.program) continue;
+    day.program = "athletic";
+    day.slot = ["push", "pull", "leg"].includes(day.id) ? day.id : null;
+    await DB.put("days", day);
+  }
+  await ensureProgramDays(settings.training.goal);
 }
 
 /** Anade a ejercicios ya guardados los campos incorporados despues del

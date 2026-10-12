@@ -31,10 +31,9 @@ html, body {
   font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
 }
 
-/* "App shell" fijo: topbar y bottom-nav no se mueven, solo view-container
- * hace scroll dentro de su propia caja. Sin esto, en iOS instalado como app
- * la pagina entera hace scroll con el rebote de Safari y deja huecos vacios
- * donde el bottom-nav (antes position:fixed) no llega a cubrir. */
+/* "App shell" fijo: la cabecera no se mueve, solo view-container hace
+ * scroll dentro de su propia caja. Sin esto, en iOS instalado como app la
+ * pagina entera hace scroll con el rebote de Safari. */
 body {
   display: flex;
   flex-direction: column;
@@ -71,7 +70,7 @@ body {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-y: contain;
-  padding: 1rem 1rem 1.5rem;
+  padding: 1rem 1rem calc(1.5rem + var(--safe-bottom));
   max-width: 480px;
   width: 100%;
   margin: 0 auto;
@@ -79,45 +78,65 @@ body {
 
 .hint { color: var(--muted); font-size: 0.85rem; line-height: 1.4; }
 
-/* --- Navegacion inferior --- */
-.bottom-nav {
-  flex-shrink: 0;
-  display: flex;
+.topbar-section { color: var(--muted); font-size: 0.95rem; font-weight: 600; margin-left: 0.35rem; }
+
+/* --- Entreno de hoy --- */
+.today-hero {
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.22), var(--panel));
+  border: 1px solid var(--accent-dark);
+  border-radius: 16px;
+  padding: 1.1rem 1.1rem 0.9rem;
+  margin-bottom: 1rem;
+}
+.today-kicker { color: var(--accent); font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
+.today-title { font-size: 2.2rem; font-weight: 800; line-height: 1.1; margin: 0.2rem 0 0.35rem; }
+.today-meta { color: var(--muted); font-size: 0.9rem; line-height: 1.4; }
+.today-actions { display: flex; gap: 0.5rem; margin-top: 0.85rem; }
+.today-actions .secondary-btn { flex: 1; margin: 0; padding: 0.55rem 0.4rem; font-size: 0.85rem; }
+
+.week-card {
   background: var(--panel);
-  border-top: 1px solid var(--border);
-  /* Media area segura en vez de entera: deja los iconos mas cerca del
-   * borde inferior sin que lleguen a chocar con la barra del home. */
-  padding-bottom: calc(var(--safe-bottom) * 0.5);
+  border: 1px solid var(--equal);
+  border-radius: 14px;
+  padding: 0.9rem 1rem 0.3rem;
+  margin-bottom: 1rem;
+}
+.week-card-title { font-weight: 800; font-size: 1.05rem; }
+.week-card .choice-chip { padding: 0.6rem 0; }
+
+.advice-box {
+  border-radius: 10px;
+  padding: 0.7rem 0.85rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+.advice-up { border-color: var(--up); background: rgba(34, 197, 94, 0.1); }
+.advice-down, .advice-plateau { border-color: var(--equal); background: rgba(234, 179, 8, 0.1); }
+
+.compare-detail { color: var(--muted); font-size: 0.9rem; max-width: 320px; line-height: 1.4; margin-top: -0.3rem; }
+
+.order-badge {
+  display: inline-block;
+  min-width: 1.9rem;
+  margin-right: 0.4rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: 6px;
+  background: var(--panel-alt);
+  color: var(--accent);
+  font-size: 0.8rem;
+  text-align: center;
 }
 
-/* Con el teclado abierto (detectado en app.js), el menu de abajo estorba
- * flotando encima del teclado - mejor que desaparezca del todo. */
-body.keyboard-open .bottom-nav {
-  display: none;
-}
-
-/* Dentro de un sub-detalle (una serie, un dia del historial) se esconde
- * tambien, para que un toque despistado no tire lo que se estaba
- * registrando - se sale con los botones de dentro de la pantalla. */
-body.subview-active .bottom-nav {
-  display: none;
-}
-
-.nav-btn {
-  flex: 1;
-  background: none;
-  border: none;
-  color: var(--muted);
-  padding: 0.5rem 0.2rem 0.2rem;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.2rem;
-  font-size: 0.78rem;
-  cursor: pointer;
-}
-.nav-btn .nav-icon { font-size: 1.5rem; }
-.nav-btn.active { color: var(--accent); }
+/* --- Rutina --- */
+.split-list { list-style: none; margin: 0 0 0.4rem; padding: 0; font-size: 0.85rem; color: var(--muted); }
+.split-list li { padding: 0.25rem 0; }
+.split-list li.active { color: var(--text); }
+.day-tabs-scroll { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+.day-tabs-scroll::-webkit-scrollbar { display: none; }
+.day-tabs-scroll .day-tab { flex: 0 0 auto; padding: 0.65rem 0.8rem; white-space: nowrap; }
 
 /* --- Selector de dia --- */
 .day-tabs-row { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 1rem; }

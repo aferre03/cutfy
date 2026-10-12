@@ -1,0 +1,233 @@
+// Progreso de cada ejercicio, mas alla de "has puesto mas peso o no":
+//
+//  - Comparacion de series por FUERZA ESTIMADA (1RM estimado, formula de
+//    Epley: peso x (1 + reps/30)). Asi 10x20 kg (~26,7) cuenta como mas que
+//    1x21 kg (~21,7), y subir peso perdiendo muchas reps no sale como mejora.
+//    Hay un margen: pequenas diferencias son "mantienes", y en definicion
+//    (dieta en deficit) o si el ejercicio se hace mas tarde que la ultima vez
+//    el margen para "bajaste" es mas amplio, para no desmotivar por algo que
+//    es normal.
+//  - Sugerencia para hoy (doble progresion): si la ultima vez llegaste al
+//    tope de reps en todas las series, toca subir peso; si no llegaste al
+//    minimo, bajar; si llevas 3 sesiones igual, aviso de estancamiento.
+//  - Orden: en que posicion hiciste el ejercicio la ultima vez y hoy.
+//
+// El historial de un ejercicio va por NOMBRE (no por el hueco de la rutina),
+// para que la misma maquina comparta progreso entre Leg, Lower, Full Body...
+// y un ejercicio sustituido "solo hoy" no se mezcle con el original.
+
+const E1RM_UP = 0.015; // > +1,5% = mejoraste
+const E1RM_DOWN = -0.03; // < -3% = algo menos
+const E1RM_DOWN_CUT = -0.06; // en definicion se tolera mas
+const E1RM_DOWN_LATER = -0.03; // margen extra si hoy va mas tarde en el orden
+
+function normExerciseName(name) {
+  return (name || "").trim().toLowerCase();
+}
+
+function segmentE1rm(seg) {
+  return seg.weight > 0 ? seg.weight * (1 + seg.reps / 30) : 0;
+}
+
+/** Puntuacion de una serie: fuerza estimada del mejor segmento o, si es
+ * sin peso (peso corporal, HIIT), el total de repeticiones. */
+function setScore(segments) {
+  const best = Math.max(0, ...segments.map(segmentE1rm));
+  if (best > 0) return { kind: "load", value: best };
+  return { kind: "reps", value: segments.reduce((acc, s) => acc + s.reps, 0) };
+}
+
+function fmtKg(x) {
+  return (Math.round(x * 10) / 10).toLocaleString("es-ES");
+}
+
+function weightIncrement(w) {
+  if (w < 10) return 1;
+  if (w < 80) return 2.5;
+  return 5;
+}
+
+function isInCut(settings) {
+  return settings?.dietPlan?.goal === "cut";
+}
+
+/** Historial de un ejercicio por nombre: sesiones anteriores (sin hoy), de
+ * la mas reciente a la mas antigua, cada una con sus series y la posicion
+ * en la que se hizo ese dia; y la posicion que ocupa hoy. */
+async function loadExerciseHistory(name, today) {
+  const [sets, exercises] = await Promise.all([DB.getAll("sets"), DB.getAll("exercises")]);
+  const nameById = new Map(exercises.map((e) => [e.id, e.name]));
+  const setName = (s) => normExerciseName(s.name || nameById.get(s.exerciseId));
+  const key = normExerciseName(name);
+
+  const byDate = new Map();
+  for (const s of sets) {
+    if (!byDate.has(s.date)) byDate.set(s.date, []);
+    byDate.get(s.date).push(s);
+  }
+
+  /** Orden de los ejercicios de un dia segun la primera serie de cada uno. */
+  function orderOfDay(dateSets) {
+    const first = new Map();
+    for (const s of dateSets) {
+      const n = setName(s);
+      if (!first.has(n) || s.timestamp < first.get(n)) first.set(n, s.timestamp);
+    }
+    return [...first.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([n]) => n);
+  }
+
+  const sessions = [...byDate.entries()]
+    .filter(([date, dateSets]) => date !== today && dateSets.some((s) => setName(s) === key))
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([date, dateSets]) => ({
+      date,
+      sets: dateSets
+        .filter((s) => setName(s) === key)
+        .sort((a, b) => a.setNumber - b.setNumber || a.timestamp.localeCompare(b.timestamp)),
+      position: orderOfDay(dateSets).indexOf(key) + 1,
+    }));
+
+  const todayOrder = orderOfDay(byDate.get(today) || []);
+  const todayIdx = todayOrder.indexOf(key);
+  const todayPosition = todayIdx === -1 ? todayOrder.length + 1 : todayIdx + 1;
+
+  return { sessions, todayPosition };
+}
+
+/** Compara una serie nueva con la misma serie de la ultima vez.
+ * Devuelve { kind: up|equal|down, label, detail } o null si no hay con que
+ * comparar. ctx: { inCut, laterBy, repsLow } (laterBy = cuantos puestos
+ * mas tarde se hace hoy el ejercicio que la ultima vez; repsLow = minimo
+ * del rango de reps del ejercicio). */
+function compareSets(newSegments, prevSegments, ctx = {}) {
+  if (!prevSegments || prevSegments.length === 0) return null;
+  const prev = setScore(prevSegments);
+  const now = setScore(newSegments);
+  if (prev.kind !== now.kind || prev.value === 0) return null;
+
+  const diff = (now.value - prev.value) / prev.value;
+  let downLimit = ctx.inCut ? E1RM_DOWN_CUT : E1RM_DOWN;
+  if (ctx.laterBy >= 2) downLimit += E1RM_DOWN_LATER;
+
+  const scoreText =
+    now.kind === "load"
+      ? `Fuerza estimada: ${fmtKg(prev.value)} → ${fmtKg(now.value)} kg`
+      : `Reps: ${prev.value} → ${now.value}`;
+
+  // Subir de peso sin salirse del rango de reps es progresar (es justo lo
+  // que se sugiere al llegar al tope de reps), aunque la fuerza estimada
+  // baje un poco por hacer menos reps.
+  const prevTop = prevSegments[0];
+  const newTop = newSegments[0];
+  if (now.kind === "load" && newTop.weight > prevTop.weight && ctx.repsLow && newTop.reps >= ctx.repsLow) {
+    return {
+      kind: "up",
+      label: "⬆️ Subiste peso",
+      detail: `+${fmtKg(newTop.weight - prevTop.weight)} kg y dentro de tu rango (${newTop.reps} reps)`,
+    };
+  }
+
+  if (diff > E1RM_UP) {
+    return { kind: "up", label: "⬆️ Mejoraste", detail: scoreText };
+  }
+  if (diff >= downLimit) {
+    let extra = "";
+    if (ctx.inCut) extra = " · En déficit, mantener ya es ganar 💪";
+    else if (ctx.laterBy >= 2) extra = " · Y eso que hoy iba más tarde 💪";
+    return { kind: "equal", label: "➡️ Mantienes", detail: scoreText + extra };
+  }
+  let why = "Un mal día lo tiene cualquiera: descansa bien y a por la siguiente.";
+  if (ctx.inCut) why = "Normal en déficit: tienes menos energía. Lo importante es no bajar mucho.";
+  else if (ctx.laterBy >= 2) why = "Hoy iba más tarde en el orden, llegas más cansado: es normal.";
+  return { kind: "down", label: "⬇️ Algo menos", detail: `${scoreText} · ${why}` };
+}
+
+/** Consejo para hoy segun las ultimas sesiones. Devuelve
+ * { kind: first|up|keep|down|plateau, text, suggestedWeight? }. */
+function suggestForToday(exercise, history, ctx = {}) {
+  const { repsLow: lo, repsHigh: hi, plannedSets } = exercise;
+  const last = history.sessions[0];
+  if (!last) {
+    return {
+      kind: "first",
+      text: `Primera vez: elige un peso con el que llegues a ${lo}-${hi} reps dejando 1-2 en recámara.`,
+    };
+  }
+
+  const tops = last.sets.map((s) => s.segments[0]);
+  const topW = Math.max(...tops.map((s) => s.weight));
+  const atTop = tops.filter((s) => s.weight === topW);
+  const repsList = tops.map((s) => s.reps).join(", ");
+  const inc = weightIncrement(topW);
+
+  const allAtTop = last.sets.length >= plannedSets && atTop.length >= plannedSets && atTop.every((s) => s.reps >= hi);
+  if (allAtTop) {
+    if (topW === 0) {
+      return { kind: "up", text: `Ya haces todas las series a ${hi}+ reps: añade peso/lastre o pasa a una variante más difícil.` };
+    }
+    return {
+      kind: "up",
+      text: `La última vez hiciste todas las series a ${hi}+ reps con ${fmtKg(topW)} kg. ¡Toca subir! Prueba con ${fmtKg(
+        topW + inc
+      )} kg y vuelve a buscar ${lo} reps.`,
+      suggestedWeight: topW + inc,
+    };
+  }
+
+  if (topW > 0 && atTop[0] && atTop[0].reps < lo) {
+    return {
+      kind: "down",
+      text: `La última vez la primera serie con ${fmtKg(topW)} kg se quedó en ${atTop[0].reps} reps (mínimo ${lo}). Si hoy tampoco llegas, baja a ${fmtKg(
+        Math.max(0, topW - inc)
+      )} kg.`,
+    };
+  }
+
+  const recent = history.sessions.slice(0, 3);
+  if (recent.length === 3 && topW > 0) {
+    const sessionTopW = (sess) => Math.max(...sess.sets.map((s) => s.segments[0].weight));
+    const sessionBest = (sess) => Math.max(...sess.sets.map((s) => setScore(s.segments).value));
+    const sameWeight = recent.every((sess) => sessionTopW(sess) === topW);
+    if (sameWeight && sessionBest(recent[0]) <= sessionBest(recent[2]) * 1.01) {
+      return ctx.inCut
+        ? {
+            kind: "plateau",
+            text: `Llevas 3 sesiones con ${fmtKg(topW)} kg. En déficit, mantener está bien; si hoy te ves fuerte, intenta 1 rep más.`,
+          }
+        : {
+            kind: "plateau",
+            text: `Llevas 3 sesiones con ${fmtKg(topW)} kg sin mejorar. Intenta 1 rep más por serie, o sube a ${fmtKg(
+              topW + inc
+            )} kg aunque salgan menos reps.`,
+            suggestedWeight: topW + inc,
+          };
+    }
+  }
+
+  return {
+    kind: "keep",
+    text: `Objetivo: ${topW > 0 ? `${fmtKg(topW)} kg` : "mismo ejercicio"} y 1 rep más que la última vez (${repsList}).`,
+  };
+}
+
+/** Nota sobre el orden: si hoy el ejercicio va bastante antes o despues
+ * que la ultima vez. */
+function positionNote(history) {
+  const last = history.sessions[0];
+  if (!last || !last.position) return null;
+  const diff = history.todayPosition - last.position;
+  if (diff >= 2) {
+    return `📍 Hoy lo haces el ${history.todayPosition}º (la última vez el ${last.position}º): llegarás más cansado, mantener el peso ya está bien.`;
+  }
+  if (diff <= -2) {
+    return `📍 Hoy lo haces el ${history.todayPosition}º (la última vez el ${last.position}º): llegas más fresco, buen día para apretar.`;
+  }
+  return null;
+}
+
+window.loadExerciseHistory = loadExerciseHistory;
+window.compareSets = compareSets;
+window.suggestForToday = suggestForToday;
+window.positionNote = positionNote;
+window.isInCut = isInCut;
+window.normExerciseName = normExerciseName;

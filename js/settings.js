@@ -1,8 +1,5 @@
-// Pantalla de ajustes: gestion de dias y editor de ejercicios. Cada persona
-// que instale la app puede crear sus propios dias y ejercicios para llevar
-// su propia rutina, no la de fabrica.
-
-const settingsState = { selectedDayId: null };
+// Pantalla de ajustes: perfil, color de la app y copia de seguridad. La
+// rutina (objetivo, dias y ejercicios) esta en js/routine.js.
 
 function formatRest(seconds) {
   const m = Math.floor(seconds / 60);
@@ -12,30 +9,6 @@ function formatRest(seconds) {
 
 async function renderSettingsView(container) {
   const settings = await DB.get("settings", "main");
-  const dayId = settingsState.selectedDayId && getDayIds().includes(settingsState.selectedDayId)
-    ? settingsState.selectedDayId
-    : getDayIds()[0];
-  settingsState.selectedDayId = dayId;
-  const exercises = await getDayExercises(dayId);
-
-  const rows = exercises
-    .map(
-      (ex) => `
-      <li class="exercise-row" data-exercise-id="${ex.id}">
-        <div class="exercise-row-main">
-          <div class="exercise-name">${escapeHtml(ex.name)}</div>
-          <div class="exercise-meta">${ex.plannedSets}×${ex.repsLow}-${ex.repsHigh} · descanso ${formatRest(
-        ex.defaultRestSeconds
-      )}${ex.note ? " · " + escapeHtml(ex.note) : ""}</div>
-        </div>
-        <div class="exercise-row-actions">
-          <button class="row-icon-btn" data-edit-id="${ex.id}" title="Editar">✏️</button>
-          <button class="row-icon-btn" data-delete-id="${ex.id}" title="Borrar">🗑️</button>
-        </div>
-      </li>
-    `
-    )
-    .join("");
 
   container.innerHTML = `
     <div class="theme-section">
@@ -68,20 +41,6 @@ async function renderSettingsView(container) {
       <button class="secondary-btn" id="backup-import-btn">📥 Importar copia</button>
       <input type="file" id="backup-file-input" accept=".json,application/json" hidden />
     </div>
-
-    <h2 class="section-title">Días y ejercicios</h2>
-    <div class="day-tabs-row">
-      <div class="day-tabs">
-        ${getDayIds()
-          .map(
-            (id) => `<button class="day-tab ${id === dayId ? "active" : ""}" data-day-id="${id}">${dayLabel(id)}</button>`
-          )
-          .join("")}
-      </div>
-      <button class="row-icon-btn" id="manage-days-btn" title="Gestionar días">📅</button>
-    </div>
-    <ul class="exercise-list">${rows || `<p class="hint">Sin ejercicios en ${dayLabel(dayId)} todavía.</p>`}</ul>
-    <button class="primary-btn" id="add-exercise-btn">+ Añadir ejercicio a ${dayLabel(dayId)}</button>
   `;
 
   document.getElementById("profile-height-input").addEventListener("change", async (e) => {
@@ -109,38 +68,6 @@ async function renderSettingsView(container) {
   fileInput.addEventListener("change", () => {
     if (fileInput.files[0]) importBackup(fileInput.files[0]);
     fileInput.value = "";
-  });
-
-  document.getElementById("manage-days-btn").addEventListener("click", () => {
-    openManageDaysSheet(() => renderSettingsView(container));
-  });
-
-  container.querySelectorAll(".day-tab").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      settingsState.selectedDayId = btn.dataset.dayId;
-      renderSettingsView(container);
-    });
-  });
-
-  container.querySelectorAll("[data-edit-id]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const ex = exercises.find((e) => e.id === Number(btn.dataset.editId));
-      openExerciseEditSheet(ex, dayId, () => renderSettingsView(container));
-    });
-  });
-
-  container.querySelectorAll("[data-delete-id]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const ex = exercises.find((e) => e.id === Number(btn.dataset.deleteId));
-      if (!confirm(`¿Borrar "${ex.name}"? Las series ya registradas se quedan en el historial.`)) return;
-      await DB.delete("exercises", ex.id);
-      await markRoutineCustomized();
-      renderSettingsView(container);
-    });
-  });
-
-  document.getElementById("add-exercise-btn").addEventListener("click", () => {
-    openExerciseEditSheet(null, dayId, () => renderSettingsView(container));
   });
 }
 
