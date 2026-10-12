@@ -1,4 +1,4 @@
-// Preguntas frecuentes generales (☰ → Preguntas frecuentes), por temas y con
+// Preguntas frecuentes generales (☰ Más → Preguntas), por temas y con
 // buscador. Textos fijos con el consenso general de entrenamiento y
 // nutricion: orientativos, no sustituyen a un entrenador o nutricionista.
 // Las dudas de cada dia de la rutina estan en js/why.js (dayFaqItems).
@@ -112,7 +112,7 @@ const FAQ_SECTIONS = [
     items: [
       {
         q: "¿Cuánta proteína necesito?",
-        a: "Para ganar o mantener músculo entrenando, entre 1,6 y 2,2 g por kg de peso al día (algo más en definición). Repartida en 3-5 comidas. En ☰ → Nutrición la app te calcula la tuya.",
+        a: "Para ganar o mantener músculo entrenando, entre 1,6 y 2,2 g por kg de peso al día (algo más en definición). Repartida en 3-5 comidas. En ☰ Nutrición la app te calcula la tuya.",
       },
       {
         q: "¿Cómo bajo grasa sin perder músculo?",
@@ -190,7 +190,7 @@ function renderFaqView(container) {
       ).join("")}
     </div>
     <p class="hint" id="faq-empty" hidden>No hay ninguna pregunta con eso. Prueba con otra palabra.</p>
-    <p class="hint">Las dudas sobre los ejercicios de tu rutina están en ☰ → Mi rutina, dentro de cada día. Información orientativa: no sustituye a un entrenador, nutricionista o médico.</p>
+    <p class="hint">Las dudas sobre los ejercicios de tu rutina están en Entrenar → Rutina, dentro de cada día. Información orientativa: no sustituye a un entrenador, nutricionista o médico.</p>
   `;
 
   const normalize = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");

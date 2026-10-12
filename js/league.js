@@ -244,7 +244,7 @@ const LEAGUE_RULES_HTML = `
     <li><strong>Máquinas de cargar discos</strong> (hack, prensa, perfect squat…) y <strong>barra Z</strong>: su peso <strong>cambia según el gimnasio</strong> (el carro de una hack va de 20 a 50 kg). Si sabes cuánto pesa la tuya, márcala y se sumará; si no, cuentan solo los discos y la comparación con otros gimnasios será aproximada.</li>
     <li><strong>Máquinas de pila y poleas</strong>: el número que marca. <strong>Mancuernas</strong>: el peso de una.</li>
     <li>Se compara por <strong>nombre exacto</strong> del ejercicio: si alguien lo renombra, deja de contar.</li>
-    <li>Registra tu <strong>peso corporal</strong> (☰ → Peso): la fuerza se divide entre él.</li>
+    <li>Registra tu <strong>peso corporal</strong> (Progreso → Peso): la fuerza se divide entre él.</li>
   </ul>
 `;
 

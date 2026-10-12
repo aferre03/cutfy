@@ -169,7 +169,7 @@ async function renderMyRoutineView(container) {
         : ""
     }
 
-    <button class="secondary-btn" id="go-faq">❓ Más preguntas: ☰ Preguntas frecuentes</button>
+    <button class="secondary-btn" id="go-faq">❓ Más preguntas (Más → Preguntas)</button>
   `;
 
   document.getElementById("go-edit-routine").addEventListener("click", () => switchToView("routineEdit"));
@@ -319,7 +319,7 @@ function renderRoutineProgramTab(el, training) {
           ? ""
           : `<p class="hint">⚠️ Para nivel ${TRAINING_LEVELS[preview.level].label.toLowerCase()} se recomiendan ${RECOMMENDED_DAYS[
               preview.level
-            ].join("-")} días por semana (lo cambias en Mi rutina).</p>`
+            ].join("-")} días por semana (lo cambias en Entrenar → Rutina).</p>`
       }
       <button class="primary-btn" id="routine-save" ${dirty ? "" : "disabled"}>💾 Guardar cambios</button>
       ${dirty ? `<button class="secondary-btn" id="routine-discard">Descartar cambios</button>` : ""}

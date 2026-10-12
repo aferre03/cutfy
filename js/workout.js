@@ -147,70 +147,51 @@ function openWeekDaysSheet(plan, onChanged) {
 }
 
 function todayHeroHtml(plan, zones = [], showFinish = false, time = null, cardioToday = []) {
-  const goalText = programLabel(plan.training);
-  const dayText =
-    plan.cycle
-      ? `Día ${((plan.dayNumber - 1) % new Set(plan.split).size) + 1} de ${new Set(plan.split).size} de tu rotación`
-      : plan.dayNumber <= plan.daysPerWeek
-      ? `Día ${plan.dayNumber} de ${plan.daysPerWeek} esta semana`
-      : "Día extra esta semana";
+  const dayText = plan.cycle
+    ? `Día ${((plan.dayNumber - 1) % new Set(plan.split).size) + 1} de ${new Set(plan.split).size}`
+    : plan.dayNumber <= plan.daysPerWeek
+    ? `Día ${plan.dayNumber} de ${plan.daysPerWeek}`
+    : "Día extra";
 
-  let kicker = "Hoy toca";
+  let kicker = `Hoy toca · ${dayText}`;
   let title = plan.dayId ? escapeHtml(dayLabel(plan.dayId)) : "";
-  let meta = `${dayText} · ${goalText}`;
+  // Una sola linea con lo esencial: zonas y duracion.
+  const metaParts = [];
+  if (zones.length) metaParts.push(zones.join(" · "));
+  if (time) metaParts.push(`~${time.minutes} min${time.version ? " ⏱️" : ""}`);
+  let meta = metaParts.join(" · ");
   if (plan.status === "override") {
     kicker = "Hoy (elegido por ti)";
   } else if (plan.status === "inProgress") {
-    kicker = "En curso";
+    kicker = `En curso · ${dayText}`;
   } else if (plan.status === "finished") {
     kicker = "✅ Hecho por hoy";
-    meta = plan.nextDayId ? `Próximo: ${escapeHtml(dayLabel(plan.nextDayId))} · ${goalText}` : "¡Semana completada! 🎉";
+    meta = plan.nextDayId ? `Próximo: ${escapeHtml(dayLabel(plan.nextDayId))}` : "¡Semana completada! 🎉";
   } else if (plan.status === "restDay") {
     kicker = "Descanso";
     title = "Hoy toca descansar 😴";
-    meta = `Llevas ${plan.streakBefore} días seguidos entrenando y tu ritmo es entreno ${plan.cycleTrain}, descanso ${plan.cycleRest}. Descansar también hace músculo; un paseo o cardio suave está genial.`;
+    meta = `Llevas ${plan.streakBefore} días seguidos (tu ritmo: ${plan.cycleTrain} y ${plan.cycleRest}). Un paseo o cardio suave está genial.`;
   } else if (plan.status === "weekDone") {
     kicker = `${plan.daysPerWeek} de ${plan.daysPerWeek} hechos`;
     title = "Semana completada 🎉";
-    meta = "Toca descansar o hacer algo de cardio suave. Si aun así quieres entrenar, elige un día.";
+    meta = "Toca descansar o algo de cardio suave.";
   }
+
+  const notes = [];
+  if (plan.restSuggested) notes.push(`😮‍💨 Llevas ${plan.streak} días seguidos: hoy mejor descanso o cardio suave.`);
+  if (plan.comeback) notes.push(`🔁 Modo vuelta hasta el ${formatDateLabel(plan.training.comebackUntil)}.`);
+  cardioToday.forEach((c) => notes.push(escapeHtml(cardioSummary(c))));
 
   return `
     <div class="today-hero ${plan.status === "finished" ? "done" : plan.trainedToday ? "live" : ""}">
-      <div class="today-kicker">${kicker}</div>
-      <div class="today-title">${title}</div>
-      <div class="today-meta">${meta}</div>
-      ${
-        zones.length && plan.status !== "weekDone"
-          ? `<div class="today-zones">💪 Hoy trabajas: <strong>${zones.join(" · ")}</strong></div>`
-          : ""
-      }
-      ${
-        plan.restSuggested
-          ? `<div class="rest-hint">😮‍💨 Llevas ${plan.streak} días seguidos entrenando: hoy mejor <strong>descanso o cardio suave</strong>. Si entrenas igualmente no pasa nada, y la cuenta empieza de nuevo.</div>`
-          : ""
-      }
-      ${
-        plan.comeback
-          ? `<div class="today-zones">🔁 Modo vuelta: una serie menos por ejercicio hasta el ${formatDateLabel(plan.training.comebackUntil)}</div>`
-          : ""
-      }
-      <div class="today-actions">
-        <button class="secondary-btn" id="change-day-btn">🔀 Cambiar día</button>
-        <button class="secondary-btn" id="week-days-btn">${
-          plan.cycle ? `🔁 Entreno ${plan.cycleTrain} · Descanso ${plan.cycleRest}` : `📅 ${plan.daysPerWeek} días/semana`
-        }</button>
+      <div class="today-top">
+        <div class="today-kicker">${kicker}</div>
+        <button class="hero-more" id="hero-more" title="Más opciones" aria-label="Más opciones">⋯</button>
       </div>
-      ${
-        time
-          ? `<button class="secondary-btn time-btn" id="time-btn">⏱️ ~${time.minutes} min${
-              time.version ? ` (versión de ${time.version} min)` : ""
-            } · ¿Tienes menos tiempo?</button>`
-          : ""
-      }
+      <div class="today-title">${title}</div>
+      ${meta ? `<div class="today-meta">${meta}</div>` : ""}
+      ${notes.length ? `<div class="today-notes">${notes.map((n) => `<div>${n}</div>`).join("")}</div>` : ""}
       ${showFinish ? `<button class="primary-btn finish-day-btn" id="finish-day-btn">✅ Hemos terminado</button>` : ""}
-      ${cardioToday.length ? `<div class="today-zones">${cardioToday.map((c) => cardioSummary(c)).join("<br>")}</div>` : ""}
-      <button class="link-btn cardio-link" id="cardio-btn">🏃 He hecho cardio</button>
       ${
         plan.status === "restDay" && plan.scheduledDayId
           ? `<button class="primary-btn finish-day-btn" id="train-anyway-btn">💪 Entrenar igualmente (${escapeHtml(dayLabel(plan.scheduledDayId))})</button>`
@@ -218,6 +199,43 @@ function todayHeroHtml(plan, zones = [], showFinish = false, time = null, cardio
       }
     </div>
   `;
+}
+
+/** "⋯" de la tarjeta de hoy: todo lo secundario en una hoja. */
+function openTodayOptions(plan, { time, onTime, onChanged }) {
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">Opciones de hoy</div>
+      <div class="sheet-options">
+        <button class="secondary-btn burger-item" data-opt="day">🔀 Cambiar día<span class="hint burger-sub">Hacer hoy otro día de tu rutina</span></button>
+        ${
+          time
+            ? `<button class="secondary-btn burger-item" data-opt="time">⏱️ ¿Tienes menos tiempo?<span class="hint burger-sub">Ahora ~${time.minutes} min${
+                time.version ? ` (versión de ${time.version} min)` : ""
+              }</span></button>`
+            : ""
+        }
+        <button class="secondary-btn burger-item" data-opt="cardio">🏃 He hecho cardio<span class="hint burger-sub">No cuenta como día de entreno</span></button>
+        <button class="secondary-btn burger-item" data-opt="days">${
+          plan.cycle ? `🔁 Tu ritmo: entreno ${plan.cycleTrain} · descanso ${plan.cycleRest}` : `📅 ${plan.daysPerWeek} días esta semana`
+        }<span class="hint burger-sub">${plan.cycle ? "Se cambia en Rutina" : "Cambiar cuántos días vas a ir"}</span></button>
+        <button class="secondary-btn burger-item" data-opt="routine">📋 ${escapeHtml(programLabel(plan.training))}<span class="hint burger-sub">Ver o cambiar tu rutina</span></button>
+      </div>
+      <button class="secondary-btn" id="opt-close">Cerrar</button>
+    </div>
+  `);
+  overlay.querySelector("#opt-close").addEventListener("click", () => overlay.remove());
+  overlay.querySelectorAll("[data-opt]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      overlay.remove();
+      const opt = btn.dataset.opt;
+      if (opt === "day") openChangeDaySheet(plan, onChanged);
+      else if (opt === "time") onTime();
+      else if (opt === "cardio") openCardioSheet(onChanged);
+      else if (opt === "days") plan.cycle ? switchToView("routine") : openWeekDaysSheet(plan, onChanged);
+      else if (opt === "routine") switchToView("routine");
+    })
+  );
 }
 
 async function renderWorkoutView(container) {
@@ -318,27 +336,23 @@ async function renderWorkoutView(container) {
       exercises.length
         ? `<ul class="exercise-list">${rows.join("")}</ul>`
         : plan.dayId
-        ? `<p class="hint">Este día no tiene ejercicios. Añádelos en ☰ → Editar rutina → Ejercicios.</p>`
+        ? `<p class="hint">Este día no tiene ejercicios. Añádelos en Entrenar → Rutina → 🛠️ Editar rutina → Ejercicios.</p>`
         : ""
     }
   `;
 
   const rerender = () => renderWorkoutView(container);
 
-  const timeBtn = document.getElementById("time-btn");
-  if (timeBtn) {
-    timeBtn.addEventListener("click", () =>
-      openTimeSheet(items, (id) => items.find((it) => it.id === id)?.name, rerender, Boolean(session?.sets))
-    );
-  }
+  const heroTime = exercises.length && plan.status !== "finished" ? { minutes, version: session?.sets ? session.minutes : null } : null;
+  document.getElementById("hero-more").addEventListener("click", () =>
+    openTodayOptions(plan, {
+      time: heroTime,
+      onTime: () => openTimeSheet(items, (id) => items.find((it) => it.id === id)?.name, rerender, Boolean(session?.sets)),
+      onChanged: rerender,
+    })
+  );
   bindPendingCard(items, rerender);
 
-  document.getElementById("change-day-btn").addEventListener("click", () => openChangeDaySheet(plan, rerender));
-  // En ciclo, el ritmo (entreno X, descanso Y) se cambia en Mi rutina.
-  document.getElementById("week-days-btn").addEventListener("click", () =>
-    plan.cycle ? switchToView("routine") : openWeekDaysSheet(plan, rerender)
-  );
-  document.getElementById("cardio-btn").addEventListener("click", () => openCardioSheet(rerender));
   const trainAnyway = document.getElementById("train-anyway-btn");
   if (trainAnyway) {
     trainAnyway.addEventListener("click", async () => {
@@ -465,6 +479,9 @@ async function renderLogSetScreen(container, exerciseId) {
   const previousForThisSet = previousSets[setNumber - 1];
   const lastKnown = previousForThisSet || previousSets[previousSets.length - 1];
 
+  // Nota de la serie: se conserva aunque se repinte la pantalla (+/-).
+  const noteDraft = { open: false, value: "" };
+
   // Valores de partida: la serie anterior de hoy si ya hay; si no, el peso
   // sugerido (si toca subir) o lo de la ultima vez.
   const lastToday = todaySets[todaySets.length - 1];
@@ -553,6 +570,13 @@ async function renderLogSetScreen(container, exerciseId) {
   }
 
   function paint() {
+    // Lo primero es apuntar la serie; lo de consulta (musculos, por que,
+    // ultima vez detallada) va plegado en "Info del ejercicio".
+    const lastLine = previousSets.length
+      ? `<div class="strip-line"><span class="strip-label">Última vez · ${formatDateLabel(lastSession.date)}</span>${previousSets
+          .map((s) => formatSegments(s.segments))
+          .join(" · ")}</div>`
+      : `<div class="strip-line"><span class="strip-label">Primera vez</span>Aún no hay historial de este ejercicio.</div>`;
     container.innerHTML = `
       <div class="log-set-screen">
         <button class="back-btn" id="back-to-list">← ${dayLabel(exercise.dayId)}</button>
@@ -572,21 +596,13 @@ async function renderLogSetScreen(container, exerciseId) {
       exercise.note ? " · " + escapeHtml(exercise.note) : ""
     }
         </div>
-        ${musclesBoxHtml(exercise.name)}
-        <button class="link-btn why-link" id="why-btn">❓ ¿Por qué este ejercicio?</button>
-        <div class="row-btn-pair">
-          <button class="secondary-btn" id="swap-exercise-btn">🔄 Cambiar ejercicio</button>
-          <button class="secondary-btn" id="next-exercise-btn">${
-            nextExercise ? `Siguiente →` : `Volver a la lista`
-          }</button>
+
+        <div class="log-strip advice-${advice.kind}">
+          ${lastLine}
+          <div class="strip-line">💡 ${advice.text}</div>
         </div>
 
         ${renderMachineSettingsBox(rawExercise)}
-
-        <div class="advice-box advice-${advice.kind}">💡 ${advice.text}</div>
-        ${posNote ? `<p class="hint">${posNote}</p>` : ""}
-
-        ${renderPreviousBox()}
 
         ${
           isComplete
@@ -601,10 +617,28 @@ async function renderLogSetScreen(container, exerciseId) {
                <p class="hint weight-hint">⚖️ ${hintInfo.text}${
                  hintInfo.canSet ? ` <button class="link-btn" id="base-weight-btn">${hintInfo.button}</button>` : ""
                }</p>
-               <button class="secondary-btn" id="add-segment-btn">+ Nuevo segmento (menos/más peso, sin descanso)</button>
-               <input type="text" id="set-note" class="note-input" placeholder="Nota (opcional, ej. 'N' agarre neutro)" maxlength="40" />
-               <button class="primary-btn" id="save-set-btn">Guardar serie</button>`
+               <button class="primary-btn" id="save-set-btn">Guardar serie</button>
+               <div class="row-btn-pair small-pair">
+                 <button class="secondary-btn" id="add-segment-btn">+ Segmento (drop-set)</button>
+                 <button class="secondary-btn" id="note-toggle">📝 Nota</button>
+               </div>
+               <input type="text" id="set-note" class="note-input" placeholder="Nota (opcional, ej. 'N' agarre neutro)" maxlength="40" value="${escapeHtml(noteDraft.value)}" ${noteDraft.open ? "" : "hidden"} />`
         }
+
+        <div class="row-btn-pair">
+          <button class="secondary-btn" id="swap-exercise-btn">🔄 Cambiar ejercicio</button>
+          <button class="secondary-btn" id="next-exercise-btn">${
+            nextExercise ? `Siguiente →` : `Volver a la lista`
+          }</button>
+        </div>
+
+        <details class="info-box">
+          <summary>ℹ️ Info del ejercicio</summary>
+          ${musclesBoxHtml(exercise.name)}
+          <button class="link-btn why-link" id="why-btn">❓ ¿Por qué este ejercicio?</button>
+          ${posNote ? `<p class="hint">${posNote}</p>` : ""}
+          ${renderPreviousBox()}
+        </details>
       </div>
     `;
 
@@ -687,6 +721,14 @@ async function renderLogSetScreen(container, exerciseId) {
         openBaseWeightSheet(exercise.name, () => renderLogSetScreen(container, exerciseId))
       );
     }
+
+    const noteInput = document.getElementById("set-note");
+    noteInput.addEventListener("input", () => (noteDraft.value = noteInput.value));
+    document.getElementById("note-toggle").addEventListener("click", () => {
+      noteDraft.open = !noteDraft.open;
+      noteInput.hidden = !noteDraft.open;
+      if (noteDraft.open) noteInput.focus();
+    });
 
     document.getElementById("add-segment-btn").addEventListener("click", () => {
       const last = segmentsState[segmentsState.length - 1];

@@ -1,0 +1,354 @@
+// Progreso → Graficas. Graficas sencillas en SVG (sin librerias, para que
+// funcionen sin conexion): una sola serie cada una, en el color de la app,
+// cuadricula discreta y el valor al tocar un punto o una barra.
+//  - Numeros destacados: peso, entrenos del mes, series de la semana, racha.
+//  - Series por musculo esta semana frente a lo recomendado.
+//  - Peso corporal (con rango 1M / 3M / 6M / Todo).
+//  - Fuerza estimada (1RM) de un ejercicio a elegir.
+//  - Series y dias entrenados por semana (ultimas 12), y cardio si hay.
+
+const chartsState = { range: 90, exercise: null };
+
+const CHART_H = 170;
+const CHART_PAD = { top: 12, right: 12, bottom: 24, left: 36 };
+
+function fmtNum1(x) {
+  return (Math.round(x * 10) / 10).toLocaleString("es-ES");
+}
+
+const SHORT_DATE = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" });
+function shortDate(iso) {
+  return SHORT_DATE.format(new Date(`${iso}T00:00:00Z`)).replace(".", "");
+}
+
+/** Escala "bonita" para el eje Y: 3-4 marcas redondas. */
+function niceTicks(min, max, count = 4) {
+  if (min === max) {
+    min -= 1;
+    max += 1;
+  }
+  const span = max - min;
+  const step0 = span / count;
+  const mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= step0) || step0;
+  const lo = Math.floor(min / step) * step;
+  const hi = Math.ceil(max / step) * step;
+  const ticks = [];
+  for (let v = lo; v <= hi + step / 2; v += step) ticks.push(Math.round(v * 100) / 100);
+  return ticks;
+}
+
+/** Grafica de linea. points = [{ x: fechaISO, y, tip }]. */
+function lineChartHtml(id, points, unit) {
+  if (points.length < 2) return `<p class="hint chart-empty">Hacen falta al menos 2 registros para dibujar la gráfica.</p>`;
+  const W = 340;
+  const xs = points.map((p) => Date.parse(p.x));
+  const ys = points.map((p) => p.y);
+  const ticks = niceTicks(Math.min(...ys), Math.max(...ys));
+  const yMin = ticks[0];
+  const yMax = ticks[ticks.length - 1];
+  const x0 = Math.min(...xs);
+  const x1 = Math.max(...xs);
+  const px = (t) => CHART_PAD.left + ((t - x0) / (x1 - x0 || 1)) * (W - CHART_PAD.left - CHART_PAD.right);
+  const py = (v) => CHART_PAD.top + (1 - (v - yMin) / (yMax - yMin || 1)) * (CHART_H - CHART_PAD.top - CHART_PAD.bottom);
+  const path = points.map((p, i) => `${i ? "L" : "M"}${px(xs[i]).toFixed(1)},${py(p.y).toFixed(1)}`).join(" ");
+  const last = points[points.length - 1];
+  return `
+    <div class="chart" data-chart="${id}">
+      <svg viewBox="0 0 ${W} ${CHART_H}" role="img" aria-label="Gráfica de ${unit}">
+        ${ticks
+          .map(
+            (t) => `<line class="grid" x1="${CHART_PAD.left}" x2="${W - CHART_PAD.right}" y1="${py(t)}" y2="${py(t)}" />
+            <text class="axis" x="${CHART_PAD.left - 6}" y="${py(t) + 3}" text-anchor="end">${fmtNum1(t)}</text>`
+          )
+          .join("")}
+        <text class="axis" x="${CHART_PAD.left}" y="${CHART_H - 6}">${shortDate(points[0].x)}</text>
+        <text class="axis" x="${W - CHART_PAD.right}" y="${CHART_H - 6}" text-anchor="end">${shortDate(last.x)}</text>
+        <path class="line" d="${path}" />
+        ${points.map((p, i) => `<circle class="dot" cx="${px(xs[i])}" cy="${py(p.y)}" r="${points.length > 40 ? 2 : 3.5}" />`).join("")}
+        <line class="crosshair" x1="0" x2="0" y1="${CHART_PAD.top}" y2="${CHART_H - CHART_PAD.bottom}" />
+        <circle class="focus" r="5" cx="-10" cy="-10" />
+      </svg>
+      <div class="chart-tip" hidden></div>
+    </div>
+  `;
+}
+
+/** Grafica de barras. bars = [{ label, value, tip }]. */
+function barChartHtml(id, bars, unit) {
+  if (!bars.some((b) => b.value > 0)) return `<p class="hint chart-empty">Aún no hay datos.</p>`;
+  const W = 340;
+  const ticks = niceTicks(0, Math.max(...bars.map((b) => b.value)), 3);
+  const yMax = ticks[ticks.length - 1];
+  const innerW = W - CHART_PAD.left - CHART_PAD.right;
+  const slot = innerW / bars.length;
+  const bw = Math.max(4, slot - 4); // 2px de hueco a cada lado
+  const py = (v) => CHART_PAD.top + (1 - v / (yMax || 1)) * (CHART_H - CHART_PAD.top - CHART_PAD.bottom);
+  const base = py(0);
+  return `
+    <div class="chart" data-chart="${id}">
+      <svg viewBox="0 0 ${W} ${CHART_H}" role="img" aria-label="Gráfica de ${unit}">
+        ${ticks
+          .map(
+            (t) => `<line class="grid" x1="${CHART_PAD.left}" x2="${W - CHART_PAD.right}" y1="${py(t)}" y2="${py(t)}" />
+            <text class="axis" x="${CHART_PAD.left - 6}" y="${py(t) + 3}" text-anchor="end">${fmtNum1(t)}</text>`
+          )
+          .join("")}
+        ${bars
+          .map((b, i) => {
+            const x = CHART_PAD.left + i * slot + (slot - bw) / 2;
+            const h = Math.max(0, base - py(b.value));
+            const r = Math.min(4, h, bw / 2);
+            // Barra con las esquinas de arriba redondeadas y apoyada en la base.
+            const d = h
+              ? `M${x},${base} V${base - h + r} Q${x},${base - h} ${x + r},${base - h} H${x + bw - r} Q${x + bw},${base - h} ${x + bw},${base - h + r} V${base} Z`
+              : "";
+            return `<path class="bar" data-i="${i}" d="${d}" />
+              <rect class="bar-hit" data-i="${i}" x="${CHART_PAD.left + i * slot}" y="${CHART_PAD.top}" width="${slot}" height="${base - CHART_PAD.top}" />`;
+          })
+          .join("")}
+        <text class="axis" x="${CHART_PAD.left}" y="${CHART_H - 6}">${bars[0].label}</text>
+        <text class="axis" x="${W - CHART_PAD.right}" y="${CHART_H - 6}" text-anchor="end">${bars[bars.length - 1].label}</text>
+      </svg>
+      <div class="chart-tip" hidden></div>
+    </div>
+  `;
+}
+
+/** Tocar / pasar el dedo por la grafica: el valor del punto o barra mas cercano. */
+function bindChart(container, id, items, kind) {
+  const box = container.querySelector(`[data-chart="${id}"]`);
+  if (!box) return;
+  const svg = box.querySelector("svg");
+  const tip = box.querySelector(".chart-tip");
+  const show = (clientX) => {
+    const rect = svg.getBoundingClientRect();
+    const vbX = ((clientX - rect.left) / rect.width) * 340;
+    let i;
+    if (kind === "bar") {
+      const slot = (340 - CHART_PAD.left - CHART_PAD.right) / items.length;
+      i = Math.min(items.length - 1, Math.max(0, Math.floor((vbX - CHART_PAD.left) / slot)));
+      box.querySelectorAll(".bar").forEach((b) => b.classList.toggle("active", Number(b.dataset.i) === i));
+    } else {
+      const dots = [...box.querySelectorAll(".dot")];
+      i = dots.reduce((best, d, k) => (Math.abs(d.cx.baseVal.value - vbX) < Math.abs(dots[best].cx.baseVal.value - vbX) ? k : best), 0);
+      const d = dots[i];
+      const cross = box.querySelector(".crosshair");
+      cross.setAttribute("x1", d.cx.baseVal.value);
+      cross.setAttribute("x2", d.cx.baseVal.value);
+      cross.style.opacity = 1;
+      const focus = box.querySelector(".focus");
+      focus.setAttribute("cx", d.cx.baseVal.value);
+      focus.setAttribute("cy", d.cy.baseVal.value);
+    }
+    tip.hidden = false;
+    tip.innerHTML = items[i].tip;
+    const leftPx = ((kind === "bar" ? CHART_PAD.left + ((i + 0.5) * (340 - CHART_PAD.left - CHART_PAD.right)) / items.length : box.querySelectorAll(".dot")[i].cx.baseVal.value) / 340) * rect.width;
+    tip.style.left = `${Math.min(rect.width - tip.offsetWidth, Math.max(0, leftPx - tip.offsetWidth / 2))}px`;
+  };
+  svg.addEventListener("pointermove", (e) => show(e.clientX));
+  svg.addEventListener("pointerdown", (e) => show(e.clientX));
+  svg.addEventListener("pointerleave", () => {
+    tip.hidden = true;
+    box.querySelectorAll(".bar.active").forEach((b) => b.classList.remove("active"));
+    const cross = box.querySelector(".crosshair");
+    if (cross) cross.style.opacity = 0;
+  });
+}
+
+function statTileHtml(value, label, sub = "") {
+  return `<div class="stat-tile"><div class="stat-value">${value}</div><div class="stat-label">${label}</div>${
+    sub ? `<div class="stat-sub">${sub}</div>` : ""
+  }</div>`;
+}
+
+/** Fechas ISO de los lunes de las ultimas n semanas (la mas antigua primero). */
+function lastWeeks(n) {
+  const thisWeek = weekStartISO(todayISO());
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) out.push(new Date(Date.parse(thisWeek) - i * 7 * 86400000).toISOString().slice(0, 10));
+  return out;
+}
+
+async function renderChartsView(container) {
+  const [sets, exercises, weights, settings, cardio] = await Promise.all([
+    DB.getAll("sets"),
+    DB.getAll("exercises"),
+    DB.getAll("bodyWeights"),
+    DB.get("settings", "main"),
+    DB.getAll("cardio"),
+  ]);
+  const today = todayISO();
+  const nameById = new Map(exercises.map((e) => [e.id, e.name]));
+  const setName = (s) => canonicalExerciseName(s.name || nameById.get(s.exerciseId) || "");
+
+  // --- Numeros destacados ---
+  const sortedW = weights.slice().sort((a, b) => a.date.localeCompare(b.date));
+  const lastW = sortedW[sortedW.length - 1];
+  const monthAgo = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+  const wMonthAgo = sortedW.filter((w) => w.date <= monthAgo).pop();
+  const wDelta = lastW && wMonthAgo ? lastW.weightKg - wMonthAgo.weightKg : null;
+  const monthStart = today.slice(0, 8) + "01";
+  const trainedDates = new Set(sets.map((s) => s.date));
+  const monthDays = [...trainedDates].filter((d) => d >= monthStart).length;
+  const weekStart = weekStartISO(today);
+  const weekSets = sets.filter((s) => s.date >= weekStart);
+  // Racha: semanas seguidas (hasta esta o la anterior) con al menos un entreno.
+  const weeksWithTraining = new Set([...trainedDates].map((d) => weekStartISO(d)));
+  let streak = 0;
+  let w = weeksWithTraining.has(weekStart) ? weekStart : new Date(Date.parse(weekStart) - 7 * 86400000).toISOString().slice(0, 10);
+  while (weeksWithTraining.has(w)) {
+    streak++;
+    w = new Date(Date.parse(w) - 7 * 86400000).toISOString().slice(0, 10);
+  }
+
+  // --- Series por musculo esta semana (1 principal, 0,5 si ayuda) ---
+  const vol = weeklyVolume([{ exercises: weekSets.map((s) => ({ name: setName(s) })) }], () => 1);
+  const muscleRows = VOLUME_GROUPS.map((g) => ({ g, v: vol[g], target: weeklySetTarget(settings.training, g) }));
+  const maxMuscle = Math.max(...muscleRows.map((r) => Math.max(r.v, r.target)), 1);
+
+  // --- Peso corporal ---
+  const rangeStart = chartsState.range ? new Date(Date.now() - chartsState.range * 86400000).toISOString().slice(0, 10) : "";
+  const weightPoints = sortedW
+    .filter((x) => x.date >= rangeStart)
+    .map((x) => ({ x: x.date, y: x.weightKg, tip: `<strong>${fmtNum1(x.weightKg)} kg</strong> · ${shortDate(x.date)}` }));
+
+  // --- Fuerza estimada por ejercicio ---
+  const loadByName = new Map();
+  for (const s of sets) {
+    const name = setName(s);
+    if (!name) continue;
+    const base = baseWeightFor(name, settings.equipmentBase);
+    const sc = setScore(s.segments, base);
+    if (sc.kind !== "load") continue;
+    if (!loadByName.has(name)) loadByName.set(name, new Map());
+    const byDate = loadByName.get(name);
+    byDate.set(s.date, Math.max(byDate.get(s.date) || 0, sc.value));
+  }
+  const exerciseNames = [...loadByName.keys()].sort((a, b) => loadByName.get(b).size - loadByName.get(a).size || a.localeCompare(b, "es"));
+  if (!chartsState.exercise || !loadByName.has(chartsState.exercise)) chartsState.exercise = exerciseNames[0] || null;
+  const strengthPoints = chartsState.exercise
+    ? [...loadByName.get(chartsState.exercise).entries()]
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([d, v]) => ({ x: d, y: Math.round(v * 10) / 10, tip: `<strong>${fmtNum1(v)} kg</strong> estimados · ${shortDate(d)}` }))
+    : [];
+  const bestStrength = strengthPoints.length ? Math.max(...strengthPoints.map((p) => p.y)) : null;
+
+  // --- Por semana ---
+  const weeks = lastWeeks(12);
+  const weekLabel = (ws) => shortDate(ws);
+  const setsPerWeek = weeks.map((ws) => {
+    const we = new Date(Date.parse(ws) + 7 * 86400000).toISOString().slice(0, 10);
+    const n = sets.filter((s) => s.date >= ws && s.date < we).length;
+    return { label: weekLabel(ws), value: n, tip: `<strong>${n} series</strong> · semana del ${weekLabel(ws)}` };
+  });
+  const daysPerWeek = weeks.map((ws) => {
+    const we = new Date(Date.parse(ws) + 7 * 86400000).toISOString().slice(0, 10);
+    const n = [...trainedDates].filter((d) => d >= ws && d < we).length;
+    return { label: weekLabel(ws), value: n, tip: `<strong>${n} ${n === 1 ? "día" : "días"}</strong> · semana del ${weekLabel(ws)}` };
+  });
+  const cardioPerWeek = weeks.map((ws) => {
+    const we = new Date(Date.parse(ws) + 7 * 86400000).toISOString().slice(0, 10);
+    const n = cardio.filter((c) => c.date >= ws && c.date < we).reduce((acc, c) => acc + (c.minutes || 0), 0);
+    return { label: weekLabel(ws), value: n, tip: `<strong>${n} min</strong> de cardio · semana del ${weekLabel(ws)}` };
+  });
+
+  const ranges = [
+    [30, "1M"],
+    [90, "3M"],
+    [180, "6M"],
+    [0, "Todo"],
+  ];
+
+  container.innerHTML = `
+    <div class="stat-grid">
+      ${statTileHtml(
+        lastW ? `${fmtNum1(lastW.weightKg)} kg` : "—",
+        "Peso",
+        wDelta === null ? "" : `${wDelta > 0 ? "+" : ""}${fmtNum1(wDelta)} kg en 30 días`
+      )}
+      ${statTileHtml(monthDays, "Entrenos este mes")}
+      ${statTileHtml(weekSets.length, "Series esta semana")}
+      ${statTileHtml(streak, streak === 1 ? "Semana seguida" : "Semanas seguidas", "con algún entreno")}
+    </div>
+
+    <section class="chart-card">
+      <h3 class="chart-title">📊 Series por músculo esta semana</h3>
+      <p class="hint">La raya marca lo recomendado para tu programa.</p>
+      ${muscleRows
+        .map(
+          (r) => `
+        <div class="hbar-row">
+          <span class="hbar-label">${r.g}</span>
+          <div class="hbar-track">
+            <div class="hbar-fill ${r.v >= r.target ? "ok" : ""}" style="width:${(r.v / maxMuscle) * 100}%"></div>
+            <div class="hbar-target" style="left:${(r.target / maxMuscle) * 100}%"></div>
+          </div>
+          <span class="hbar-value">${fmtNum1(r.v)}/${r.target}</span>
+        </div>`
+        )
+        .join("")}
+    </section>
+
+    <section class="chart-card">
+      <h3 class="chart-title">⚖️ Peso corporal</h3>
+      <div class="choice-row chart-filters">
+        ${ranges.map(([d, l]) => `<button class="choice-chip ${chartsState.range === d ? "active" : ""}" data-range="${d}">${l}</button>`).join("")}
+      </div>
+      ${weightPoints.length ? lineChartHtml("weight", weightPoints, "peso") : `<p class="hint chart-empty">Registra tu peso en Progreso → Peso.</p>`}
+    </section>
+
+    <section class="chart-card">
+      <h3 class="chart-title">💪 Fuerza estimada</h3>
+      ${
+        exerciseNames.length
+          ? `<select id="chart-exercise" class="note-input">${exerciseNames
+              .map((n) => `<option value="${escapeHtml(n)}" ${n === chartsState.exercise ? "selected" : ""}>${escapeHtml(n)}</option>`)
+              .join("")}</select>
+             ${bestStrength ? `<p class="hint">Mejor marca: <strong>${fmtNum1(bestStrength)} kg</strong> estimados (1RM, con la barra o máquina incluida).</p>` : ""}
+             ${lineChartHtml("strength", strengthPoints, "fuerza estimada")}`
+          : `<p class="hint chart-empty">Cuando apuntes series con peso aparecerá aquí cómo progresa cada ejercicio.</p>`
+      }
+    </section>
+
+    <section class="chart-card">
+      <h3 class="chart-title">🗓️ Series por semana</h3>
+      ${barChartHtml("sets", setsPerWeek, "series por semana")}
+    </section>
+
+    <section class="chart-card">
+      <h3 class="chart-title">📅 Días entrenados por semana</h3>
+      ${barChartHtml("days", daysPerWeek, "días por semana")}
+    </section>
+
+    ${
+      cardio.length
+        ? `<section class="chart-card">
+             <h3 class="chart-title">🏃 Cardio por semana (minutos)</h3>
+             ${barChartHtml("cardio", cardioPerWeek, "minutos de cardio")}
+           </section>`
+        : ""
+    }
+  `;
+
+  container.querySelectorAll("[data-range]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      chartsState.range = Number(btn.dataset.range);
+      renderChartsView(container);
+    })
+  );
+  const select = container.querySelector("#chart-exercise");
+  if (select) {
+    select.addEventListener("change", () => {
+      chartsState.exercise = select.value;
+      renderChartsView(container);
+    });
+  }
+  bindChart(container, "weight", weightPoints, "line");
+  bindChart(container, "strength", strengthPoints, "line");
+  bindChart(container, "sets", setsPerWeek, "bar");
+  bindChart(container, "days", daysPerWeek, "bar");
+  bindChart(container, "cardio", cardioPerWeek, "bar");
+}
+
+window.renderChartsView = renderChartsView;

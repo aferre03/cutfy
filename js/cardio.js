@@ -150,7 +150,7 @@ async function openCardioSheet(onSaved, date = todayISO()) {
         ? `Si no pones las kcal, se estiman unas ${est} kcal (con tu peso de ${String(weightKg).replace(".", ",")} kg).`
         : weightKg
         ? ""
-        : "Registra tu peso en ☰ → Peso para poder estimar las kcal.";
+        : "Registra tu peso en Progreso → Peso para poder estimar las kcal.";
     };
     sheetEl.querySelector("#c-min").addEventListener("input", updateEstimate);
     sheetEl.querySelector("#cardio-back").addEventListener("click", paintTypes);

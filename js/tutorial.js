@@ -9,47 +9,32 @@ const TUTORIAL_STEPS = [
     view: "workout",
     title: "👋 Bienvenido a Cutfy",
     body: `
-      <p>Cutfy te dice <strong>qué entrenar cada día</strong>, apunta lo que levantas y te avisa de cuándo subir de peso. También lleva tu peso corporal, tu dieta y una liga con tus amigos.</p>
-      <p>Todo se mueve con el botón <strong>☰</strong> de arriba a la derecha. Las ventanas que se abren se cierran con la <strong>✕</strong> de su esquina.</p>
+      <p>Cutfy te dice <strong>qué entrenar cada día</strong>, apunta lo que levantas y te avisa de cuándo subir de peso. También lleva tu peso, tu dieta, tus gráficas de progreso y una liga con amigos.</p>
+      <p>Con el botón <strong>☰</strong> (arriba a la derecha) vas a las 5 secciones: <strong>Entrenar, Progreso, Nutrición, Liga y Más</strong>. Debajo de la cabecera tienes las pestañas de cada sección. Las ventanas se cierran con la <strong>✕</strong>.</p>
     `,
   },
   {
     view: "routineEdit",
     title: "🛠️ Primero, elige tu rutina",
     body: `
-      <p>En <strong>☰ → Editar rutina</strong>, pestaña <strong>🎯 Programa</strong>, eliges:</p>
-      <ul>
-        <li><strong>Objetivo:</strong> qué buscas (músculo, fuerza, definirte…).</li>
-        <li><strong>Enfoque:</strong> si quieres priorizar una zona (glúteo, brazos…).</li>
-        <li><strong>Nivel</strong> y <strong>dónde</strong> entrenas (gimnasio o casa).</li>
-      </ul>
-      <p>Abajo ves cómo quedaría. No cambia nada hasta que le das a <strong>💾 Guardar cambios</strong>. ¿No sabes qué poner? <strong>Atlético + Principiante</strong> es un buen comienzo.</p>
-      <p>En la pestaña <strong>🏋️ Ejercicios</strong> puedes cambiar, añadir o quitar ejercicios de cada día.</p>
+      <p>En <strong>Entrenar → Rutina → 🛠️ Editar rutina</strong> eliges tu objetivo (músculo, fuerza, definirte…), si quieres priorizar una zona, tu nivel y dónde entrenas.</p>
+      <p>No cambia nada hasta que le das a <strong>💾 Guardar cambios</strong>. ¿No sabes qué poner? <strong>Atlético + Principiante</strong> es un buen comienzo. En la pestaña <strong>Ejercicios</strong> puedes cambiar los ejercicios de cada día.</p>
     `,
   },
   {
     view: "routine",
-    title: "📋 Mi rutina",
+    title: "📋 Tu rutina",
     body: `
-      <p>En <strong>☰ → Mi rutina</strong> ves tu semana: qué toca cada día y sus ejercicios (toca un día para verlos).</p>
-      <p>Puedes organizarte <strong>por semanas</strong> (cada lunes eliges cuántos días) o en <strong>ciclo seguido</strong>: eliges tu ritmo (p.ej. <strong>entreno 3, descanso 1</strong>) y qué días rotas, y la app te dice cuándo toca descansar.</p>
-      <p>Aquí también eliges <strong>cuántos días vas a entrenar</strong>. Los que llevan <strong>★</strong> son los recomendados para tu nivel, y la app reparte los entrenos según tu programa (por ejemplo, con enfoque glúteo hay más días de pierna).</p>
-      <p>Si con tus días un músculo se queda corto, la app le suma alguna serie (verás <strong>"+1 por tus días"</strong>). Toca <strong>❓</strong> en cualquier ejercicio para saber por qué está; dentro de cada día tienes además las <strong>dudas de ese día</strong>.</p>
+      <p>En <strong>Entrenar → Rutina</strong> ves tu semana: qué toca cada día y sus ejercicios. Te organizas <strong>por semanas</strong> (cada lunes eliges cuántos días) o en <strong>ciclo seguido</strong> (p.ej. entreno 3, descanso 1).</p>
+      <p>Toca <strong>❓</strong> en un ejercicio para saber por qué está; dentro de cada día tienes las <strong>dudas de ese día</strong>.</p>
     `,
   },
   {
     view: "workout",
-    title: "🏋️ Entreno de hoy",
+    title: "🏋️ Entrenar → Hoy",
     body: `
-      <p>Es la pantalla principal. La tarjeta grande te dice <strong>qué toca hoy</strong> y qué zonas trabajas. Cuando empiezas se pone en <strong>naranja</strong> (en curso) y al terminar en <strong>verde</strong>; los colores se cambian en Ajustes.</p>
-      <ul>
-        <li>Cada lunes te pregunta <strong>cuántos días vas a poder ir</strong> esa semana.</li>
-        <li><strong>🔀 Cambiar día</strong> te deja hacer hoy otro día de tu rutina.</li>
-        <li><strong>🏃 He hecho cardio</strong>: apunta cinta, bici, elíptica, caminar… con su velocidad, inclinación o kcal. No cuenta como día de entreno: un día de descanso con cardio sigue siendo descanso.</li>
-        <li><strong>⏱️ ¿Tienes menos tiempo?</strong> Dile cuánto tienes y te propone una versión más corta. Lo que no hagas se guarda y otro día te pregunta si quieres recuperarlo (opcional).</li>
-        <li><strong>🔄</strong> cambia un ejercicio por otro parecido (si la máquina está ocupada, por ejemplo): te los ordena del más parecido al menos.</li>
-        <li><strong>Toca un ejercicio</strong> para apuntar tus series.</li>
-      </ul>
+      <p>La tarjeta te dice <strong>qué toca hoy</strong>, qué zonas trabajas y cuánto dura. Se pone <strong>naranja</strong> cuando empiezas y <strong>verde</strong> al terminar.</p>
+      <p>En el botón <strong>⋯</strong> tienes lo demás: <strong>cambiar de día</strong>, <strong>¿tienes menos tiempo?</strong> (te propone una versión más corta) y <strong>🏃 he hecho cardio</strong>. Toca un ejercicio para apuntar tus series.</p>
     `,
   },
   {
@@ -57,13 +42,9 @@ const TUTORIAL_STEPS = [
     openExercise: true,
     title: "✍️ Apuntar una serie",
     body: `
-      <p>Pones <strong>las repeticiones</strong> que has hecho y <strong>el peso</strong>, y le das a <strong>Guardar serie</strong>. Empieza solo el temporizador de descanso.</p>
-      <ul>
-        <li><strong>💡 Consejo:</strong> te dice si toca subir peso, mantener o bajar, según cómo te fue la última vez.</li>
-        <li><strong>🎯 Trabajas:</strong> qué músculos mueve ese ejercicio, y <strong>❓ ¿Por qué este ejercicio?</strong> te explica para qué está en tu rutina y por qué va en ese orden.</li>
-        <li><strong>⚖️ Peso:</strong> apunta solo los discos; la barra o la máquina la suma la app.</li>
-      </ul>
-      <p>Al acabar el día, dale a <strong>✅ Hemos terminado</strong>.</p>
+      <p>Pones <strong>repeticiones y peso</strong> (solo los discos: la barra o la máquina la suma la app) y le das a <strong>Guardar serie</strong>. Empieza solo el descanso.</p>
+      <p>Arriba ves lo que hiciste la última vez y el <strong>💡 consejo</strong> (subir, mantener o bajar). En <strong>ℹ️ Info del ejercicio</strong> están los músculos que trabajas y el porqué del ejercicio.</p>
+      <p>Al acabar el día, <strong>✅ Hemos terminado</strong>.</p>
     `,
   },
   {
@@ -81,18 +62,18 @@ const TUTORIAL_STEPS = [
     `,
   },
   {
-    view: "history",
-    title: "📈 Historial",
+    view: "charts",
+    title: "📈 Progreso",
     body: `
-      <p>Aquí está cada día que has entrenado, con el <strong>% completado</strong> y los ejercicios en el orden en que los hiciste. Puedes corregir una serie o añadir un día que se te olvidó apuntar.</p>
+      <p>En <strong>Progreso → Gráficas</strong> ves cómo evolucionas: tu peso, la fuerza de cada ejercicio, las series por músculo de la semana y los días que entrenas. Toca una gráfica para ver el valor.</p>
+      <p>En <strong>Historial</strong> está cada entreno (puedes corregir series o añadir un día) y en <strong>Peso</strong> apuntas tu peso corporal.</p>
     `,
   },
   {
-    view: "weight",
-    title: "⚖️ Peso y 🍽️ Nutrición",
+    view: "nutrition",
+    title: "🍽️ Nutrición",
     body: `
-      <p>En <strong>Peso</strong> apuntas tu peso corporal para ver la tendencia.</p>
-      <p>En <strong>Nutrición</strong> eliges si quieres bajar, mantener o subir, y la app calcula <strong>cuántas calorías y proteína</strong> te tocan al día. Se ajusta sola con cada peso nuevo.</p>
+      <p>Eliges si quieres bajar, mantener o subir, y la app calcula <strong>cuántas calorías y proteína</strong> te tocan al día. Se ajusta sola con cada peso nuevo que apuntes.</p>
     `,
   },
   {
@@ -104,11 +85,10 @@ const TUTORIAL_STEPS = [
   },
   {
     view: "settings",
-    title: "⚙️ Ajustes y una cosa importante",
+    title: "⚙️ Más",
     body: `
-      <p>Tus datos se guardan <strong>solo en este móvil</strong>. Haz de vez en cuando una <strong>📤 copia de seguridad</strong> en Ajustes, por si lo pierdes o cambias de móvil.</p>
-      <p>¿Dudas de entreno, nutrición, peso o de la app? Tienes <strong>☰ → ❓ Preguntas frecuentes</strong>, con buscador.</p>
-      <p>Este tutorial lo puedes volver a ver desde Ajustes. ¡A entrenar! 💪</p>
+      <p>En <strong>Más → Ajustes</strong>: colores, copia de seguridad y este tutorial. Tus datos se guardan <strong>solo en este móvil</strong>: haz de vez en cuando una <strong>📤 copia</strong>.</p>
+      <p>En <strong>Más → Preguntas</strong> tienes dudas de entreno, nutrición y la app, con buscador. ¡A entrenar! 💪</p>
     `,
   },
 ];

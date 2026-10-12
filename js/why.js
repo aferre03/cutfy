@@ -87,7 +87,7 @@ const DAY_FAQ_RULES = [
     when: (c) => c.has("abductor") && !c.has("adductor"),
     q: "¿Por qué abductores y no aductores?",
     a: () =>
-      "El aductor (interior del muslo) ya trabaja mucho en sentadillas, prensa y zancadas. El abductor (lateral de la cadera, el glúteo medio) casi no trabaja en esos ejercicios y es clave para estabilizar cadera y rodilla y para la forma del glúteo. Si quieres hacer también aductores, añádelos en Editar rutina → Ejercicios.",
+      "El aductor (interior del muslo) ya trabaja mucho en sentadillas, prensa y zancadas. El abductor (lateral de la cadera, el glúteo medio) casi no trabaja en esos ejercicios y es clave para estabilizar cadera y rodilla y para la forma del glúteo. Si quieres hacer también aductores, añádelos en Entrenar → Rutina → Editar rutina → Ejercicios.",
   },
   {
     when: (c) => c.has("abductor") && c.has("adductor"),
@@ -239,7 +239,7 @@ function openWhySheet(name, ctx = {}) {
     }
   } else {
     parts.push(
-      `<p>Este ejercicio no está en el catálogo de Cutfy. Si en Editar rutina → Ejercicios le dices qué tipo de ejercicio es, podré explicarte para qué sirve.</p>`
+      `<p>Este ejercicio no está en el catálogo de Cutfy. Si en Entrenar → Rutina → Editar rutina → Ejercicios le dices qué tipo de ejercicio es, podré explicarte para qué sirve.</p>`
     );
   }
   if (ctx.boost) {
@@ -256,7 +256,7 @@ function openWhySheet(name, ctx = {}) {
       <div class="sheet-title">❓ ${escapeHtml(name)}</div>
       <div class="why-body">${parts.join("")}</div>
       ${dayItems.length ? `<h3 class="section-subtitle">Dudas de este día</h3>${faqItemsHtml(dayItems)}` : ""}
-      <button class="secondary-btn" id="why-faq">Más preguntas (☰ Preguntas frecuentes)</button>
+      <button class="secondary-btn" id="why-faq">Más preguntas (Más → Preguntas)</button>
       <button class="secondary-btn" id="why-close">Cerrar</button>
     </div>
   `);
