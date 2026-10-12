@@ -40,40 +40,46 @@ async function updateDayCycleBookkeeping(dayId, today) {
 /** Hoja para hacer hoy otro dia distinto del que toca. El resto de la
  * semana se reorganiza solo (cuenta lo que ya se ha hecho). */
 function openChangeDaySheet(plan, onChanged) {
+  // Dias de tu rutina, sin repetir (ni por id ni por nombre), con el que toca
+  // hoy marcado: elegirlo es volver a lo que tocaba.
+  const seenNames = new Set();
+  const sameDay = (a, b) => Boolean(a && b) && dayLabel(a).trim().toLowerCase() === dayLabel(b).trim().toLowerCase();
+  const ids = [...plan.routineDayIds, plan.scheduledDayId, plan.dayId].filter((id) => {
+    if (!id) return false;
+    const name = dayLabel(id).trim().toLowerCase();
+    if (seenNames.has(name)) return false;
+    seenNames.add(name);
+    return true;
+  });
+
   const overlay = openSheetOverlay(`
     <div class="sheet">
       <div class="sheet-title">¿Qué día quieres hacer hoy?</div>
       <p class="hint">El resto de la semana se reorganiza solo con lo que ya hayas hecho.</p>
       <div class="sheet-options">
-        ${[...new Set([...plan.routineDayIds, plan.dayId].filter(Boolean))]
+        ${ids
           .map(
             (id) =>
-              `<button class="secondary-btn burger-item ${id === plan.dayId ? "active" : ""}" data-day-id="${id}">${escapeHtml(
+              `<button class="secondary-btn burger-item ${sameDay(id, plan.dayId) ? "active" : ""}" data-day-id="${id}">${escapeHtml(
                 dayLabel(id)
-              )}</button>`
+              )}${sameDay(id, plan.scheduledDayId) ? ` <span class="hint">· lo que toca hoy</span>` : ""}</button>`
           )
           .join("")}
       </div>
-      ${
-        plan.status === "override"
-          ? `<button class="secondary-btn" id="change-day-reset">↩️ Volver a lo que tocaba</button>`
-          : ""
-      }
       <button class="secondary-btn" id="change-day-cancel">Cancelar</button>
     </div>
   `);
 
   async function setOverride(dayId) {
     const settings = await DB.get("settings", "main");
-    settings.suggestedDayOverride = dayId;
+    // Elegir el dia que ya tocaba = quitar el cambio manual.
+    settings.suggestedDayOverride = sameDay(dayId, plan.scheduledDayId) ? null : dayId;
     await DB.put("settings", settings);
     overlay.remove();
     onChanged();
   }
 
   overlay.querySelector("#change-day-cancel").addEventListener("click", () => overlay.remove());
-  const resetBtn = overlay.querySelector("#change-day-reset");
-  if (resetBtn) resetBtn.addEventListener("click", () => setOverride(null));
   overlay.querySelectorAll("[data-day-id]").forEach((btn) => {
     btn.addEventListener("click", () => setOverride(btn.dataset.dayId));
   });
@@ -158,7 +164,7 @@ function todayHeroHtml(plan, zones = [], showFinish = false, time = null) {
   }
 
   return `
-    <div class="today-hero">
+    <div class="today-hero ${plan.status === "finished" ? "done" : plan.trainedToday ? "live" : ""}">
       <div class="today-kicker">${kicker}</div>
       <div class="today-title">${title}</div>
       <div class="today-meta">${meta}</div>
@@ -238,7 +244,7 @@ async function renderWorkoutView(container) {
       if (carry) tags.push(`<span class="boost-tag">+${carry} pendiente${carry === 1 ? "" : "s"}</span>`);
       if (trimmed && sets < it.sets) tags.push(`<span class="swap-tag">⏱️ ${it.sets} → ${sets - carry}</span>`);
       return `
-        <li class="exercise-row ${complete ? "complete" : ""}" data-exercise-id="${it.id}">
+        <li class="exercise-row ${complete ? "complete" : done > 0 ? "partial" : ""}" data-exercise-id="${it.id}">
           <div class="exercise-row-main">
             <div class="exercise-name">${escapeHtml(view.name)}${
         view.isSwapped ? ' <span class="swap-tag">🔁 hoy</span>' : ""

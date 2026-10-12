@@ -41,7 +41,7 @@ const TUTORIAL_STEPS = [
     view: "workout",
     title: "🏋️ Entreno de hoy",
     body: `
-      <p>Es la pantalla principal. La tarjeta grande te dice <strong>qué toca hoy</strong> y qué zonas trabajas.</p>
+      <p>Es la pantalla principal. La tarjeta grande te dice <strong>qué toca hoy</strong> y qué zonas trabajas. Cuando empiezas se pone en <strong>naranja</strong> (en curso) y al terminar en <strong>verde</strong>; los colores se cambian en Ajustes.</p>
       <ul>
         <li>Cada lunes te pregunta <strong>cuántos días vas a poder ir</strong> esa semana.</li>
         <li><strong>🔀 Cambiar día</strong> te deja hacer hoy otro día de tu rutina.</li>

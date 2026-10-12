@@ -42,11 +42,31 @@ function applyAccentColor(hex) {
   root.setProperty("--accent-dark", darkenHex(hex));
 }
 
+
+// Colores del entreno: "en curso" (ya has empezado, ejercicio a medias) y
+// "terminado" (ejercicio completo, dia cerrado), para distinguir de un
+// vistazo en que punto vas. Personalizables en Ajustes.
+const STATUS_COLOR_DEFAULTS = { live: "#f59e0b", done: "#22c55e" };
+const STATUS_COLOR_PRESETS = ["#f59e0b", "#22c55e", "#3b82f6", "#14b8a6", "#8b5cf6", "#ec4899", "#f97316", "#d11507"];
+
+function applyStatusColors(settings) {
+  const root = document.documentElement.style;
+  for (const kind of ["live", "done"]) {
+    const hex = settings?.[`${kind}Color`] || STATUS_COLOR_DEFAULTS[kind];
+    root.setProperty(`--${kind}`, hex);
+    root.setProperty(`--${kind}-rgb`, hexToRgbTriplet(hex));
+  }
+}
+
 async function initTheme() {
   const settings = await DB.get("settings", "main");
   if (settings.accentColor) applyAccentColor(settings.accentColor);
+  applyStatusColors(settings);
 }
 
 window.ACCENT_PRESETS = ACCENT_PRESETS;
 window.applyAccentColor = applyAccentColor;
 window.initTheme = initTheme;
+window.applyStatusColors = applyStatusColors;
+window.STATUS_COLOR_DEFAULTS = STATUS_COLOR_DEFAULTS;
+window.STATUS_COLOR_PRESETS = STATUS_COLOR_PRESETS;

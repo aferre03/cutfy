@@ -685,6 +685,7 @@ async function computeTodayPlan() {
       split,
       weekStart,
       dayId: cycleDayId,
+      scheduledDayId: trainedToday ? todayDayId : dayIdForSlot(program, split[pos]),
       status: cycleStatus,
       trainedToday,
       cycle: true,
@@ -721,6 +722,8 @@ async function computeTodayPlan() {
     split,
     weekStart,
     dayId,
+    // El dia que tocaria sin el cambio manual (para "lo que toca hoy").
+    scheduledDayId: trainedToday ? todayDayId : nextAvailable(remaining),
     status,
     trainedToday,
     comeback: comebackActive(training),

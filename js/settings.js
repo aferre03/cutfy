@@ -7,6 +7,26 @@ function formatRest(seconds) {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+/** Fila para elegir el color de "en curso" o "terminado". */
+function statusColorPickerHtml(kind, label, settings) {
+  const current = settings[`${kind}Color`] || STATUS_COLOR_DEFAULTS[kind];
+  return `
+    <div class="status-color-row">
+      <div class="field-label">${label}</div>
+      <div class="theme-swatches">
+        ${STATUS_COLOR_PRESETS.map(
+          (color) =>
+            `<button class="theme-swatch ${current === color ? "active" : ""}" data-kind="${kind}" data-status-color="${color}" style="background:${color}" title="${color}"></button>`
+        ).join("")}
+      </div>
+      <div class="theme-custom-row">
+        <input type="color" data-status-picker="${kind}" value="${current}" title="Color personalizado" />
+        <button class="secondary-btn" data-status-reset="${kind}">Restablecer</button>
+      </div>
+    </div>
+  `;
+}
+
 async function renderSettingsView(container) {
   const settings = await DB.get("settings", "main");
 
@@ -35,6 +55,13 @@ async function renderSettingsView(container) {
     </div>
 
     <div class="theme-section">
+      <h2 class="section-title">🚦 Colores del entreno</h2>
+      <p class="hint">Para ver de un vistazo cómo vas: el color de lo que está <strong>en curso</strong> (ya has empezado) y de lo que está <strong>terminado</strong>.</p>
+      ${statusColorPickerHtml("live", "🟠 En curso", settings)}
+      ${statusColorPickerHtml("done", "🟢 Terminado", settings)}
+    </div>
+
+    <div class="theme-section">
       <h2 class="section-title">💾 Copia de seguridad</h2>
       <p class="hint">Guarda todos tus datos (entrenos, historial, pesos, plan de dieta y ajustes) en un archivo, para tener una copia o pasarlos a otro móvil.</p>
       <button class="secondary-btn" id="backup-export-btn">📤 Exportar copia</button>
@@ -58,11 +85,27 @@ async function renderSettingsView(container) {
     renderSettingsView(container);
   }
 
-  container.querySelectorAll(".theme-swatch").forEach((btn) => {
+  container.querySelectorAll(".theme-swatch[data-color]").forEach((btn) => {
     btn.addEventListener("click", () => setAccentColor(btn.dataset.color));
   });
   document.getElementById("theme-custom-picker").addEventListener("change", (e) => setAccentColor(e.target.value));
   document.getElementById("theme-reset-btn").addEventListener("click", () => setAccentColor(null));
+
+  async function setStatusColor(kind, color) {
+    settings[`${kind}Color`] = color;
+    applyStatusColors(settings);
+    await DB.put("settings", settings);
+    renderSettingsView(container);
+  }
+  container.querySelectorAll("[data-status-color]").forEach((btn) => {
+    btn.addEventListener("click", () => setStatusColor(btn.dataset.kind, btn.dataset.statusColor));
+  });
+  container.querySelectorAll("[data-status-picker]").forEach((input) => {
+    input.addEventListener("change", (e) => setStatusColor(input.dataset.statusPicker, e.target.value));
+  });
+  container.querySelectorAll("[data-status-reset]").forEach((btn) => {
+    btn.addEventListener("click", () => setStatusColor(btn.dataset.statusReset, null));
+  });
 
   document.getElementById("tutorial-again-btn").addEventListener("click", () => startTutorial());
   document.getElementById("backup-export-btn").addEventListener("click", exportBackup);
