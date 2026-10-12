@@ -913,3 +913,8 @@ body {
 .today-hero.done { background: linear-gradient(135deg, rgba(var(--done-rgb), 0.22), var(--panel)); border-color: var(--done); }
 .today-hero.done .today-kicker { color: var(--done); }
 .status-color-row { margin-bottom: 0.8rem; }
+.rhythm-row { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.3rem; font-size: 0.9rem; }
+.rhythm-row > span:first-child { min-width: 4.6rem; font-weight: 700; }
+.rhythm-row .choice-row { margin-bottom: 0; flex: 1; }
+.rhythm-row .choice-chip { padding: 0.45rem 0; }
+.rhythm-row > span:last-child { color: var(--muted); min-width: 5.5rem; }

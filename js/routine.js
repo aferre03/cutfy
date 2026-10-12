@@ -54,12 +54,58 @@ function exerciseLineHtml(ex, i, total, boosts) {
 
 // --- Mi rutina -------------------------------------------------------------
 
+/** Ciclo seguido: el ritmo (entreno X dias seguidos, descanso Y) y que dias
+ * se rotan (por nombre, no por numero). */
+function cycleSettingsHtml(training) {
+  const train = training.cycleTrain || 3;
+  const rest = training.cycleRest || 1;
+  const perWeek = Math.round(((7 * train) / (train + rest)) * 10) / 10;
+  // Rotaciones distintas posibles (sin repetir dias: PPL x2 = PPL).
+  const rotationKey = (n) => [...new Set(splitFor(training, n))].join(",");
+  const rotationName = (n) => [...new Set(splitDescription(training, n).split(" · "))].join(" · ");
+  const seen = new Set();
+  const rotations = [1, 2, 3, 4, 5, 6].filter((n) => {
+    const key = rotationKey(n);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const currentKey = rotationKey(training.daysPerWeek);
+
+  return `
+    <h2 class="section-title">⏳ Tu ritmo</h2>
+    <div class="rhythm-row"><span>Entreno</span><div class="choice-row">${[1, 2, 3, 4, 5, 6]
+      .map((d) => `<button class="choice-chip ${d === train ? "active" : ""}" data-cycle-train="${d}">${d}</button>`)
+      .join("")}</div><span>${train === 1 ? "día" : "días seguidos"}</span></div>
+    <div class="rhythm-row"><span>Descanso</span><div class="choice-row">${[1, 2, 3]
+      .map((d) => `<button class="choice-chip ${d === rest ? "active" : ""}" data-cycle-rest="${d}">${d}</button>`)
+      .join("")}</div><span>${rest === 1 ? "día" : "días"}</span></div>
+    <p class="hint">Entrenas ${train} ${train === 1 ? "día" : "días seguidos"} y descansas ${rest} (unos ${perWeek.toLocaleString(
+      "es-ES"
+    )} días de entreno por semana). Cuando toque descansar, Entreno de hoy te lo dirá (y podrás entrenar igualmente).</p>
+
+    <h2 class="section-title">🔁 Qué días rotas</h2>
+    <div class="choice-list">
+      ${rotations
+        .map(
+          (n) => `
+        <button class="choice-item ${rotationKey(n) === currentKey ? "active" : ""}" data-days="${n}">
+          <span class="choice-item-label">${rotationName(n)}</span>
+        </button>`
+        )
+        .join("")}
+    </div>
+    <p class="hint">Se hacen en ese orden, uno detrás de otro, y al acabar vuelves a empezar.</p>
+  `;
+}
+
 async function renderMyRoutineView(container) {
   const settings = await DB.get("settings", "main");
   const training = settings.training;
   const n = training.daysPerWeek;
   const key = programKey(training);
-  const split = splitFor(training, n);
+  // En ciclo se ensena la rotacion sin repetir (PPL x2 = Push, Pull, Leg).
+  const split = training.schedule === "cycle" ? [...new Set(splitFor(training, n))] : splitFor(training, n);
   const customDays = getDays().filter((d) => d.program === key && !d.slot);
 
   const boosts = await weeklySetBoosts(training);
@@ -111,8 +157,7 @@ async function renderMyRoutineView(container) {
         : "Cada lunes eliges cuántos días vas a ir esa semana y la app reparte los entrenos."
     }</p>
 
-    <h2 class="section-title">${training.schedule === "cycle" ? "🔁 Días de tu ciclo" : "📅 Días esta semana"}</h2>
-    ${daysPerWeekPickerHtml(training, n, "data-days")}
+    ${training.schedule === "cycle" ? cycleSettingsHtml(training) : `<h2 class="section-title">📅 Días esta semana</h2>${daysPerWeekPickerHtml(training, n, "data-days")}`}
 
     <h2 class="section-title">${training.schedule === "cycle" ? "🔁 Tu ciclo" : "🗓️ Tu semana"}</h2>
     ${weekDays.map((w, i) => dayCardHtml(w, `Día ${i + 1}`)).join("")}
@@ -140,6 +185,15 @@ async function renderMyRoutineView(container) {
         dayExercises: w?.exercises,
         slot: w?.day.slot,
       });
+    });
+  });
+  container.querySelectorAll("[data-cycle-train], [data-cycle-rest]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const settings = await DB.get("settings", "main");
+      if (btn.dataset.cycleTrain) settings.training.cycleTrain = Number(btn.dataset.cycleTrain);
+      if (btn.dataset.cycleRest) settings.training.cycleRest = Number(btn.dataset.cycleRest);
+      await DB.put("settings", settings);
+      renderMyRoutineView(container);
     });
   });
   container.querySelectorAll("[data-schedule]").forEach((btn) => {

@@ -32,7 +32,7 @@ const TUTORIAL_STEPS = [
     title: "📋 Mi rutina",
     body: `
       <p>En <strong>☰ → Mi rutina</strong> ves tu semana: qué toca cada día y sus ejercicios (toca un día para verlos).</p>
-      <p>Puedes organizarte <strong>por semanas</strong> (cada lunes eliges cuántos días) o en <strong>ciclo seguido</strong> (p.ej. 3 días de entreno y 1 de descanso, sin mirar el calendario).</p>
+      <p>Puedes organizarte <strong>por semanas</strong> (cada lunes eliges cuántos días) o en <strong>ciclo seguido</strong>: eliges tu ritmo (p.ej. <strong>entreno 3, descanso 1</strong>) y qué días rotas, y la app te dice cuándo toca descansar.</p>
       <p>Aquí también eliges <strong>cuántos días vas a entrenar</strong>. Los que llevan <strong>★</strong> son los recomendados para tu nivel, y la app reparte los entrenos según tu programa (por ejemplo, con enfoque glúteo hay más días de pierna).</p>
       <p>Si con tus días un músculo se queda corto, la app le suma alguna serie (verás <strong>"+1 por tus días"</strong>). Toca <strong>❓</strong> en cualquier ejercicio para saber por qué está; dentro de cada día tienes además las <strong>dudas de ese día</strong>.</p>
     `,

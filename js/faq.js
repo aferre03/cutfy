@@ -62,7 +62,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: "¿Por semanas o en ciclo seguido?",
-        a: "Por semanas si sueles saber qué días vas a ir (cada lunes eliges cuántos). Ciclo seguido si rotas tus días sin mirar el calendario, como 3 días de entreno y 1 de descanso: la app sigue por donde lo dejaste. Se cambia en Mi rutina.",
+        a: "Por semanas si sueles saber qué días vas a ir (cada lunes eliges cuántos). Ciclo seguido si rotas tus días sin mirar el calendario: eliges tu ritmo (p.ej. entreno 3 días, descanso 1) y qué días rotas (p.ej. Push · Pull · Leg), y la app sigue por donde lo dejaste y te avisa cuando toca descansar. Se cambia en Mi rutina.",
       },
       {
         q: "¿Puedo entrenar varios días seguidos?",

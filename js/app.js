@@ -17,7 +17,7 @@ const TABS = [
 // grande = rediseno; mediano = algo nuevo; pequeno = arreglos. Tiene que
 // coincidir con CACHE_NAME en service-worker.js (se cambian los dos en cada
 // publicacion, para que los moviles descarguen la version nueva).
-const APP_VERSION = "v2.9.0";
+const APP_VERSION = "v2.9.1";
 
 const appState = { view: "workout" };
 
@@ -68,6 +68,8 @@ async function maybeShowRestDayNotice() {
   const settings = await DB.get("settings", "main");
   const today = todayISO();
   if (settings.restNoticeDate === today) return;
+  // En ciclo seguido el descanso lo marca tu ritmo (entreno X, descanso Y).
+  if (settings.training?.schedule === "cycle") return;
 
   const sets = await DB.getAll("sets");
   const streak = trainingStreakUntilYesterday(new Set(sets.map((s) => s.date)));

@@ -73,7 +73,9 @@ function openChangeDaySheet(plan, onChanged) {
   async function setOverride(dayId) {
     const settings = await DB.get("settings", "main");
     // Elegir el dia que ya tocaba = quitar el cambio manual.
-    settings.suggestedDayOverride = sameDay(dayId, plan.scheduledDayId) ? null : dayId;
+    // Elegir el dia que ya tocaba = quitar el cambio manual (salvo en un dia
+    // de descanso, donde elegirlo es "entrenar igualmente").
+    settings.suggestedDayOverride = sameDay(dayId, plan.scheduledDayId) && plan.status !== "restDay" ? null : dayId;
     await DB.put("settings", settings);
     overlay.remove();
     onChanged();
@@ -142,7 +144,7 @@ function todayHeroHtml(plan, zones = [], showFinish = false, time = null) {
   const goalText = programLabel(plan.training);
   const dayText =
     plan.cycle
-      ? `Día ${plan.dayNumber} de tu ciclo de ${plan.split.length}`
+      ? `Día ${((plan.dayNumber - 1) % new Set(plan.split).size) + 1} de ${new Set(plan.split).size} de tu rotación`
       : plan.dayNumber <= plan.daysPerWeek
       ? `Día ${plan.dayNumber} de ${plan.daysPerWeek} esta semana`
       : "Día extra esta semana";
@@ -157,6 +159,10 @@ function todayHeroHtml(plan, zones = [], showFinish = false, time = null) {
   } else if (plan.status === "finished") {
     kicker = "✅ Hecho por hoy";
     meta = plan.nextDayId ? `Próximo: ${escapeHtml(dayLabel(plan.nextDayId))} · ${goalText}` : "¡Semana completada! 🎉";
+  } else if (plan.status === "restDay") {
+    kicker = "Descanso";
+    title = "Hoy toca descansar 😴";
+    meta = `Llevas ${plan.streakBefore} días seguidos entrenando y tu ritmo es entreno ${plan.cycleTrain}, descanso ${plan.cycleRest}. Descansar también hace músculo; un paseo o cardio suave está genial.`;
   } else if (plan.status === "weekDone") {
     kicker = `${plan.daysPerWeek} de ${plan.daysPerWeek} hechos`;
     title = "Semana completada 🎉";
@@ -180,7 +186,9 @@ function todayHeroHtml(plan, zones = [], showFinish = false, time = null) {
       }
       <div class="today-actions">
         <button class="secondary-btn" id="change-day-btn">🔀 Cambiar día</button>
-        <button class="secondary-btn" id="week-days-btn">${plan.cycle ? `🔁 Ciclo de ${plan.split.length}` : `📅 ${plan.daysPerWeek} días/semana`}</button>
+        <button class="secondary-btn" id="week-days-btn">${
+          plan.cycle ? `🔁 Entreno ${plan.cycleTrain} · Descanso ${plan.cycleRest}` : `📅 ${plan.daysPerWeek} días/semana`
+        }</button>
       </div>
       ${
         time
@@ -190,6 +198,11 @@ function todayHeroHtml(plan, zones = [], showFinish = false, time = null) {
           : ""
       }
       ${showFinish ? `<button class="primary-btn finish-day-btn" id="finish-day-btn">✅ Hemos terminado</button>` : ""}
+      ${
+        plan.status === "restDay" && plan.scheduledDayId
+          ? `<button class="primary-btn finish-day-btn" id="train-anyway-btn">💪 Entrenar igualmente (${escapeHtml(dayLabel(plan.scheduledDayId))})</button>`
+          : ""
+      }
     </div>
   `;
 }
@@ -300,7 +313,19 @@ async function renderWorkoutView(container) {
   bindPendingCard(items, rerender);
 
   document.getElementById("change-day-btn").addEventListener("click", () => openChangeDaySheet(plan, rerender));
-  document.getElementById("week-days-btn").addEventListener("click", () => openWeekDaysSheet(plan, rerender));
+  // En ciclo, el ritmo (entreno X, descanso Y) se cambia en Mi rutina.
+  document.getElementById("week-days-btn").addEventListener("click", () =>
+    plan.cycle ? switchToView("routine") : openWeekDaysSheet(plan, rerender)
+  );
+  const trainAnyway = document.getElementById("train-anyway-btn");
+  if (trainAnyway) {
+    trainAnyway.addEventListener("click", async () => {
+      const settings = await DB.get("settings", "main");
+      settings.suggestedDayOverride = plan.scheduledDayId;
+      await DB.put("settings", settings);
+      rerender();
+    });
+  }
 
   container.querySelectorAll(".week-card [data-week-days]").forEach((btn) => {
     btn.addEventListener("click", async () => {

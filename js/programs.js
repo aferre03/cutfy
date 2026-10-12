@@ -665,6 +665,19 @@ async function computeTodayPlan() {
       }
     }
     const pos = (lastPos + 1) % len; // posicion de hoy en la rotacion
+
+    // Ritmo "entreno X dias, descanso Y": si los ultimos X dias (o mas) se
+    // entreno seguido y aun no se han descansado Y, hoy toca descanso.
+    const trainedSet = new Set(allByDate.keys());
+    const dayISO = (daysAgo) => new Date(Date.now() - daysAgo * 86400000).toISOString().slice(0, 10);
+    let restSoFar = 0;
+    while (restSoFar < 30 && !trainedSet.has(dayISO(restSoFar + 1))) restSoFar++;
+    let streakBefore = 0;
+    while (streakBefore < 30 && trainedSet.has(dayISO(restSoFar + 1 + streakBefore))) streakBefore++;
+    const cycleTrain = training.cycleTrain || 3;
+    const cycleRest = training.cycleRest || 1;
+    const restDay = streakBefore >= cycleTrain && restSoFar < cycleRest;
+
     let cycleDayId;
     let cycleStatus;
     if (override) {
@@ -673,6 +686,9 @@ async function computeTodayPlan() {
     } else if (trainedToday) {
       cycleDayId = todayDayId;
       cycleStatus = sessions.some((s) => s.date === today) ? "finished" : "inProgress";
+    } else if (restDay) {
+      cycleDayId = null;
+      cycleStatus = "restDay";
     } else {
       cycleDayId = dayIdForSlot(program, split[pos]);
       cycleStatus = "planned";
@@ -686,6 +702,9 @@ async function computeTodayPlan() {
       weekStart,
       dayId: cycleDayId,
       scheduledDayId: trainedToday ? todayDayId : dayIdForSlot(program, split[pos]),
+      cycleTrain,
+      cycleRest,
+      streakBefore,
       status: cycleStatus,
       trainedToday,
       cycle: true,

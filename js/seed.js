@@ -111,6 +111,8 @@ const SEED_SETTINGS = {
     comebackUntil: null,
     autoVolume: true,
     schedule: "week", // "week" (por semanas) o "cycle" (ciclo seguido)
+    cycleTrain: 3, // ciclo: dias de entreno seguidos
+    cycleRest: 1, // ciclo: dias de descanso
     daysPerWeek: 6,
     weekAsked: null,
     generated: {},
