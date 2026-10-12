@@ -312,11 +312,14 @@ async function renderLogSetScreen(container, exerciseId) {
   const todaySets = await getTodaySets(exerciseId, today);
   const settings = await DB.get("settings", "main");
   const inCut = isInCut(settings);
+  // Kg de la barra/maquina que se suman a lo apuntado (solo discos).
+  const base = baseWeightFor(exercise.name, settings.equipmentBase);
+  const hintInfo = weightHintInfo(exercise.name, settings.equipmentBase);
   // Historial por nombre (el ejercicio de hoy, aunque sea un sustituto).
   const history = await loadExerciseHistory(exercise.name, today);
   const lastSession = history.sessions[0] || null;
   const previousSets = lastSession ? lastSession.sets : [];
-  const advice = suggestForToday(exercise, history, { inCut });
+  const advice = suggestForToday(exercise, history, { inCut, base });
   const posNote = positionNote(history);
   const laterBy = lastSession && lastSession.position ? history.todayPosition - lastSession.position : 0;
   const setNumber = todaySets.length + 1;
@@ -461,7 +464,9 @@ async function renderLogSetScreen(container, exerciseId) {
                   : `Serie ${setNumber} · extra`
               }</div>
                <div id="segments-container">${renderSegments()}</div>
-               <p class="hint weight-hint">⚖️ ${weightHint(exercise.name)}</p>
+               <p class="hint weight-hint">⚖️ ${hintInfo.text}${
+                 hintInfo.canSet ? ` <button class="link-btn" id="base-weight-btn">${hintInfo.button}</button>` : ""
+               }</p>
                <button class="secondary-btn" id="add-segment-btn">+ Nuevo segmento (menos/más peso, sin descanso)</button>
                <input type="text" id="set-note" class="note-input" placeholder="Nota (opcional, ej. 'N' agarre neutro)" maxlength="40" />
                <button class="primary-btn" id="save-set-btn">Guardar serie</button>`
@@ -532,6 +537,13 @@ async function renderLogSetScreen(container, exerciseId) {
       });
     });
 
+    const baseBtn = document.getElementById("base-weight-btn");
+    if (baseBtn) {
+      baseBtn.addEventListener("click", () =>
+        openBaseWeightSheet(exercise.name, () => renderLogSetScreen(container, exerciseId))
+      );
+    }
+
     document.getElementById("add-segment-btn").addEventListener("click", () => {
       const last = segmentsState[segmentsState.length - 1];
       const suggestedWeight = Math.max(0, Math.round(last.weight * 0.8));
@@ -563,6 +575,7 @@ async function renderLogSetScreen(container, exerciseId) {
         inCut,
         laterBy,
         repsLow: exercise.repsLow,
+        base,
       });
       showRestTimer(exercise.defaultRestSeconds, comparison, () => {
         // Si durante el descanso se ha ido a otra pestana (o a otro

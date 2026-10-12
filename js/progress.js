@@ -25,14 +25,17 @@ function normExerciseName(name) {
   return (name || "").trim().toLowerCase();
 }
 
-function segmentE1rm(seg) {
-  return seg.weight > 0 ? seg.weight * (1 + seg.reps / 30) : 0;
+/** Fuerza estimada de un segmento con el peso TOTAL: lo apuntado (solo
+ * discos) + el peso de la barra o maquina (base, ver baseWeightFor). */
+function segmentE1rm(seg, base = 0) {
+  const total = seg.weight > 0 || base > 0 ? seg.weight + base : 0;
+  return total > 0 ? total * (1 + seg.reps / 30) : 0;
 }
 
 /** Puntuacion de una serie: fuerza estimada del mejor segmento o, si es
  * sin peso (peso corporal, HIIT), el total de repeticiones. */
-function setScore(segments) {
-  const best = Math.max(0, ...segments.map(segmentE1rm));
+function setScore(segments, base = 0) {
+  const best = Math.max(0, ...segments.map((seg) => segmentE1rm(seg, base)));
   if (best > 0) return { kind: "load", value: best };
   return { kind: "reps", value: segments.reduce((acc, s) => acc + s.reps, 0) };
 }
@@ -96,13 +99,13 @@ async function loadExerciseHistory(name, today) {
 
 /** Compara una serie nueva con la misma serie de la ultima vez.
  * Devuelve { kind: up|equal|down, label, detail } o null si no hay con que
- * comparar. ctx: { inCut, laterBy, repsLow } (laterBy = cuantos puestos
- * mas tarde se hace hoy el ejercicio que la ultima vez; repsLow = minimo
- * del rango de reps del ejercicio). */
+ * comparar. ctx: { inCut, laterBy, repsLow, base } (laterBy = cuantos
+ * puestos mas tarde se hace hoy el ejercicio que la ultima vez; repsLow =
+ * minimo del rango de reps; base = kg de la barra/maquina que se suman). */
 function compareSets(newSegments, prevSegments, ctx = {}) {
   if (!prevSegments || prevSegments.length === 0) return null;
-  const prev = setScore(prevSegments);
-  const now = setScore(newSegments);
+  const prev = setScore(prevSegments, ctx.base);
+  const now = setScore(newSegments, ctx.base);
   if (prev.kind !== now.kind || prev.value === 0) return null;
 
   const diff = (now.value - prev.value) / prev.value;
@@ -186,7 +189,7 @@ function suggestForToday(exercise, history, ctx = {}) {
   const recent = history.sessions.slice(0, 3);
   if (recent.length === 3 && topW > 0) {
     const sessionTopW = (sess) => Math.max(...sess.sets.map((s) => s.segments[0].weight));
-    const sessionBest = (sess) => Math.max(...sess.sets.map((s) => setScore(s.segments).value));
+    const sessionBest = (sess) => Math.max(...sess.sets.map((s) => setScore(s.segments, ctx.base).value));
     const sameWeight = recent.every((sess) => sessionTopW(sess) === topW);
     if (sameWeight && sessionBest(recent[0]) <= sessionBest(recent[2]) * 1.01) {
       return ctx.inCut

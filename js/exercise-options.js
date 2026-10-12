@@ -206,7 +206,56 @@ async function openAlternativesSheet(exercise, onChanged) {
   });
 }
 
+/** Hoja para marcar cuanto pesa la barra o el carro de la maquina propia
+ * (se guarda por nombre de ejercicio en settings.equipmentBase y se suma a
+ * lo apuntado en la fuerza estimada y en las ligas). */
+async function openBaseWeightSheet(name, onSaved) {
+  const info = baseInfo(name);
+  if (!info) return;
+  const settings = await DB.get("settings", "main");
+  const key = name.trim().toLowerCase();
+  const current = settings.equipmentBase?.[key];
+  const isStandard = info.kind === "standard";
+
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">¿Cuánto pesa ${info.label}?</div>
+      <p class="hint">${
+        isStandard
+          ? `Lo estándar son ${info.kg} kg y ya se suma solo. Cámbialo solo si en tu gimnasio pesa otra cosa (p.ej. una barra de 15 kg).`
+          : `Cambia según el gimnasio (${info.typical}). A veces viene escrito en la propia máquina; si no, pregunta en tu gym.`
+      } Tú sigue apuntando solo los discos: este peso se suma solo.</p>
+      <label class="field-label" for="base-kg">Peso (kg)</label>
+      <input type="text" inputmode="decimal" id="base-kg" class="note-input" value="${typeof current === "number" ? current : ""}" placeholder="${
+        isStandard ? info.kg : "ej. 30"
+      }" />
+      <button class="primary-btn" id="base-save">Guardar</button>
+      <button class="secondary-btn" id="base-reset">${isStandard ? `Usar el estándar (${info.kg} kg)` : "No lo sé (contar solo los discos)"}</button>
+      <button class="secondary-btn" id="base-cancel">Cancelar</button>
+    </div>
+  `);
+
+  async function save(value) {
+    const fresh = await DB.get("settings", "main");
+    fresh.equipmentBase = { ...(fresh.equipmentBase || {}) };
+    if (value === null) delete fresh.equipmentBase[key];
+    else fresh.equipmentBase[key] = value;
+    await DB.put("settings", fresh);
+    overlay.remove();
+    onSaved();
+  }
+
+  overlay.querySelector("#base-cancel").addEventListener("click", () => overlay.remove());
+  overlay.querySelector("#base-reset").addEventListener("click", () => save(null));
+  overlay.querySelector("#base-save").addEventListener("click", () => {
+    const value = Number(overlay.querySelector("#base-kg").value.replace(",", "."));
+    if (!(value >= 0 && value <= 200)) return alert("Pon un peso entre 0 y 200 kg.");
+    save(value);
+  });
+}
+
 window.effectiveExercise = effectiveExercise;
+window.openBaseWeightSheet = openBaseWeightSheet;
 window.renderMachineSettingsBox = renderMachineSettingsBox;
 window.bindMachineSettingsBox = bindMachineSettingsBox;
 window.openMachineConfigSheet = openMachineConfigSheet;

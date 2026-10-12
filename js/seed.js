@@ -91,6 +91,7 @@ const SEED_SETTINGS = {
   dietStartWeightKg: null,
   proteinTargetG: null,
   restNoticeDate: null, // ultimo dia que salio el aviso de "toca descanso"
+  equipmentBase: {}, // kg de la barra/maquina propia por ejercicio (ver baseWeightFor)
   sex: null,
   age: null,
   dietPlan: null, // { goal, sex, age, heightCm, startWeightKg, activity, targetWeightKg, weeklyRateKg, proteinFactor, fatFactor, startDate, acknowledgedRisks }

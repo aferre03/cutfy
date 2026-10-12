@@ -69,25 +69,31 @@ async function buildLeagueStats(league) {
   const seasonStart = new Date(league.seasonStart).toISOString().slice(0, 10);
   const nameById = new Map(exercises.map((e) => [e.id, e.name]));
   const setName = (s) => (s.name || nameById.get(s.exerciseId) || "").trim().toLowerCase();
-  const loadScore = (s) => {
-    const sc = setScore(s.segments);
+  // Peso total: lo apuntado (solo discos) + la barra/maquina (estandar o la
+  // que cada uno haya marcado como suya).
+  const loadScore = (s, base) => {
+    const sc = setScore(s.segments, base);
     return sc.kind === "load" ? sc.value : 0;
   };
 
   const ex = {};
   for (const name of league.exercises) {
     const key = name.trim().toLowerCase();
+    const equipment = baseWeightFor(name, settings.equipmentBase);
+    const score = (s) => loadScore(s, equipment);
     const mine = sets.filter((s) => setName(s) === key);
     const inSeason = mine.filter((s) => s.date >= seasonStart);
     const before = mine.filter((s) => s.date < seasonStart);
-    const best = Math.max(0, ...inSeason.map(loadScore));
+    const best = Math.max(0, ...inSeason.map(score));
     if (!best) continue;
-    let base = Math.max(0, ...before.map(loadScore));
-    if (!base) {
+    // Punto de partida para el progreso: lo mejor antes de la temporada o,
+    // si no hay, lo del primer dia de la temporada.
+    let start = Math.max(0, ...before.map(score));
+    if (!start) {
       const firstDate = inSeason.map((s) => s.date).sort()[0];
-      base = Math.max(0, ...inSeason.filter((s) => s.date === firstDate).map(loadScore));
+      start = Math.max(0, ...inSeason.filter((s) => s.date === firstDate).map(score));
     }
-    ex[name] = { best: Math.round(best * 10) / 10, base: Math.round(base * 10) / 10 };
+    ex[name] = { best: Math.round(best * 10) / 10, base: Math.round(start * 10) / 10 };
   }
 
   const latestWeight = weights.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
@@ -231,11 +237,10 @@ function strengthRows(data, exerciseName) {
 
 const LEAGUE_RULES_HTML = `
   <ul class="tips-list league-rules">
-    <li><strong>Máquinas</strong> (hack, prensa, perfect squat, multipower…): apunta <strong>solo los discos que pones</strong>, sin el peso de la máquina.</li>
-    <li><strong>Barra</strong> (banca, sentadilla, peso muerto…): cuenta <strong>la barra + los discos</strong>. La barra olímpica pesa 20 kg (la de mujer, 15).</li>
-    <li><strong>Mancuernas</strong>: el peso de <strong>una</strong> mancuerna.</li>
-    <li><strong>Poleas</strong>: el número que marca la torre.</li>
-    <li>Las máquinas <strong>no pesan lo mismo en todos los gimnasios</strong> (el carro de una hack puede ir de 20 a 50 kg y la palanca cambia). Entre gimnasios distintos la comparación es aproximada; si queréis que sea exacta, elegid ejercicios con barra.</li>
+    <li>Apunta siempre <strong>solo los discos</strong>. El peso de la barra o de la máquina <strong>lo suma la app</strong>.</li>
+    <li><strong>Barra olímpica</strong> (banca, sentadilla, peso muerto…): el estándar son <strong>20 kg</strong> y se suman solos. Si la de tu gimnasio pesa otra cosa, márcalo al registrar el ejercicio y se sumará la tuya.</li>
+    <li><strong>Máquinas de cargar discos</strong> (hack, prensa, perfect squat…) y <strong>barra Z</strong>: su peso <strong>cambia según el gimnasio</strong> (el carro de una hack va de 20 a 50 kg). Si sabes cuánto pesa la tuya, márcala y se sumará; si no, cuentan solo los discos y la comparación con otros gimnasios será aproximada.</li>
+    <li><strong>Máquinas de pila y poleas</strong>: el número que marca. <strong>Mancuernas</strong>: el peso de una.</li>
     <li>Se compara por <strong>nombre exacto</strong> del ejercicio: si alguien lo renombra, deja de contar.</li>
     <li>Registra tu <strong>peso corporal</strong> (☰ → Peso): la fuerza se divide entre él.</li>
   </ul>

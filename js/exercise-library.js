@@ -218,6 +218,8 @@ const EXERCISE_LIBRARY = {
   // Pierna - sentadilla
   "Sentadilla en la hack": lib("squat", "machine", ["quads", "glutes"], ["adductors"],
     "Sentadilla guiada con la espalda apoyada: mucho cuádriceps sin cargar la espalda."),
+  "Perfect squat": lib("squat", "machine", ["quads", "glutes"], ["adductors"],
+    "Sentadilla en máquina con recorrido en arco: espalda apoyada, mucho cuádriceps y glúteo sin cargar la columna."),
   "Prensa (leg press)": lib("squat", "machine", ["quads", "glutes"], ["adductors", "hamstrings"],
     "Empujar la plataforma: mucho peso para pierna sin cargar la espalda. Pies altos = más glúteo; bajos = más cuádriceps."),
   "Sentadilla goblet": lib("squat", "dumbbell", ["quads", "glutes"], ["adductors", "abs"],
@@ -351,20 +353,112 @@ function musclesBoxHtml(name) {
   `;
 }
 
-const WEIGHT_HINTS = {
-  machine: "Apunta solo los discos que pones, sin el peso de la máquina (cambia de un gimnasio a otro).",
-  barbell: "Cuenta la barra + los discos (barra olímpica = 20 kg).",
-  dumbbell: "El peso de una mancuerna.",
-  cable: "El número que marca la polea.",
-  bodyweight: "Solo el peso extra (lastre); 0 si es con tu cuerpo.",
+// --- Peso de la barra / maquina ---------------------------------------------
+// Siempre se apuntan SOLO los discos (o el numero de la pila/polea, o una
+// mancuerna). El peso de la barra o del carro de la maquina lo suma la app:
+//  - "standard": tiene un peso estandar (barra olimpica = 20 kg) que se
+//    suma solo, salvo que la persona marque que la suya pesa otra cosa.
+//  - "variable": cambia de un gimnasio a otro (carro de la hack, prensa,
+//    barra Z...). Si la persona sabe cuanto pesa la suya, lo marca y se
+//    suma; si no, cuentan solo los discos (comparacion aproximada).
+//  - sin entrada: no hay nada que sumar (pila, polea, mancuernas...).
+// Lo que cada uno marca se guarda en settings.equipmentBase[nombre] (kg).
+
+const OLYMPIC_BAR_KG = 20;
+
+const BASE_WEIGHTS = {
+  "Press banca con barra": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
+  "Press banca pausado": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
+  "Press banca agarre cerrado": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
+  "Press inclinado con barra": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
+  "Press militar con barra": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
+  "Remo con barra": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
+  "Sentadilla con barra": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
+  "Sentadilla pausada": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
+  "Sentadilla frontal": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
+  "Peso muerto": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
+  "Peso muerto sumo": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
+  "Peso muerto rumano": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
+  "Buenos días": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
+  "Hip thrust con barra": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
+  "Sentadilla en la hack": { kind: "variable", label: "el carro de la hack", typical: "suele estar entre 20 y 50 kg" },
+  "Perfect squat": { kind: "variable", label: "el carro de la perfect squat", typical: "suele estar entre 15 y 40 kg" },
+  "Prensa (leg press)": { kind: "variable", label: "el carro de la prensa", typical: "suele estar entre 30 y 80 kg" },
+  "Hip thrust en máquina": { kind: "variable", label: "el brazo de la máquina", typical: "depende mucho del modelo" },
+  "Curl con barra Z": { kind: "variable", label: "la barra Z", typical: "suele estar entre 7 y 12 kg" },
+  "Press francés": { kind: "variable", label: "la barra Z", typical: "suele estar entre 7 y 12 kg" },
+  "Curl en banco Scott": { kind: "variable", label: "la barra Z", typical: "suele estar entre 7 y 12 kg" },
+  "Peso muerto con trap bar": { kind: "variable", label: "la trap bar", typical: "suele estar entre 20 y 30 kg" },
 };
 
-/** Como apuntar el peso de un ejercicio, para que todos lo hagan igual
- * (importante en las ligas). */
-function weightHint(name) {
+const BASE_BY_NAME = new Map(Object.entries(BASE_WEIGHTS).map(([n, b]) => [n.trim().toLowerCase(), b]));
+
+function baseKey(name) {
+  return (name || "").trim().toLowerCase();
+}
+
+function baseInfo(name) {
+  return BASE_BY_NAME.get(baseKey(name)) || null;
+}
+
+/** Kg que se suman a lo apuntado: lo que haya marcado la persona; si no, el
+ * estandar (si lo hay); si no, 0. */
+function baseWeightFor(name, equipmentBase) {
+  const key = baseKey(name);
+  if (equipmentBase && typeof equipmentBase[key] === "number") return equipmentBase[key];
+  const info = baseInfo(name);
+  return info && info.kind === "standard" ? info.kg : 0;
+}
+
+const SIMPLE_WEIGHT_HINTS = {
+  machine: "Apunta el número de la pila de la máquina (o los discos, si es de cargar).",
+  barbell: "Apunta solo los discos.",
+  dumbbell: "Apunta el peso de una mancuerna.",
+  cable: "Apunta el número que marca la polea.",
+  bodyweight: "Apunta solo el peso extra (lastre); 0 si es con tu cuerpo.",
+};
+
+/** "del carro" / "de la barra". */
+function deLabel(label) {
+  return label.startsWith("el ") ? `del ${label.slice(3)}` : `de ${label}`;
+}
+
+/** "se suma solo" / "se suma sola" segun el genero de lo que se suma. */
+function sumaSolo(label) {
+  return label.startsWith("la ") ? "sola" : "solo";
+}
+
+/** Texto de como apuntar el peso en un ejercicio y si hay boton para marcar
+ * el peso de la barra/maquina propia. */
+function weightHintInfo(name, equipmentBase) {
+  const base = baseInfo(name);
+  const custom = equipmentBase && typeof equipmentBase[baseKey(name)] === "number" ? equipmentBase[baseKey(name)] : null;
+  const fmt = (kg) => kg.toLocaleString("es-ES");
+  if (base && base.kind === "standard") {
+    return {
+      text:
+        custom === null
+          ? `Apunta solo los discos: ${base.label} (${fmt(base.kg)} kg, el estándar) se suma ${sumaSolo(base.label)}.`
+          : `Apunta solo los discos: tu barra (${fmt(custom)} kg) se suma sola.`,
+      canSet: true,
+      button: custom === null ? "¿Tu barra no pesa 20 kg?" : "Cambiar",
+    };
+  }
+  if (base && base.kind === "variable") {
+    return {
+      text:
+        custom === null
+          ? `Apunta solo los discos. El peso ${deLabel(base.label)} cambia según el gimnasio (${base.typical}): si sabes cuánto pesa en tu gimnasio, márcalo y se sumará (más justo en las ligas).`
+          : `Apunta solo los discos: ${base.label} (${fmt(custom)} kg) se suma ${sumaSolo(base.label)}.`,
+      canSet: true,
+      button: custom === null ? "Marcar cuánto pesa" : "Cambiar",
+    };
+  }
   const info = getExerciseInfo(name);
-  if (info) return WEIGHT_HINTS[info.equipment];
-  return "Máquinas: solo los discos que pones · Barra: barra + discos · Mancuernas: una.";
+  return {
+    text: info ? SIMPLE_WEIGHT_HINTS[info.equipment] : "Apunta solo los discos (o el número de la pila / una mancuerna).",
+    canSet: false,
+  };
 }
 
 /** Zonas del cuerpo (Pecho, Espalda...) que trabaja una lista de ejercicios. */
@@ -454,4 +548,6 @@ window.zonesForExercises = zonesForExercises;
 window.alternativesForExercise = alternativesForExercise;
 window.alternativeDiff = alternativeDiff;
 window.GROUP_LABELS = GROUP_LABELS;
-window.weightHint = weightHint;
+window.weightHintInfo = weightHintInfo;
+window.baseWeightFor = baseWeightFor;
+window.baseInfo = baseInfo;

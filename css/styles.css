@@ -766,3 +766,12 @@ body {
 .sheet .note-input:first-of-type { margin-top: 0; }
 .weight-hint { margin: -0.3rem 0 0.75rem; }
 .league-rules li { margin-bottom: 0.5rem; }
+.link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
