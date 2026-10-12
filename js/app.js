@@ -11,9 +11,11 @@ const TABS = [
   { id: "settings", label: "Ajustes", icon: "⚙️" },
 ];
 
-// Mismo numero que CACHE_NAME en service-worker.js (se sube en cada
-// publicacion); sale en Ajustes para saber que version tiene cada movil.
-const APP_VERSION = "v38";
+// Version de la app (sale en Ajustes): vGRANDE.MEDIANO.PEQUENO. Cambio
+// grande = rediseno; mediano = algo nuevo; pequeno = arreglos. Tiene que
+// coincidir con CACHE_NAME en service-worker.js (se cambian los dos en cada
+// publicacion, para que los moviles descarguen la version nueva).
+const APP_VERSION = "v2.3.0";
 
 const appState = { view: "workout" };
 
