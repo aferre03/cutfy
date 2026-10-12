@@ -786,3 +786,42 @@ body {
 .program-summary-title { font-size: 1.1rem; font-weight: 800; margin: 0.25rem 0 0.2rem; line-height: 1.35; }
 .comeback-row { align-items: flex-start; margin-bottom: 1rem; border-bottom: none; }
 .comeback-row input { margin-top: 0.2rem; flex-shrink: 0; }
+
+/* --- Tutorial de bienvenida --- */
+.tutorial-card {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 150;
+  max-width: 480px;
+  margin: 0 auto;
+  max-height: 62vh;
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--accent-dark);
+  border-bottom: none;
+  border-radius: 18px 18px 0 0;
+  padding: 0.9rem 1.2rem calc(1rem + var(--safe-bottom));
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.6);
+}
+.tutorial-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem; }
+.tutorial-step { color: var(--muted); font-size: 0.8rem; }
+.tutorial-skip {
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.tutorial-dots { display: flex; gap: 0.3rem; margin-bottom: 0.7rem; }
+.tutorial-dots span { flex: 1; height: 4px; border-radius: 2px; background: var(--panel-alt); }
+.tutorial-dots span.active { background: var(--accent); }
+.tutorial-body { font-size: 0.92rem; line-height: 1.5; }
+.tutorial-body p { margin: 0 0 0.6rem; }
+.tutorial-body ul { margin: 0 0 0.6rem; padding-left: 1.1rem; }
+.tutorial-body li { margin-bottom: 0.35rem; }
+.tutorial-nav { display: flex; gap: 0.5rem; margin-top: 0.6rem; }
+.tutorial-nav .primary-btn, .tutorial-nav .secondary-btn { margin: 0; }

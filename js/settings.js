@@ -41,6 +41,7 @@ async function renderSettingsView(container) {
       <button class="secondary-btn" id="backup-import-btn">📥 Importar copia</button>
       <input type="file" id="backup-file-input" accept=".json,application/json" hidden />
     </div>
+    <button class="secondary-btn" id="tutorial-again-btn">🎓 Ver el tutorial otra vez</button>
     <p class="hint app-version">Cutfy ${APP_VERSION}</p>
   `;
 
@@ -63,6 +64,7 @@ async function renderSettingsView(container) {
   document.getElementById("theme-custom-picker").addEventListener("change", (e) => setAccentColor(e.target.value));
   document.getElementById("theme-reset-btn").addEventListener("click", () => setAccentColor(null));
 
+  document.getElementById("tutorial-again-btn").addEventListener("click", () => startTutorial());
   document.getElementById("backup-export-btn").addEventListener("click", exportBackup);
   const fileInput = document.getElementById("backup-file-input");
   document.getElementById("backup-import-btn").addEventListener("click", () => fileInput.click());

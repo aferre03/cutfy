@@ -15,7 +15,7 @@ const TABS = [
 // grande = rediseno; mediano = algo nuevo; pequeno = arreglos. Tiene que
 // coincidir con CACHE_NAME en service-worker.js (se cambian los dos en cada
 // publicacion, para que los moviles descarguen la version nueva).
-const APP_VERSION = "v2.3.0";
+const APP_VERSION = "v2.4.0";
 
 const appState = { view: "workout" };
 
@@ -25,14 +25,22 @@ async function init() {
   await loadDays();
   initBackNavigation();
   // Abierta con un enlace de invitacion a una liga: directa a la seccion Liga.
-  if (consumeJoinLinkFromUrl()) appState.view = "league";
+  const openedFromInvite = consumeJoinLinkFromUrl();
+  if (openedFromInvite) appState.view = "league";
   renderNav();
   await renderView();
 
   document.getElementById("burger-btn").addEventListener("click", openBurgerMenu);
-  maybeShowRestDayNotice();
-  checkNudges();
   syncAllLeagues();
+  // Primero el tutorial (solo la primera vez); despues los avisos, para que
+  // no se pisen las hojas. Si se entra con una invitacion a una liga, el
+  // tutorial se ofrece la proxima vez.
+  const afterIntro = () => {
+    maybeShowRestDayNotice();
+    checkNudges();
+  };
+  if (openedFromInvite) afterIntro();
+  else maybeOfferTutorial(afterIntro);
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("service-worker.js").catch(() => {});
