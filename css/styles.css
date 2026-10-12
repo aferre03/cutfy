@@ -775,3 +775,4 @@ body {
   text-decoration: underline;
   cursor: pointer;
 }
+.league-nick { flex: 1; margin: 0.7rem 0; font-weight: 700; font-size: 1.05rem; }

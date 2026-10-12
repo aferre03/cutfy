@@ -1,10 +1,10 @@
 // Servidor de Cutfy (Cloudflare Worker): sirve la app (archivos estaticos)
 // y una pequena API en /api/ para las ligas entre amigos, guardada en D1.
 //
-// Lo unico que sale del movil de cada uno es: su apodo y, por cada liga en
-// la que este, un resumen de esa temporada (peso corporal, mejor fuerza
-// estimada en los ejercicios de la liga, dias entrenados...). El resto de
-// datos sigue solo en el movil.
+// Lo unico que sale del movil de cada uno es: el apodo que use en cada liga
+// y, por cada liga en la que este, un resumen de esa temporada (peso
+// corporal, mejor fuerza estimada en los ejercicios de la liga, dias
+// entrenados...). El resto de datos sigue solo en el movil.
 //
 // Identidad sin email: al crear el perfil el servidor da un token secreto
 // aleatorio que la app guarda (y que va en la copia de seguridad). Solo se
@@ -29,10 +29,14 @@ const SCHEMA = [
 let schemaReady = null;
 function ensureSchema(db) {
   if (!schemaReady) {
-    schemaReady = db.batch(SCHEMA.map((sql) => db.prepare(sql))).catch((e) => {
-      schemaReady = null;
-      throw e;
-    });
+    schemaReady = db
+      .batch(SCHEMA.map((sql) => db.prepare(sql)))
+      // Apodo por liga (anadido despues): si la columna ya existe, falla y se ignora.
+      .then(() => db.prepare("ALTER TABLE members ADD COLUMN nickname TEXT").run().catch(() => {}))
+      .catch((e) => {
+        schemaReady = null;
+        throw e;
+      });
   }
   return schemaReady;
 }
@@ -115,7 +119,8 @@ async function rollSeason(db, league) {
   while (league.season_end <= now) {
     const rows = await db
       .prepare(
-        `SELECT s.user_id, u.nickname, s.data FROM stats s JOIN users u ON u.id = s.user_id
+        `SELECT s.user_id, COALESCE(m.nickname, u.nickname) AS nickname, s.data FROM stats s JOIN users u ON u.id = s.user_id
+         LEFT JOIN members m ON m.league_id = s.league_id AND m.user_id = s.user_id
          WHERE s.league_id = ? AND s.season_no = ?`
       )
       .bind(league.id, league.season_no)
@@ -139,7 +144,7 @@ async function rollSeason(db, league) {
   return league;
 }
 
-function leagueSummary(league, userId) {
+function leagueSummary(league, userId, myNickname) {
   return {
     id: league.id,
     name: league.name,
@@ -149,6 +154,7 @@ function leagueSummary(league, userId) {
     seasonNo: league.season_no,
     seasonStart: league.season_start,
     seasonEnd: league.season_end,
+    myNickname: myNickname ?? league.my_nickname ?? null,
   };
 }
 
@@ -186,8 +192,9 @@ async function handleApi(request, env, path) {
   if (parts[1] === "nudges" && method === "GET") {
     const rows = await db
       .prepare(
-        `SELECT n.id, n.text, n.created_at, u.nickname AS from_name, l.name AS league_name
+        `SELECT n.id, n.text, n.created_at, COALESCE(m.nickname, u.nickname) AS from_name, l.name AS league_name
          FROM nudges n JOIN users u ON u.id = n.from_id JOIN leagues l ON l.id = n.league_id
+         LEFT JOIN members m ON m.league_id = n.league_id AND m.user_id = n.from_id
          WHERE n.to_id = ? AND n.seen = 0 ORDER BY n.id`
       )
       .bind(user.id)
@@ -203,17 +210,18 @@ async function handleApi(request, env, path) {
   // GET /api/leagues -> mis ligas
   if (parts.length === 2 && method === "GET") {
     const rows = await db
-      .prepare("SELECT l.* FROM leagues l JOIN members m ON m.league_id = l.id WHERE m.user_id = ? ORDER BY l.created_at")
+      .prepare("SELECT l.*, m.nickname AS my_nickname FROM leagues l JOIN members m ON m.league_id = l.id WHERE m.user_id = ? ORDER BY l.created_at")
       .bind(user.id)
       .all();
     const leagues = [];
-    for (const l of rows.results) leagues.push(leagueSummary(await rollSeason(db, l), user.id));
+    for (const l of rows.results) leagues.push(leagueSummary(await rollSeason(db, l), user.id, l.my_nickname));
     return json(leagues);
   }
 
   // POST /api/leagues -> crear liga (empieza la temporada 1)
   if (parts.length === 2 && method === "POST") {
     const body = await readJson(request);
+    const nickname = body.nickname ? cleanText(body.nickname, 24) : user.nickname;
     const now = Date.now();
     const league = {
       id: randomId(8),
@@ -232,9 +240,11 @@ async function handleApi(request, env, path) {
           "INSERT INTO leagues (id, name, code, owner_id, exercises, season_no, season_start, season_end, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
         )
         .bind(league.id, league.name, league.code, league.owner_id, league.exercises, 1, league.season_start, league.season_end, now),
-      db.prepare("INSERT INTO members (league_id, user_id, joined_at) VALUES (?, ?, ?)").bind(league.id, user.id, now),
+      db
+        .prepare("INSERT INTO members (league_id, user_id, joined_at, nickname) VALUES (?, ?, ?, ?)")
+        .bind(league.id, user.id, now, nickname),
     ]);
-    return json(leagueSummary(league, user.id));
+    return json(leagueSummary(league, user.id, nickname));
   }
 
   // POST /api/leagues/join {code}
@@ -243,11 +253,17 @@ async function handleApi(request, env, path) {
     const code = String(body.code || "").trim().toUpperCase();
     const league = await db.prepare("SELECT * FROM leagues WHERE code = ?").bind(code).first();
     if (!league) throw new HttpError(404, "Código no válido (puede que lo hayan cambiado)");
+    const nickname = body.nickname ? cleanText(body.nickname, 24) : user.nickname;
     await db
-      .prepare("INSERT OR IGNORE INTO members (league_id, user_id, joined_at) VALUES (?, ?, ?)")
-      .bind(league.id, user.id, Date.now())
+      .prepare("INSERT OR IGNORE INTO members (league_id, user_id, joined_at, nickname) VALUES (?, ?, ?, ?)")
+      .bind(league.id, user.id, Date.now(), nickname)
       .run();
-    return json(leagueSummary(await rollSeason(db, league), user.id));
+    // Si ya estaba dentro (p.ej. vuelve a abrir el enlace), se actualiza el apodo.
+    await db
+      .prepare("UPDATE members SET nickname = ? WHERE league_id = ? AND user_id = ?")
+      .bind(nickname, league.id, user.id)
+      .run();
+    return json(leagueSummary(await rollSeason(db, league), user.id, nickname));
   }
 
   const leagueId = parts[2];
@@ -260,13 +276,14 @@ async function handleApi(request, env, path) {
   if (!sub && method === "GET") {
     const [members, stats, messages, seasons] = await Promise.all([
       db
-        .prepare("SELECT u.id, u.nickname, m.joined_at FROM members m JOIN users u ON u.id = m.user_id WHERE m.league_id = ?")
+        .prepare("SELECT u.id, COALESCE(m.nickname, u.nickname) AS nickname, m.joined_at FROM members m JOIN users u ON u.id = m.user_id WHERE m.league_id = ?")
         .bind(league.id)
         .all(),
       db.prepare("SELECT user_id, data, updated_at FROM stats WHERE league_id = ? AND season_no = ?").bind(league.id, league.season_no).all(),
       db
         .prepare(
-          `SELECT msg.id, msg.text, msg.created_at, msg.user_id, u.nickname FROM messages msg JOIN users u ON u.id = msg.user_id
+          `SELECT msg.id, msg.text, msg.created_at, msg.user_id, COALESCE(mm.nickname, u.nickname) AS nickname FROM messages msg JOIN users u ON u.id = msg.user_id
+           LEFT JOIN members mm ON mm.league_id = msg.league_id AND mm.user_id = msg.user_id
            WHERE msg.league_id = ? ORDER BY msg.id DESC LIMIT 60`
         )
         .bind(league.id)
@@ -296,6 +313,17 @@ async function handleApi(request, env, path) {
     const exercises = body.exercises !== undefined ? JSON.stringify(cleanExercises(body.exercises)) : league.exercises;
     await db.prepare("UPDATE leagues SET name = ?, exercises = ? WHERE id = ?").bind(name, exercises, league.id).run();
     return json(leagueSummary({ ...league, name, exercises }, user.id));
+  }
+
+  // PATCH /api/leagues/:id/me {nickname} -> mi apodo en esta liga
+  if (sub === "me" && method === "PATCH") {
+    const body = await readJson(request);
+    const nickname = cleanText(body.nickname, 24);
+    await db
+      .prepare("UPDATE members SET nickname = ? WHERE league_id = ? AND user_id = ?")
+      .bind(nickname, league.id, user.id)
+      .run();
+    return json({ ok: true, nickname });
   }
 
   // POST /api/leagues/:id/code -> nuevo codigo (el viejo deja de valer)

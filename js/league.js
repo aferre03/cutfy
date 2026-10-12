@@ -5,8 +5,10 @@
 //  - 📅 Constancia: dias entrenados en la temporada.
 // Ademas chat de la liga y "toques" para quien no esta yendo al gym.
 //
-// Perfil sin email: apodo + token secreto que da el servidor (se guarda en
-// settings.league y va en la copia de seguridad). Para unirse hace falta el
+// Perfil sin email ni nombre: un token secreto que da el servidor la primera
+// vez que te unes o creas una liga (se guarda en settings.league y va en la
+// copia de seguridad). El apodo es POR LIGA: en cada una eliges el tuyo y lo
+// puedes cambiar. Para unirse hace falta el
 // enlace o el codigo, que es aleatorio y el creador puede cambiar cuando
 // quiera (el viejo deja de valer).
 //
@@ -319,39 +321,41 @@ function rankingHtml(rows, me) {
 // --- Vistas -----------------------------------------------------------------
 
 async function renderLeagueView(container) {
-  const profile = await getLeagueProfile();
-  if (!profile) return renderLeagueProfileForm(container);
   if (leagueState.pendingCode) {
-    // Enlace de invitacion: primero las reglas, luego se une.
+    // Enlace de invitacion: primero las reglas, luego el apodo y se une.
     const code = leagueState.pendingCode;
     leagueState.pendingCode = null;
-    openLeagueRulesSheet(() => joinLeague(container, code), "Entendido, unirme");
+    openLeagueRulesSheet(() => askNicknameAndJoin(container, code), "Entendido, unirme");
   }
-  if (leagueState.openId) return renderLeagueDetail(container, leagueState.openId);
+  const profile = await getLeagueProfile();
+  if (profile && leagueState.openId) return renderLeagueDetail(container, leagueState.openId);
 
-  container.innerHTML = `<p class="hint">Cargando ligas…</p>`;
-  let leagues;
-  try {
-    leagues = await api("leagues");
-  } catch (e) {
-    container.innerHTML = `<p class="hint">${escapeHtml(e.message)}</p>`;
-    return;
+  let leagues = [];
+  if (profile) {
+    container.innerHTML = `<p class="hint">Cargando ligas…</p>`;
+    try {
+      leagues = await api("leagues");
+    } catch (e) {
+      container.innerHTML = `<p class="hint">${escapeHtml(e.message)}</p>`;
+      return;
+    }
   }
 
   container.innerHTML = `
     <h2 class="section-title">🏆 Tus ligas</h2>
-    <p class="hint">Hola, <strong>${escapeHtml(profile.nickname)}</strong>. Temporadas de un mes: quién levanta más para su peso, quién progresa más y quién va más al gym.</p>
+    <p class="hint">Compite con tus amigos en temporadas de un mes: quién levanta más para su peso, quién progresa más y quién va más al gym. En cada liga eliges tu apodo.</p>
     ${
       leagues.length
         ? `<div class="sheet-options">${leagues
             .map(
               (l) => `
           <button class="secondary-btn burger-item" data-league-id="${l.id}">
-            ${escapeHtml(l.name)} <span class="hint">· temporada ${l.seasonNo}${l.isOwner ? " · 👑" : ""}</span>
+            ${escapeHtml(l.name)}${l.isOwner ? " 👑" : ""}
+            <span class="hint">· temporada ${l.seasonNo}${l.myNickname ? ` · eres ${escapeHtml(l.myNickname)}` : ""}</span>
           </button>`
             )
             .join("")}</div>`
-        : `<p class="hint">Aún no estás en ninguna liga.</p>`
+        : `<p class="hint">Aún no estás en ninguna liga. Solo se comparte el apodo que elijas y un resumen de tus marcas en los ejercicios de cada liga; todo lo demás sigue solo en tu móvil.</p>`
     }
     <button class="primary-btn" id="league-create">+ Crear liga</button>
     <label class="field-label" for="league-code">¿Te han pasado un código?</label>
@@ -359,7 +363,6 @@ async function renderLeagueView(container) {
       <input type="text" id="league-code" class="note-input" placeholder="Código de la liga" autocapitalize="characters" maxlength="12" />
       <button class="secondary-btn" id="league-join">Unirme</button>
     </div>
-    <button class="secondary-btn" id="league-rename">✏️ Cambiar mi apodo</button>
   `;
 
   container.querySelectorAll("[data-league-id]").forEach((btn) => {
@@ -375,44 +378,52 @@ async function renderLeagueView(container) {
   );
   document.getElementById("league-join").addEventListener("click", () => {
     const code = document.getElementById("league-code").value.trim().toUpperCase();
-    if (code) openLeagueRulesSheet(() => joinLeague(container, code), "Entendido, unirme");
-  });
-  document.getElementById("league-rename").addEventListener("click", async () => {
-    const nickname = prompt("Tu apodo en las ligas:", profile.nickname);
-    if (!nickname || !nickname.trim()) return;
-    try {
-      await api("profile", { method: "PATCH", body: { nickname: nickname.trim() } });
-      const settings = await DB.get("settings", "main");
-      settings.league.nickname = nickname.trim();
-      await DB.put("settings", settings);
-      renderLeagueView(container);
-    } catch (e) {
-      alert(e.message);
-    }
+    if (code) openLeagueRulesSheet(() => askNicknameAndJoin(container, code), "Entendido, unirme");
   });
 }
 
-function renderLeagueProfileForm(container) {
-  container.innerHTML = `
-    <h2 class="section-title">🏆 Ligas con amigos</h2>
-    <p class="hint">Compite con tus amigos en temporadas de un mes: quién levanta más para su peso corporal, quién progresa más y quién es más constante. Con chat y con "toques" para el que no va al gym.</p>
-    <p class="hint">Solo se comparte tu apodo y un resumen de tus marcas en los ejercicios de cada liga. Todo lo demás sigue solo en tu móvil.</p>
-    ${leagueState.pendingCode ? `<div class="complete-banner">Te han invitado a una liga. Elige tu apodo para entrar.</div>` : ""}
-    <label class="field-label" for="league-nick">Tu apodo</label>
-    <input type="text" id="league-nick" class="note-input" maxlength="24" placeholder="ej. Adri" />
-    <button class="primary-btn" id="league-nick-save">Empezar</button>
-  `;
-  document.getElementById("league-nick-save").addEventListener("click", async (e) => {
-    const nickname = document.getElementById("league-nick").value.trim();
+/** El perfil (identidad anonima) se crea solo la primera vez que hace falta:
+ * no tiene nombre visible, el apodo va en cada liga. */
+async function ensureLeagueProfile() {
+  const existing = await getLeagueProfile();
+  if (existing) return existing;
+  const profile = await api("profile", { method: "POST", body: { nickname: "Cutfy" } });
+  const settings = await DB.get("settings", "main");
+  settings.league = { userId: profile.id, token: profile.token, lastNickname: "" };
+  await DB.put("settings", settings);
+  return settings.league;
+}
+
+/** Recuerda el ultimo apodo usado para proponerlo en la siguiente liga. */
+async function rememberNickname(nickname) {
+  const settings = await DB.get("settings", "main");
+  if (!settings.league) return;
+  settings.league.lastNickname = nickname;
+  await DB.put("settings", settings);
+}
+
+/** Hoja "¿Como te llamas en esta liga?". onSave(nickname). */
+async function openNicknameSheet({ title, current, button }, onSave) {
+  const profile = await getLeagueProfile();
+  const value = current ?? profile?.lastNickname ?? profile?.nickname ?? "";
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">${title}</div>
+      <p class="hint">Es el nombre que verán los demás en esta liga. En cada liga puedes usar uno distinto.</p>
+      <input type="text" id="nick-input" class="note-input" maxlength="24" placeholder="ej. Adri" value="${escapeHtml(value)}" />
+      <button class="primary-btn" id="nick-save">${button}</button>
+      <button class="secondary-btn" id="nick-cancel">Cancelar</button>
+    </div>
+  `);
+  overlay.querySelector("#nick-cancel").addEventListener("click", () => overlay.remove());
+  overlay.querySelector("#nick-save").addEventListener("click", async (e) => {
+    const nickname = overlay.querySelector("#nick-input").value.trim();
     if (!nickname) return;
     const btn = e.currentTarget;
     btn.disabled = true;
     try {
-      const profile = await api("profile", { method: "POST", body: { nickname } });
-      const settings = await DB.get("settings", "main");
-      settings.league = { userId: profile.id, nickname: profile.nickname, token: profile.token };
-      await DB.put("settings", settings);
-      renderLeagueView(container);
+      await onSave(nickname);
+      overlay.remove();
     } catch (err) {
       alert(err.message);
       btn.disabled = false;
@@ -420,17 +431,16 @@ function renderLeagueProfileForm(container) {
   });
 }
 
-async function joinLeague(container, code) {
-  leagueState.pendingCode = null;
-  try {
-    const league = await api("leagues/join", { method: "POST", body: { code } });
+function askNicknameAndJoin(container, code) {
+  openNicknameSheet({ title: "¿Cómo te llamas en esta liga?", button: "Unirme" }, async (nickname) => {
+    await ensureLeagueProfile();
+    const league = await api("leagues/join", { method: "POST", body: { code, nickname } });
+    await rememberNickname(nickname);
     await uploadLeagueStats(league);
     leagueState.openId = league.id;
     leagueState.tab = "ranking";
-  } catch (e) {
-    alert(e.message);
-  }
-  renderLeagueView(container);
+    renderLeagueView(container);
+  });
 }
 
 /** Nombres de ejercicio para elegir en una liga: los de todas tus rutinas. */
@@ -444,11 +454,18 @@ async function openLeagueEditor(container, league) {
   const isNew = !league;
   const selected = new Set(league ? league.exercises : []);
   const choices = await leagueExerciseChoices(league ? league.exercises : []);
+  const profile = await getLeagueProfile();
   const overlay = openSheetOverlay(`
     <div class="sheet">
       <div class="sheet-title">${isNew ? "Nueva liga" : "Editar liga"}</div>
       <label class="field-label" for="le-name">Nombre</label>
       <input type="text" id="le-name" class="note-input" maxlength="40" value="${league ? escapeHtml(league.name) : ""}" placeholder="ej. Los del gym" />
+      ${
+        isNew
+          ? `<label class="field-label" for="le-nick">Tu apodo en esta liga</label>
+             <input type="text" id="le-nick" class="note-input" maxlength="24" placeholder="ej. Adri" value="${escapeHtml(profile?.lastNickname || profile?.nickname || "")}" />`
+          : ""
+      }
       <label class="field-label">Ejercicios que cuentan (hasta 8)</label>
       <p class="hint">Para comparar, tus amigos tienen que hacer ejercicios con el mismo nombre. ${
         isNew ? "" : "Puedes cambiarlos a mitad de temporada."
@@ -473,15 +490,19 @@ async function openLeagueEditor(container, league) {
     const name = overlay.querySelector("#le-name").value.trim();
     const exercises = [...overlay.querySelectorAll(".le-choices input:checked")].map((cb) => cb.value);
     if (!name) return alert("Ponle un nombre a la liga.");
+    const nickname = isNew ? overlay.querySelector("#le-nick").value.trim() : null;
+    if (isNew && !nickname) return alert("Pon tu apodo en esta liga.");
     if (!exercises.length) return alert("Elige al menos un ejercicio.");
     if (exercises.length > 8) return alert("Máximo 8 ejercicios.");
     const btn = e.currentTarget;
     btn.disabled = true;
     try {
+      if (isNew) await ensureLeagueProfile();
       const saved = await api(isNew ? "leagues" : `leagues/${league.id}`, {
         method: isNew ? "POST" : "PATCH",
-        body: { name, exercises },
+        body: isNew ? { name, exercises, nickname } : { name, exercises },
       });
+      if (isNew) await rememberNickname(nickname);
       overlay.remove();
       leagueState.openId = saved.id;
       if (isNew) {
@@ -749,7 +770,15 @@ function openNudgeSheet(league, target) {
 
 function renderLeagueSettings(el, data, container, rerender) {
   const { league } = data;
+  const myNickname = data.members.find((m) => m.id === data.me)?.nickname || "";
   el.innerHTML = `
+    <div class="theme-section">
+      <h3 class="section-subtitle">🏷️ Tu apodo en esta liga</h3>
+      <div class="field-row-inline">
+        <p class="league-nick">${escapeHtml(myNickname)}</p>
+        <button class="secondary-btn" id="ls-nick">Cambiar</button>
+      </div>
+    </div>
     ${
       league.isOwner
         ? `
@@ -777,6 +806,13 @@ function renderLeagueSettings(el, data, container, rerender) {
   `;
 
   el.querySelector("#ls-rules").addEventListener("click", () => openLeagueRulesSheet(null));
+  el.querySelector("#ls-nick").addEventListener("click", () =>
+    openNicknameSheet({ title: "Tu apodo en esta liga", current: myNickname, button: "Guardar" }, async (nickname) => {
+      await api(`leagues/${league.id}/me`, { method: "PATCH", body: { nickname } });
+      await rememberNickname(nickname);
+      rerender();
+    })
+  );
 
   if (league.isOwner) {
     el.querySelector("#ls-share").addEventListener("click", () => shareInvite(league));
