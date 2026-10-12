@@ -9,6 +9,7 @@ const TABS = [
   { id: "league", label: "Liga", icon: "🏆" },
   { id: "routine", label: "Mi rutina", icon: "📋" },
   { id: "routineEdit", label: "Editar rutina", icon: "🛠️" },
+  { id: "faq", label: "Preguntas frecuentes", icon: "❓" },
   { id: "settings", label: "Ajustes", icon: "⚙️" },
 ];
 
@@ -16,12 +17,13 @@ const TABS = [
 // grande = rediseno; mediano = algo nuevo; pequeno = arreglos. Tiene que
 // coincidir con CACHE_NAME en service-worker.js (se cambian los dos en cada
 // publicacion, para que los moviles descarguen la version nueva).
-const APP_VERSION = "v2.7.0";
+const APP_VERSION = "v2.8.0";
 
 const appState = { view: "workout" };
 
 async function init() {
   await ensureSeeded();
+  setCustomExerciseTypes((await DB.get("settings", "main")).customExercises);
   await initTheme();
   await loadDays();
   initBackNavigation();
@@ -146,6 +148,7 @@ const VIEW_RENDERERS = {
   league: renderLeagueView,
   routine: renderMyRoutineView,
   routineEdit: renderRoutineEditView,
+  faq: renderFaqView,
   settings: renderSettingsView,
 };
 

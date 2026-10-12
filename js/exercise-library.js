@@ -356,8 +356,62 @@ function canonicalExerciseName(name) {
 
 const LIBRARY_BY_NAME = new Map(Object.entries(EXERCISE_LIBRARY).map(([name, info]) => [name.trim().toLowerCase(), { name, ...info }]));
 
+/** Musculos tipicos de cada tipo de ejercicio: para los ejercicios que
+ * alguien crea con un nombre que no esta en el catalogo y a los que les
+ * dice de que tipo son (settings.customExercises). */
+const GROUP_DEFAULT_MUSCLES = {
+  chest_press: [["chest"], ["front_delt", "triceps"]],
+  chest_fly: [["chest"], ["front_delt"]],
+  shoulder_press: [["front_delt"], ["side_delt", "triceps"]],
+  lateral_raise: [["side_delt"], ["traps"]],
+  rear_delt: [["rear_delt"], ["upper_back"]],
+  triceps: [["triceps"], []],
+  biceps: [["biceps"], ["brachialis", "forearms"]],
+  vertical_pull: [["lats"], ["biceps", "upper_back"]],
+  horizontal_pull: [["upper_back", "lats"], ["rear_delt", "biceps"]],
+  squat: [["quads", "glutes"], ["adductors"]],
+  lunge: [["quads", "glutes"], ["adductors", "hamstrings"]],
+  hinge: [["hamstrings", "glutes"], ["lower_back"]],
+  hip_thrust: [["glutes"], ["hamstrings"]],
+  glute_iso: [["glutes"], ["glute_med"]],
+  knee_ext: [["quads"], []],
+  knee_flex: [["hamstrings"], []],
+  adductor: [["adductors"], []],
+  abductor: [["glute_med"], ["glutes"]],
+  calves: [["calves"], []],
+  core: [["abs"], []],
+  hiit: [["cardio"], []],
+};
+
+let customExerciseTypes = {};
+
+/** Tipos que cada uno ha dado a sus ejercicios propios ({ nombre: { group,
+ * equipment } }); se carga al arrancar y al guardar uno. */
+function setCustomExerciseTypes(map) {
+  customExerciseTypes = map || {};
+}
+
 function getExerciseInfo(name) {
-  return LIBRARY_BY_NAME.get(canonicalExerciseName(name).toLowerCase()) || null;
+  const key = canonicalExerciseName(name).toLowerCase();
+  const known = LIBRARY_BY_NAME.get(key);
+  if (known) return known;
+  const custom = customExerciseTypes[key];
+  if (!custom || !GROUP_DEFAULT_MUSCLES[custom.group]) return null;
+  const [primary, secondary] = GROUP_DEFAULT_MUSCLES[custom.group];
+  return {
+    name: canonicalExerciseName(name),
+    group: custom.group,
+    equipment: custom.equipment || "machine",
+    primary,
+    secondary,
+    custom: true,
+    desc: `Ejercicio añadido por ti (${(GROUP_LABELS[custom.group] || "").toLowerCase()}).`,
+  };
+}
+
+/** ¿Esta en el catalogo de Cutfy? (los propios con tipo no cuentan). */
+function isCatalogExercise(name) {
+  return LIBRARY_BY_NAME.has(canonicalExerciseName(name).toLowerCase());
 }
 
 function musclesTech(ids) {
@@ -583,6 +637,9 @@ function alternativesForExercise(exercise, ctx = {}) {
 }
 
 window.getExerciseInfo = getExerciseInfo;
+window.setCustomExerciseTypes = setCustomExerciseTypes;
+window.isCatalogExercise = isCatalogExercise;
+window.EQUIPMENT = EQUIPMENT;
 window.canonicalExerciseName = canonicalExerciseName;
 window.EXERCISE_RENAMES = EXERCISE_RENAMES;
 window.musclesBoxHtml = musclesBoxHtml;

@@ -896,3 +896,6 @@ body {
 .exercise-row.skipped { opacity: 0.45; }
 .pending-card { border-color: var(--up); }
 .pending-card .today-actions .primary-btn { flex: 1; margin: 0; padding: 0.55rem 0.4rem; font-size: 0.85rem; }
+.faq-item[hidden], .faq-section[hidden] { display: none; }
+.day-faq { margin-top: 0.8rem; }
+.day-faq-title { font-weight: 700; font-size: 0.85rem; margin-bottom: 0.4rem; }

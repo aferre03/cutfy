@@ -49,50 +49,178 @@ const GROUP_WHY = {
 /** Grupos que son ejercicios grandes (multiarticulares). */
 const COMPOUND_GROUPS = ["chest_press", "shoulder_press", "vertical_pull", "horizontal_pull", "squat", "lunge", "hinge", "hip_thrust"];
 
-const ROUTINE_FAQ = [
+
+// --- Dudas de cada dia ------------------------------------------------------
+// Se generan a partir de los ejercicios que tiene ESE dia (por su tipo en el
+// catalogo), asi solo salen las que aplican: en un dia de empuje nunca sale
+// la de abductores. Vale para las rutinas predeterminadas y para cualquier
+// cambio de ejercicio, porque mira lo que hay de verdad.
+
+/** Tipo de dia (para "¿por que hoy no entreno X?"). */
+const SLOT_FOCUS_TEXT = {
+  push: "Hoy es día de empuje (pecho, hombro y tríceps): la espalda, el bíceps y la pierna se trabajan en los otros días del reparto, así cada músculo descansa entre sesiones.",
+  pull: "Hoy es día de tirón (espalda y bíceps): el pecho, el hombro y la pierna van en otros días del reparto, así cada músculo descansa entre sesiones.",
+  leg: "Hoy es día de pierna y glúteo: el tren superior va en otros días del reparto, así cada zona descansa entre sesiones.",
+  upper: "Hoy es día de tren superior: la pierna va en el día de tren inferior, así cada zona descansa entre sesiones.",
+  lower: "Hoy es día de tren inferior: el tren superior va en otro día, así cada zona descansa entre sesiones.",
+  full_a: "Hoy es cuerpo completo: con pocos días a la semana, así cada músculo se trabaja varias veces aunque no vayas todos los días.",
+  full_b: "Hoy es cuerpo completo (la segunda versión, con otros ejercicios): así varías el estímulo y repartes el trabajo.",
+};
+
+const DAY_FAQ_RULES = [
   {
-    q: "¿Y si no tengo tiempo para el entreno entero?",
-    a: "En Entreno de hoy toca ⏱️ y dile cuánto tiempo tienes. Te propone una versión más corta: primero quita las series extra y los ejercicios de aislamiento, y deja los principales. Lo que no hagas se guarda; el próximo día de esa semana que trabajes esos músculos te pregunta si quieres sumarlo, y si dices que no, no pasa nada.",
+    when: (c) => c.exercises.length > 1,
+    q: "¿Por qué este orden?",
+    a: (c) => {
+      const first = c.exercises.filter((e) => COMPOUND_GROUPS.includes(e.group)).map((e) => e.name);
+      return `Primero van los ejercicios grandes${
+        first.length ? ` (${first.slice(0, 3).join(", ")})` : ""
+      }, que mueven más peso y necesitan que estés fresco y con buena técnica. Después, los de aislamiento, que cansan un solo músculo y se hacen bien aunque ya estés cansado.`;
+    },
   },
   {
-    q: "No entreno por semanas (p.ej. 3 días sí y 1 no). ¿Cómo lo hago?",
-    a: "En Mi rutina elige \"Ciclo seguido\": la app rota tus días (Push, Pull, Leg…) y sigue por donde lo dejaste, descanses cuando descanses. Unas semanas harás 5 días y otras 6, y no pasa nada.",
+    when: (c) => Boolean(SLOT_FOCUS_TEXT[c.slot]),
+    q: "¿Por qué hoy no entreno todo?",
+    a: (c) => SLOT_FOCUS_TEXT[c.slot],
   },
   {
-    q: "¿Por qué ese orden de ejercicios?",
-    a: "Primero van los ejercicios grandes (sentadilla, press, remo, peso muerto), que mueven más peso y necesitan que estés fresco y con buena técnica. Después, los de aislamiento (curl, extensiones, laterales), que cansan solo un músculo y se pueden hacer bien aunque ya estés cansado.",
+    when: (c) => c.has("abductor") && !c.has("adductor"),
+    q: "¿Por qué abductores y no aductores?",
+    a: () =>
+      "El aductor (interior del muslo) ya trabaja mucho en sentadillas, prensa y zancadas. El abductor (lateral de la cadera, el glúteo medio) casi no trabaja en esos ejercicios y es clave para estabilizar cadera y rodilla y para la forma del glúteo. Si quieres hacer también aductores, añádelos en Editar rutina → Ejercicios.",
   },
   {
-    q: "¿Por qué hay abductor y no aductor?",
-    a: "El aductor (interior del muslo) ya trabaja mucho en sentadillas, prensa y zancadas. El abductor (lateral de la cadera, el glúteo medio) apenas trabaja en esos ejercicios y es importante para estabilizar la rodilla y para la forma del glúteo. Por eso, si hay que elegir, se aísla el abductor. Si quieres hacer también aductor, añádelo en Editar rutina → Ejercicios.",
+    when: (c) => c.has("abductor") && c.has("adductor"),
+    q: "¿Por qué abductores y aductores?",
+    a: () =>
+      "Son músculos opuestos: el abductor (lateral de la cadera) abre la pierna y el aductor (interior del muslo) la cierra. Trabajar los dos equilibra la cadera. El aductor ya trabaja algo en sentadillas, así que de los dos es el más prescindible si vas justo de tiempo.",
   },
   {
-    q: "¿Qué es eso de \"+1 por tus días\"?",
-    a: "Lo recomendable es que cada músculo sume unas 10 series a la semana (6 si empiezas, 12 si eres avanzado, más en la zona de tu enfoque). Según cuántos días entrenes, un músculo se repite más o menos veces. Si se queda corto, la app suma alguna serie a los ejercicios que lo trabajan, con un tope para que las sesiones no se alarguen. Se puede desactivar en Editar rutina.",
+    when: (c) => c.has("knee_flex") && c.has("hinge"),
+    q: "¿Por qué curl femoral y peso muerto rumano si los dos son de femoral?",
+    a: () =>
+      "El femoral hace dos cosas: estirar la cadera (peso muerto rumano) y doblar la rodilla (curl femoral). Cada ejercicio trabaja una función, así que con los dos se trabaja entero.",
   },
   {
-    q: "¿Por qué trabajo cada músculo dos veces por semana y no todo un día?",
-    a: "Con el mismo número de series, repartirlas en 2 días por semana suele dar mejores resultados que meterlas todas en un día: llegas más fresco a cada serie y el músculo recibe estímulo más a menudo.",
+    when: (c) => c.has("knee_ext") && (c.has("squat") || c.has("lunge")),
+    q: "¿Por qué extensión de cuádriceps si ya hago sentadilla?",
+    a: () =>
+      "En la sentadilla el trabajo se reparte entre cuádriceps y glúteo, y te frena antes la técnica o el cansancio general. La extensión aísla el cuádriceps (sobre todo encima de la rodilla) para que reciba más trabajo.",
   },
   {
-    q: "¿Por qué esas repeticiones?",
-    a: "Entre 6 y 15 reps es lo más práctico para ganar músculo; con 3-5 y mucho peso se trabaja más la fuerza máxima, y con 15-20 la resistencia. Lo importante es acabar cada serie cerca del fallo (dejando 1-3 reps en recámara).",
+    when: (c) => c.has("hip_thrust") && (c.has("squat") || c.has("hinge")),
+    q: "¿Por qué hip thrust si ya hago sentadilla o peso muerto?",
+    a: () =>
+      "La sentadilla y el peso muerto cargan el glúteo sobre todo estirado (abajo). El hip thrust lo carga cuando está más apretado (arriba). Juntos lo trabajan en todo su recorrido.",
   },
   {
-    q: "¿Por qué descanso tanto en algunos ejercicios?",
-    a: "En los ejercicios grandes y pesados, descansar 2-3 minutos te deja hacer más repeticiones en la siguiente serie, y eso es lo que hace progresar. En los de aislamiento basta con 1-1,5 minutos.",
+    when: (c) => c.has("lunge"),
+    q: "¿Para qué un ejercicio a una pierna?",
+    a: () =>
+      "Trabajando pierna a pierna corriges diferencias entre una y otra, mejoras el equilibrio y cargas mucho glúteo y cuádriceps con menos peso (menos carga para la espalda).",
   },
   {
-    q: "¿Mi peso o mi sexo cambian la rutina?",
-    a: "No. Hombres y mujeres responden al entrenamiento prácticamente igual, y el peso corporal no cambia qué ejercicios convienen. Sí influyen en la dieta (Nutrición) y en la Liga (la fuerza se divide entre tu peso).",
+    when: (c) => c.has("calves"),
+    q: "¿Hace falta entrenar el gemelo aparte?",
+    a: () =>
+      "El gemelo casi no trabaja en el resto de ejercicios de pierna. Si quieres que crezca, hay que entrenarlo directamente; baja del todo y aguanta un segundo arriba.",
   },
   {
-    q: "¿Y el cardio y los abdominales?",
-    a: "Caminar o hacer cardio suave los días de descanso es bueno para la salud y ayuda a gastar más. Los abdominales ya trabajan en los ejercicios pesados; si quieres más, el objetivo Tonificación los incluye, o puedes añadirlos en Editar rutina.",
+    when: (c) => c.has("chest_press") && c.has("chest_fly"),
+    q: "¿Por qué aperturas después del press?",
+    a: () =>
+      "En el press el tríceps se cansa a la vez que el pecho. Las aperturas aíslan el pecho para darle más trabajo cuando el tríceps ya no puede más.",
+  },
+  {
+    when: (c) => c.count("chest_press") >= 2,
+    q: "¿Por qué dos press de pecho?",
+    a: () =>
+      "Con ángulos distintos (plano e inclinado) se reparte el trabajo entre la parte media y la parte alta del pecho, que suele quedarse atrás.",
+  },
+  {
+    when: (c) => c.has("lateral_raise") && (c.has("shoulder_press") || c.has("chest_press")),
+    q: "¿Por qué elevaciones laterales si ya hago press?",
+    a: () =>
+      "Los press trabajan sobre todo la parte delantera del hombro. El lateral, que es el que da anchura, apenas trabaja en ellos; por eso se trabaja aparte.",
+  },
+  {
+    when: (c) => c.has("rear_delt"),
+    q: "¿Para qué el hombro posterior?",
+    a: () =>
+      "Con tanto press, la parte delantera del hombro trabaja mucho más que la trasera. Equilibrarlas mejora la postura (hombros menos hacia delante) y protege la articulación.",
+  },
+  {
+    when: (c) => c.has("vertical_pull") && c.has("horizontal_pull"),
+    q: "¿Por qué jalón y remo?",
+    a: () =>
+      "Son los dos tirones básicos: el jalón (de arriba abajo) da anchura a la espalda y el remo (hacia ti) le da grosor. Con los dos se trabaja la espalda entera.",
+  },
+  {
+    when: (c) => c.count("horizontal_pull") >= 2 || c.count("vertical_pull") >= 2,
+    q: "¿Por qué dos ejercicios parecidos de espalda?",
+    a: () =>
+      "Cambiando el agarre o el ángulo se cargan zonas distintas de la espalda (dorsal, centro, parte alta) y se suma volumen sin repetir exactamente el mismo movimiento.",
+  },
+  {
+    when: (c) => c.count("triceps") >= 2,
+    q: "¿Por qué dos ejercicios de tríceps?",
+    a: () =>
+      "El tríceps tiene tres partes. Con el brazo por encima de la cabeza se trabaja más la cabeza larga (la más grande); con el brazo pegado al cuerpo, las otras dos.",
+  },
+  {
+    when: (c) => c.count("biceps") >= 2,
+    q: "¿Por qué dos ejercicios de bíceps?",
+    a: () =>
+      "Con agarre normal se trabaja más el bíceps; con agarre neutro (martillo, cuerda) más el braquial, que está debajo y da grosor al brazo.",
+  },
+  {
+    when: (c) => (c.has("biceps") || c.has("triceps")) && (c.has("chest_press") || c.has("horizontal_pull") || c.has("vertical_pull")),
+    q: "¿Por qué los brazos van al final?",
+    a: () =>
+      "Los brazos ya ayudan en los press y los tirones. Si los cansaras primero, rendirías menos en los ejercicios grandes, que son los que más músculo trabajan.",
+  },
+  {
+    when: (c) => c.has("core"),
+    q: "¿Por qué abdominales al final?",
+    a: () =>
+      "El abdomen trabaja estabilizando el cuerpo en los ejercicios pesados; si lo cansaras antes, perderías estabilidad (y seguridad) en ellos.",
+  },
+  {
+    when: (c) => c.has("hiit"),
+    q: "¿Por qué el HIIT al final?",
+    a: () =>
+      "Para que el cansancio del HIIT no te quite fuerza en los ejercicios de pesas. Hecho al final suma gasto y resistencia sin estropear el resto del entreno.",
+  },
+  {
+    when: (c) => c.boosted,
+    q: "¿Qué es \"+1 por tus días\"?",
+    a: () =>
+      "Con los días que entrenas, algún músculo se quedaba corto de series a la semana; la app le suma alguna a los ejercicios que lo trabajan (con un tope para que la sesión no se alargue). Se puede desactivar en Editar rutina.",
   },
 ];
 
-/** Hoja "¿Por qué este ejercicio?". ctx: { position, total, boost }. */
+/** Dudas que aplican a un dia: exercises = ejercicios del dia (con nombre),
+ * slot = tipo de dia, boosted = si algun ejercicio lleva series extra. */
+function dayFaqItems(exercises, slot, boosted) {
+  const withInfo = exercises
+    .map((ex) => ({ name: ex.name, info: getExerciseInfo(ex.name) }))
+    .filter((e) => e.info)
+    .map((e) => ({ name: e.name, group: e.info.group }));
+  const ctx = {
+    slot,
+    boosted,
+    exercises: withInfo,
+    has: (g) => withInfo.some((e) => e.group === g),
+    count: (g) => withInfo.filter((e) => e.group === g).length,
+  };
+  return DAY_FAQ_RULES.filter((r) => r.when(ctx)).map((r) => ({ q: r.q, a: r.a(ctx) }));
+}
+
+function faqItemsHtml(items) {
+  return items.map((f) => `<details class="faq-item"><summary>${f.q}</summary><p>${f.a}</p></details>`).join("");
+}
+
+/** Hoja "¿Por que este ejercicio?". ctx: { position, total, boost, dayExercises, slot }. */
 function openWhySheet(name, ctx = {}) {
   const info = getExerciseInfo(name);
   const parts = [];
@@ -110,7 +238,9 @@ function openWhySheet(name, ctx = {}) {
       );
     }
   } else {
-    parts.push(`<p>Este ejercicio no está en el catálogo de Cutfy, así que no tengo su explicación.</p>`);
+    parts.push(
+      `<p>Este ejercicio no está en el catálogo de Cutfy. Si en Editar rutina → Ejercicios le dices qué tipo de ejercicio es, podré explicarte para qué sirve.</p>`
+    );
   }
   if (ctx.boost) {
     parts.push(
@@ -119,34 +249,24 @@ function openWhySheet(name, ctx = {}) {
       } para llegar a lo recomendado.</p>`
     );
   }
+  const dayItems = ctx.dayExercises ? dayFaqItems(ctx.dayExercises, ctx.slot, false) : [];
 
   const overlay = openSheetOverlay(`
     <div class="sheet">
       <div class="sheet-title">❓ ${escapeHtml(name)}</div>
       <div class="why-body">${parts.join("")}</div>
-      <button class="secondary-btn" id="why-faq">Ver dudas frecuentes</button>
+      ${dayItems.length ? `<h3 class="section-subtitle">Dudas de este día</h3>${faqItemsHtml(dayItems)}` : ""}
+      <button class="secondary-btn" id="why-faq">Más preguntas (☰ Preguntas frecuentes)</button>
       <button class="secondary-btn" id="why-close">Cerrar</button>
     </div>
   `);
   overlay.querySelector("#why-close").addEventListener("click", () => overlay.remove());
-  overlay.querySelector("#why-faq").addEventListener("click", () => openRoutineFaqSheet());
-}
-
-function routineFaqHtml() {
-  return ROUTINE_FAQ.map((f) => `<details class="faq-item"><summary>${f.q}</summary><p>${f.a}</p></details>`).join("");
-}
-
-function openRoutineFaqSheet() {
-  const overlay = openSheetOverlay(`
-    <div class="sheet">
-      <div class="sheet-title">❓ Dudas frecuentes sobre la rutina</div>
-      ${routineFaqHtml()}
-      <button class="secondary-btn" id="faq-close">Cerrar</button>
-    </div>
-  `);
-  overlay.querySelector("#faq-close").addEventListener("click", () => overlay.remove());
+  overlay.querySelector("#why-faq").addEventListener("click", () => {
+    overlay.remove();
+    switchToView("faq");
+  });
 }
 
 window.openWhySheet = openWhySheet;
-window.openRoutineFaqSheet = openRoutineFaqSheet;
-window.routineFaqHtml = routineFaqHtml;
+window.dayFaqItems = dayFaqItems;
+window.faqItemsHtml = faqItemsHtml;

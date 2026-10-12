@@ -81,7 +81,13 @@ async function renderMyRoutineView(container) {
           <strong>${escapeHtml(day.name)}</strong>
           <span class="hint">· ${exercises.length} ejercicios${zones.length ? ` · ${zones.join(", ")}` : ""}</span>
         </summary>
-        <ul class="routine-day-list">${exercises.map((ex, i) => exerciseLineHtml(ex, i, exercises.length, boosts)).join("")}</ul>
+        <ul class="routine-day-list" data-day="${day.id}">${exercises
+          .map((ex, i) => exerciseLineHtml(ex, i, exercises.length, boosts))
+          .join("")}</ul>
+        ${(() => {
+          const items = dayFaqItems(exercises, day.slot, exercises.some((ex) => boosts.get(ex.id)));
+          return items.length ? `<div class="day-faq"><div class="day-faq-title">❓ Dudas de este día</div>${faqItemsHtml(items)}</div>` : "";
+        })()}
       </details>
     `;
   }
@@ -118,19 +124,23 @@ async function renderMyRoutineView(container) {
         : ""
     }
 
-    <h2 class="section-title">❓ Dudas sobre tu rutina</h2>
-    ${routineFaqHtml()}
+    <button class="secondary-btn" id="go-faq">❓ Más preguntas: ☰ Preguntas frecuentes</button>
   `;
 
   document.getElementById("go-edit-routine").addEventListener("click", () => switchToView("routineEdit"));
+  document.getElementById("go-faq").addEventListener("click", () => switchToView("faq"));
+  const allDays = [...weekDays, ...custom].filter((w) => w.day);
   container.querySelectorAll("[data-why]").forEach((btn) => {
-    btn.addEventListener("click", () =>
+    btn.addEventListener("click", () => {
+      const w = allDays.find((x) => x.day.id === btn.closest("[data-day]").dataset.day);
       openWhySheet(btn.dataset.why, {
         position: Number(btn.dataset.pos),
         total: Number(btn.dataset.total),
         boost: Number(btn.dataset.boost),
-      })
-    );
+        dayExercises: w?.exercises,
+        slot: w?.day.slot,
+      });
+    });
   });
   container.querySelectorAll("[data-schedule]").forEach((btn) => {
     btn.addEventListener("click", async () => {

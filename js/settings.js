@@ -176,6 +176,7 @@ function openExerciseEditSheet(exercise, dayId, onSaved) {
       <input type="text" id="f-name" class="note-input" maxlength="60" value="${
         exercise ? escapeHtml(exercise.name) : ""
       }" />
+      <div id="f-type-box"></div>
 
       <div class="field-row">
         <div>
@@ -214,6 +215,39 @@ function openExerciseEditSheet(exercise, dayId, onSaved) {
 
   overlay.querySelector("#edit-cancel").addEventListener("click", () => overlay.remove());
 
+  // Si el nombre no esta en el catalogo, se pregunta que tipo de ejercicio
+  // es y con que material, para que la app sepa que trabaja (musculos,
+  // "¿por que?", ajuste de series, alternativas...).
+  const typeBox = overlay.querySelector("#f-type-box");
+  const nameInput = overlay.querySelector("#f-name");
+  async function paintTypeBox() {
+    const name = nameInput.value.trim();
+    if (!name || isCatalogExercise(name)) {
+      typeBox.innerHTML = name ? `<p class="hint">✅ La app ya conoce este ejercicio.</p>` : "";
+      return;
+    }
+    const settings = await DB.get("settings", "main");
+    const current = settings.customExercises?.[canonicalExerciseName(name).toLowerCase()] || {};
+    typeBox.innerHTML = `
+      <p class="hint">Este ejercicio no está en el catálogo. Dime qué tipo es para que la app sepa qué trabaja:</p>
+      <label class="field-label" for="f-group">Tipo de ejercicio</label>
+      <select id="f-group" class="note-input">
+        <option value="">No lo sé</option>
+        ${Object.entries(GROUP_LABELS)
+          .map(([id, label]) => `<option value="${id}" ${current.group === id ? "selected" : ""}>${label}</option>`)
+          .join("")}
+      </select>
+      <label class="field-label" for="f-equipment">Material</label>
+      <select id="f-equipment" class="note-input">
+        ${Object.entries(EQUIPMENT)
+          .map(([id, eq]) => `<option value="${id}" ${(current.equipment || "machine") === id ? "selected" : ""}>${eq.label}</option>`)
+          .join("")}
+      </select>
+    `;
+  }
+  nameInput.addEventListener("change", paintTypeBox);
+  paintTypeBox();
+
   if (!isNew) {
     overlay.querySelector("#edit-delete").addEventListener("click", async () => {
       if (!confirm(`¿Borrar "${exercise.name}"? Las series ya registradas se quedan en el historial.`)) return;
@@ -232,6 +266,16 @@ function openExerciseEditSheet(exercise, dayId, onSaved) {
     const repsHigh = Math.max(repsLow, Number(overlay.querySelector("#f-reps-high").value) || repsLow);
     const defaultRestSeconds = Math.max(0, Number(overlay.querySelector("#f-rest").value) || 90);
     const note = overlay.querySelector("#f-note").value.trim();
+    const groupSel = overlay.querySelector("#f-group");
+    if (groupSel) {
+      const settings = await DB.get("settings", "main");
+      const key = canonicalExerciseName(name).toLowerCase();
+      settings.customExercises = { ...(settings.customExercises || {}) };
+      if (groupSel.value) settings.customExercises[key] = { group: groupSel.value, equipment: overlay.querySelector("#f-equipment").value };
+      else delete settings.customExercises[key];
+      await DB.put("settings", settings);
+      setCustomExerciseTypes(settings.customExercises);
+    }
 
     if (isNew) {
       const siblings = await getDayExercises(dayId);

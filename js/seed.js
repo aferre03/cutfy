@@ -94,6 +94,7 @@ const SEED_SETTINGS = {
   tutorialSeen: false, // ya se ofrecio el tutorial de bienvenida
   namesVersion: 1, // nombres de ejercicio ya unificados (ver migrateExerciseNames)
   equipmentBase: {}, // kg de la barra/maquina propia por ejercicio (ver baseWeightFor)
+  customExercises: {}, // tipo y material de los ejercicios propios que no estan en el catalogo
   sex: null,
   age: null,
   dietPlan: null, // { goal, sex, age, heightCm, startWeightKg, activity, targetWeightKg, weeklyRateKg, proteinFactor, fatFactor, startDate, acknowledgedRisks }

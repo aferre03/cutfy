@@ -34,7 +34,7 @@ const TUTORIAL_STEPS = [
       <p>En <strong>☰ → Mi rutina</strong> ves tu semana: qué toca cada día y sus ejercicios (toca un día para verlos).</p>
       <p>Puedes organizarte <strong>por semanas</strong> (cada lunes eliges cuántos días) o en <strong>ciclo seguido</strong> (p.ej. 3 días de entreno y 1 de descanso, sin mirar el calendario).</p>
       <p>Aquí también eliges <strong>cuántos días vas a entrenar</strong>. Los que llevan <strong>★</strong> son los recomendados para tu nivel, y la app reparte los entrenos según tu programa (por ejemplo, con enfoque glúteo hay más días de pierna).</p>
-      <p>Si con tus días un músculo se queda corto, la app le suma alguna serie (verás <strong>"+1 por tus días"</strong>). Toca <strong>❓</strong> en cualquier ejercicio para saber por qué está, y abajo tienes las <strong>dudas frecuentes</strong>.</p>
+      <p>Si con tus días un músculo se queda corto, la app le suma alguna serie (verás <strong>"+1 por tus días"</strong>). Toca <strong>❓</strong> en cualquier ejercicio para saber por qué está; dentro de cada día tienes además las <strong>dudas de ese día</strong>.</p>
     `,
   },
   {
@@ -106,6 +106,7 @@ const TUTORIAL_STEPS = [
     title: "⚙️ Ajustes y una cosa importante",
     body: `
       <p>Tus datos se guardan <strong>solo en este móvil</strong>. Haz de vez en cuando una <strong>📤 copia de seguridad</strong> en Ajustes, por si lo pierdes o cambias de móvil.</p>
+      <p>¿Dudas de entreno, nutrición, peso o de la app? Tienes <strong>☰ → ❓ Preguntas frecuentes</strong>, con buscador.</p>
       <p>Este tutorial lo puedes volver a ver desde Ajustes. ¡A entrenar! 💪</p>
     `,
   },

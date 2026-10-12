@@ -1,0 +1,207 @@
+// Preguntas frecuentes generales (☰ → Preguntas frecuentes), por temas y con
+// buscador. Textos fijos con el consenso general de entrenamiento y
+// nutricion: orientativos, no sustituyen a un entrenador o nutricionista.
+// Las dudas de cada dia de la rutina estan en js/why.js (dayFaqItems).
+
+const FAQ_SECTIONS = [
+  {
+    title: "🏋️ Entreno",
+    items: [
+      {
+        q: "¿Cuántas repeticiones hago?",
+        a: "Para ganar músculo, entre 6 y 15 por serie es lo más práctico; con 3-5 y mucho peso se trabaja más la fuerza máxima, y con 15-20 la resistencia. Más que el número exacto, importa acabar cada serie cerca del fallo (dejando 1-3 reps en recámara).",
+      },
+      {
+        q: "¿Cuánto descanso entre series?",
+        a: "En los ejercicios grandes y pesados (sentadilla, press, remo), 2-3 minutos: así haces más repeticiones en la siguiente serie. En los de aislamiento (curl, laterales), 1-1,5 minutos. El temporizador de la app ya lo tiene en cuenta.",
+      },
+      {
+        q: "¿Qué es ir \"al fallo\"? ¿Tengo que hacerlo siempre?",
+        a: "Es hacer repeticiones hasta que no puedes hacer ni una más con buena técnica. No hace falta siempre: quedarte a 1-2 reps del fallo da casi el mismo resultado y cansa mucho menos. El fallo real resérvalo para la última serie de ejercicios seguros (máquinas, aislamiento), nunca en sentadilla o peso muerto pesados.",
+      },
+      {
+        q: "¿Cuándo subo de peso?",
+        a: "Cuando hagas todas las series llegando al máximo de repeticiones del rango (p.ej. 3×12 en un 8-12). Entonces sube un poco el peso y vuelve a empezar desde abajo del rango (8 reps). La app te lo avisa con el 💡 al apuntar las series.",
+      },
+      {
+        q: "¿Tengo que calentar?",
+        a: "Sí: 5 minutos de algo suave (bici, cinta) y, en el primer ejercicio de cada zona, 1-2 series ligeras de aproximación antes de las de verdad. Esas series de calentamiento no hace falta apuntarlas.",
+      },
+      {
+        q: "¿Cómo apunto el peso?",
+        a: "Siempre solo los discos que pones. El peso de la barra (20 kg la olímpica) o de la máquina lo suma la app; si la de tu gimnasio pesa otra cosa, márcalo al registrar ese ejercicio. En máquinas de pila y poleas, el número que marca; en mancuernas, el peso de una.",
+      },
+      {
+        q: "Me duele algo, ¿qué hago?",
+        a: "Las agujetas (dolor muscular 1-2 días después) son normales. Un dolor en una articulación, punzante o que empeora al hacer el ejercicio no lo es: para, cambia ese ejercicio por una alternativa (🔄) y, si sigue, consúltalo con un profesional.",
+      },
+      {
+        q: "¿Si no tengo agujetas es que no he entrenado bien?",
+        a: "No. Las agujetas salen sobre todo con ejercicios nuevos o después de un parón, y van desapareciendo aunque sigas progresando. Lo que indica que vas bien es que suban los pesos o las repeticiones.",
+      },
+    ],
+  },
+  {
+    title: "📅 Rutina y días",
+    items: [
+      {
+        q: "¿Cuántos días tengo que entrenar?",
+        a: "Con 3-4 días bien aprovechados se progresa muy bien. La app marca con ★ los días recomendados para tu nivel (principiante 2-4, intermedio 3-5, avanzado 4-6). Más de 6 no se recomienda: el descanso también hace músculo.",
+      },
+      {
+        q: "¿Por qué cada músculo dos veces por semana?",
+        a: "Con el mismo número de series, repartirlas en 2 días suele dar mejores resultados que meterlas todas en uno: llegas más fresco a cada serie y el músculo recibe estímulo más a menudo.",
+      },
+      {
+        q: "¿Cuántas series por músculo a la semana?",
+        a: "Como referencia, unas 10 si llevas un tiempo entrenando (6 si empiezas, 12 o más si eres avanzado). La app reparte los ejercicios para llegar a eso y, si con tus días algún músculo se queda corto, le suma alguna serie (\"+1 por tus días\").",
+      },
+      {
+        q: "¿Qué pasa si me salto un día?",
+        a: "Nada grave. Por semanas, la app reorganiza lo que queda de la semana con lo que ya has hecho. En ciclo seguido, simplemente sigue por donde lo dejaste.",
+      },
+      {
+        q: "¿Por semanas o en ciclo seguido?",
+        a: "Por semanas si sueles saber qué días vas a ir (cada lunes eliges cuántos). Ciclo seguido si rotas tus días sin mirar el calendario, como 3 días de entreno y 1 de descanso: la app sigue por donde lo dejaste. Se cambia en Mi rutina.",
+      },
+      {
+        q: "¿Puedo entrenar varios días seguidos?",
+        a: "Sí, si cada día toca una zona distinta (por eso la rutina va repartida). Después de 3 días seguidos la app te recomienda descansar o hacer cardio suave.",
+      },
+      {
+        q: "¿Cada cuánto cambio de rutina?",
+        a: "No hace falta cambiarla a menudo: mientras sigas subiendo pesos o repeticiones, funciona. Cambia un ejercicio si te molesta, te aburre o no tienes la máquina (🔄), y la rutina entera si llevas varias semanas estancado o cambia tu objetivo.",
+      },
+      {
+        q: "¿Mi peso o mi sexo cambian la rutina?",
+        a: "No. Hombres y mujeres responden al entrenamiento prácticamente igual, y el peso corporal no cambia qué ejercicios convienen. Sí influyen en la dieta (Nutrición) y en la Liga (la fuerza se divide entre tu peso).",
+      },
+    ],
+  },
+  {
+    title: "⏱️ Tiempo en el gimnasio",
+    items: [
+      {
+        q: "¿Cuánto debería durar un entreno?",
+        a: "Entre 45 y 75 minutos es lo habitual. Más de 90 no suele aportar: cansa más de lo que suma. La app te enseña cuánto dura el de hoy en la tarjeta de Entreno de hoy.",
+      },
+      {
+        q: "¿Y si no tengo tiempo para el entreno entero?",
+        a: "En Entreno de hoy toca ⏱️ y dile cuánto tiempo tienes. Te propone una versión más corta (primero quita series extra y ejercicios de aislamiento, y deja los principales). Lo que no hagas se guarda y otro día de esa semana te pregunta si quieres sumarlo; si dices que no, no pasa nada.",
+      },
+      {
+        q: "¿El cardio antes o después de las pesas?",
+        a: "Después, o mejor en otro momento o en los días de descanso: si lo haces antes, llegas cansado a las pesas y rindes menos. Caminar a diario es de lo mejor para la salud y para gastar más sin afectar al entreno.",
+      },
+      {
+        q: "¿Y los abdominales?",
+        a: "Ya trabajan estabilizando en los ejercicios pesados. Si quieres más, añade 2-3 series de un ejercicio de abdomen al final de algún día (el objetivo Tonificación ya los incluye). Que se marquen depende sobre todo de la grasa corporal, es decir, de la dieta.",
+      },
+    ],
+  },
+  {
+    title: "🍽️ Nutrición",
+    items: [
+      {
+        q: "¿Cuánta proteína necesito?",
+        a: "Para ganar o mantener músculo entrenando, entre 1,6 y 2,2 g por kg de peso al día (algo más en definición). Repartida en 3-5 comidas. En ☰ → Nutrición la app te calcula la tuya.",
+      },
+      {
+        q: "¿Cómo bajo grasa sin perder músculo?",
+        a: "Con un déficit moderado (bajar un 0,5-1% de tu peso a la semana), proteína alta y siguiendo con el entreno de fuerza pesado. Bajar muy rápido hace perder músculo y cuesta más mantenerlo.",
+      },
+      {
+        q: "¿Cómo gano músculo sin coger mucha grasa?",
+        a: "Con un superávit pequeño (subir un 0,25-0,5% de tu peso a la semana), proteína suficiente y entrenando con progresión. Comer de más no hace crecer más rápido: solo suma grasa.",
+      },
+      {
+        q: "¿Importa a qué hora como?",
+        a: "Lo que más importa es lo que comes en total al día. Repartir la proteína en varias comidas y comer algo con proteína y carbohidratos en las horas de antes o después de entrenar ayuda, pero es secundario.",
+      },
+      {
+        q: "¿Necesito suplementos?",
+        a: "No son imprescindibles: con comida normal se puede progresar igual. Los más estudiados son la proteína en polvo (solo es comodidad, es comida) y la creatina monohidrato. Antes de tomar nada, mejor consultarlo con un profesional, sobre todo si tienes alguna condición de salud.",
+      },
+      {
+        q: "¿Puedo comer cualquier cosa si me cuadran las calorías?",
+        a: "Para el peso, lo que manda son las calorías; para la salud, el rendimiento y el hambre, la calidad. Base de comida real (proteína, verdura, fruta, cereales, legumbres, grasas buenas) y el resto con moderación.",
+      },
+    ],
+  },
+  {
+    title: "⚖️ Peso corporal",
+    items: [
+      {
+        q: "¿Por qué mi peso sube y baja cada día?",
+        a: "Agua, sal, carbohidratos, la comida que aún estás digiriendo… El peso puede variar 1-2 kg de un día a otro sin que cambie tu grasa. Fíjate en la tendencia de varias semanas, no en un día suelto.",
+      },
+      {
+        q: "¿Cuándo me peso?",
+        a: "Por la mañana, en ayunas, después de ir al baño y siempre en las mismas condiciones. Pesarte 3-7 veces por semana y mirar la media da una idea mucho más real que pesarte un día.",
+      },
+      {
+        q: "¿El IMC sirve?",
+        a: "Es orientativo: no distingue músculo de grasa, así que alguien musculado puede salir con \"sobrepeso\". Úsalo junto con cómo te ves, cómo te queda la ropa y la tendencia de tu peso.",
+      },
+    ],
+  },
+  {
+    title: "📱 La app",
+    items: [
+      {
+        q: "¿Dónde se guardan mis datos?",
+        a: "Solo en tu móvil (en el navegador). Por eso es importante hacer de vez en cuando una 📤 copia de seguridad en Ajustes. Lo único que sale del móvil es lo que compartes en las ligas (tu apodo y un resumen de tus marcas).",
+      },
+      {
+        q: "¿Cómo paso mis datos a otro móvil?",
+        a: "En el móvil viejo: Ajustes → 📤 Exportar copia. En el nuevo: abre Cutfy, Ajustes → 📥 Importar copia y elige el archivo.",
+      },
+      {
+        q: "¿Cómo funciona la Liga?",
+        a: "Creas una liga, eliges qué ejercicios cuentan y pasas el enlace a tus amigos. Cada mes se compite en fuerza para tu peso, en progreso y en días entrenados. Hay chat y puedes dar un 🔔 toque a quien no va al gym.",
+      },
+      {
+        q: "¿Puedo volver a ver el tutorial?",
+        a: "Sí: Ajustes → 🎓 Ver el tutorial otra vez.",
+      },
+    ],
+  },
+];
+
+function renderFaqView(container) {
+  container.innerHTML = `
+    <h2 class="section-title">❓ Preguntas frecuentes</h2>
+    <input type="search" id="faq-search" class="note-input" placeholder="Buscar (p.ej. proteína, descanso, sentadilla…)" />
+    <div id="faq-list">
+      ${FAQ_SECTIONS.map(
+        (s) => `
+        <section class="faq-section">
+          <h3 class="section-subtitle">${s.title}</h3>
+          ${s.items.map((f) => `<details class="faq-item"><summary>${f.q}</summary><p>${f.a}</p></details>`).join("")}
+        </section>`
+      ).join("")}
+    </div>
+    <p class="hint" id="faq-empty" hidden>No hay ninguna pregunta con eso. Prueba con otra palabra.</p>
+    <p class="hint">Las dudas sobre los ejercicios de tu rutina están en ☰ → Mi rutina, dentro de cada día. Información orientativa: no sustituye a un entrenador, nutricionista o médico.</p>
+  `;
+
+  const normalize = (t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  document.getElementById("faq-search").addEventListener("input", (e) => {
+    const term = normalize(e.target.value.trim());
+    let visible = 0;
+    container.querySelectorAll(".faq-section").forEach((section) => {
+      let sectionVisible = 0;
+      section.querySelectorAll(".faq-item").forEach((item) => {
+        const match = !term || normalize(item.textContent).includes(term);
+        item.hidden = !match;
+        item.open = Boolean(term) && match;
+        if (match) sectionVisible++;
+      });
+      section.hidden = sectionVisible === 0;
+      visible += sectionVisible;
+    });
+    document.getElementById("faq-empty").hidden = visible > 0;
+  });
+}
+
+window.renderFaqView = renderFaqView;

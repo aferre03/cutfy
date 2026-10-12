@@ -561,7 +561,13 @@ async function renderLogSetScreen(container, exerciseId) {
     });
 
     document.getElementById("why-btn").addEventListener("click", () =>
-      openWhySheet(exercise.name, { position: currentIndex + 1, total: dayExercises.length, boost: boostExtra })
+      openWhySheet(exercise.name, {
+        position: currentIndex + 1,
+        total: dayExercises.length,
+        boost: boostExtra,
+        dayExercises: dayExercises.map((e) => effectiveExercise(e)),
+        slot: getDays().find((d) => d.id === rawExercise.dayId)?.slot,
+      })
     );
 
     document.getElementById("machine-gear-btn").addEventListener("click", () => {
