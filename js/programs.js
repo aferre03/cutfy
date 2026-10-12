@@ -123,13 +123,13 @@ const TRAINING_GOALS = {
     desc: "Cuerpo equilibrado: músculo en todo el cuerpo y algo de fuerza.",
     main: { sets: 3, lo: 6, hi: 10, rest: 150 },
     acc: { sets: 3, lo: 10, hi: 15, rest: 90 },
-    maxExercises: 7,
+    maxExercises: 8,
   },
   hypertrophy: {
     label: "Hipertrofia",
     emoji: "🦍",
     desc: "Ganar el máximo músculo: más volumen y más ejercicios de aislamiento.",
-    main: { sets: 4, lo: 8, hi: 12, rest: 120 },
+    main: { sets: 3, lo: 8, hi: 12, rest: 120 },
     acc: { sets: 3, lo: 12, hi: 15, rest: 75 },
     maxExercises: 8,
   },
@@ -139,7 +139,7 @@ const TRAINING_GOALS = {
     desc: "Levantar lo máximo posible: básicos con barra, pocas reps (3-5) y descansos largos.",
     main: { sets: 5, lo: 3, hi: 5, rest: 240 },
     acc: { sets: 3, lo: 6, hi: 10, rest: 120 },
-    maxExercises: 5,
+    maxExercises: 6,
     barbellMains: true,
   },
   powerbuilding: {
@@ -148,7 +148,7 @@ const TRAINING_GOALS = {
     desc: "Fuerza y estética a la vez: básicos pesados con barra y después trabajo de músculo.",
     main: { sets: 4, lo: 4, hi: 6, rest: 210 },
     acc: { sets: 3, lo: 8, hi: 12, rest: 90 },
-    maxExercises: 7,
+    maxExercises: 8,
     barbellMains: true,
   },
   toning: {
@@ -157,7 +157,7 @@ const TRAINING_GOALS = {
     desc: "Definir sin ganar mucho volumen: reps altas (12-20), poco descanso y algo de abdomen.",
     main: { sets: 3, lo: 12, hi: 15, rest: 75 },
     acc: { sets: 3, lo: 15, hi: 20, rest: 45 },
-    maxExercises: 7,
+    maxExercises: 8,
     extraCore: true,
   },
   conditioning: {
@@ -192,34 +192,37 @@ const TRAINING_PLACES = {
 
 const COMEBACK_DAYS = 21;
 
-const LAT = "Elevación lateral (mancuerna ligera o cable)";
-const TRI_OH = "Extensión tríceps encima cabeza (cuerda en polea)";
-const TRI_ONE = "Extensión tríceps una mano (cuerda en polea)";
+/** Series maximas que genera un dia (sin contar el HIIT ni el ajuste semanal). */
+const SESSION_SETS_CAP = 26;
+
+const LAT = "Elevaciones laterales";
+const TRI_OH = "Extensión de tríceps sobre la cabeza en polea";
+const TRI_ONE = "Extensión de tríceps a una mano en polea";
 
 /** Para cada patron de movimiento, que ejercicio usar: en gimnasio, en
  * gimnasio con barra (objetivos de fuerza, solo en los principales), en
  * gimnasio para principiantes, y en casa (null = no se hace en casa). */
 const PATTERNS = {
-  squat: { gym: "Sentadilla en la hack", barbell: "Sentadilla con barra", beginner: "Prensa (leg press)", home: "Sentadilla goblet" },
+  squat: { gym: "Sentadilla hack", barbell: "Sentadilla con barra", beginner: "Prensa de piernas", home: "Sentadilla goblet" },
   hinge: { gym: "Peso muerto rumano", barbell: "Peso muerto", beginner: "Peso muerto rumano con mancuernas", home: "Peso muerto rumano con mancuernas" },
   hip_thrust: { gym: "Hip thrust con barra", beginner: "Hip thrust en máquina", home: "Puente de glúteo con mancuerna" },
   lunge: { gym: "Sentadilla búlgara", beginner: "Zancadas", home: "Sentadilla búlgara" },
-  knee_ext: { gym: "Extensión de pierna", home: null },
-  knee_flex: { gym: "Seated leg curl", home: "Peso muerto rumano a una pierna" },
-  calves: { gym: "Gemelos", home: "Gemelo a una pierna con mancuerna" },
-  abductor: { gym: "Abductor", home: "Puente de glúteo con banda" },
+  knee_ext: { gym: "Extensión de cuádriceps", home: null },
+  knee_flex: { gym: "Curl femoral sentado", home: "Peso muerto rumano a una pierna" },
+  calves: { gym: "Elevación de talones en máquina", home: "Gemelo a una pierna con mancuerna" },
+  abductor: { gym: "Abductores en máquina", home: "Puente de glúteo con banda" },
   glute_iso: { gym: "Patada de glúteo en polea", home: "Puente de glúteo con banda" },
-  chest_press: { gym: "Press pecho en máquina", barbell: "Press banca con barra", home: "Press banca con mancuernas" },
-  chest_upper: { gym: "Press inclinado mancuernas", barbell: "Press inclinado con barra", home: "Flexiones" },
-  chest_fly: { gym: "Pec deck", home: "Aperturas con mancuernas" },
-  shoulder_press: { gym: "Shoulder press en máquina", barbell: "Press militar con barra", home: "Press militar mancuernas" },
+  chest_press: { gym: "Press de pecho en máquina", barbell: "Press banca con barra", home: "Press banca con mancuernas" },
+  chest_upper: { gym: "Press inclinado con mancuernas", barbell: "Press inclinado con barra", home: "Flexiones" },
+  chest_fly: { gym: "Aperturas en máquina (pec deck)", home: "Aperturas con mancuernas" },
+  shoulder_press: { gym: "Press de hombro en máquina", barbell: "Press militar con barra", home: "Press militar con mancuernas" },
   lateral_raise: { gym: LAT, home: "Elevación lateral con mancuernas" },
   rear_delt: { gym: "Face pull", home: "Pájaros con mancuernas" },
-  vertical_pull: { gym: "Jalón triángulo", barbell: "Dominadas", home: "Dominadas" },
+  vertical_pull: { gym: "Jalón al pecho con triángulo", barbell: "Dominadas", home: "Dominadas" },
   vertical_pull_wide: { gym: "Jalón agarre ancho", home: "Dominadas asistidas" },
   horizontal_pull: { gym: "Remo pecho apoyado", barbell: "Remo con barra", home: "Remo con mancuerna a una mano" },
-  horizontal_pull_cable: { gym: "Remo sentado triángulo", home: "Remo con mancuerna a una mano" },
-  biceps: { gym: "Bíceps con cuerda", home: "Curl con mancuernas" },
+  horizontal_pull_cable: { gym: "Remo sentado en polea con triángulo", home: "Remo con mancuerna a una mano" },
+  biceps: { gym: "Curl de bíceps en polea con cuerda", home: "Curl con mancuernas" },
   biceps_hammer: { gym: "Curl martillo", home: "Curl martillo" },
   triceps: { gym: TRI_OH, home: "Extensión tríceps con mancuerna" },
   triceps_2: { gym: TRI_ONE, home: "Fondos en banco" },
@@ -230,9 +233,9 @@ const PATTERNS = {
 const SLOT_PATTERNS = {
   push: ["chest_press*", "shoulder_press*", "chest_fly", "lateral_raise", "triceps", "triceps_2"],
   pull: ["horizontal_pull*", "vertical_pull*", "horizontal_pull_cable", "rear_delt", "biceps", "biceps_hammer"],
-  leg: ["squat*", "hinge*", "hip_thrust", "knee_ext", "knee_flex", "calves", "abductor"],
-  upper: ["chest_press*", "horizontal_pull*", "shoulder_press", "vertical_pull", "lateral_raise", "biceps", "triceps"],
-  lower: ["squat*", "hinge*", "hip_thrust", "knee_ext", "knee_flex", "calves"],
+  leg: ["squat*", "hinge*", "hip_thrust", "knee_ext", "knee_flex", "lunge", "calves", "abductor"],
+  upper: ["chest_press*", "horizontal_pull*", "vertical_pull", "chest_upper", "shoulder_press", "lateral_raise", "triceps", "biceps"],
+  lower: ["squat*", "hinge*", "hip_thrust", "knee_ext", "knee_flex", "lunge", "calves"],
   full_a: ["squat*", "chest_press*", "horizontal_pull*", "knee_flex", "lateral_raise", "biceps"],
   full_b: ["hinge*", "chest_upper*", "vertical_pull*", "hip_thrust", "shoulder_press", "triceps"],
 };
@@ -289,7 +292,6 @@ function buildDayTemplate(slot, t) {
 
   let maxExercises = goal.maxExercises;
   if (t.level === "beginner") maxExercises = Math.min(maxExercises, 5);
-  if (t.level === "advanced") maxExercises += 1;
   if (goal.finisher) maxExercises -= 1; // deja hueco al HIIT
 
   const out = [];
@@ -316,8 +318,29 @@ function buildDayTemplate(slot, t) {
       else note = "Última serie al fallo";
     }
     if ((rules.boost || []).includes(entry.pattern)) sets += 1;
-    out.push({ name, plannedSets: sets, repsLow: lo, repsHigh: hi, defaultRestSeconds: scheme.rest, note });
+    // Prioridad al recortar (ver mas abajo): 0 accesorio, 1 del enfoque, 2 principal.
+    const priority = entry.main ? 2 : (rules.add || []).includes(entry.pattern) || (rules.boost || []).includes(entry.pattern) ? 1 : 0;
+    out.push({ name, plannedSets: sets, repsLow: lo, repsHigh: hi, defaultRestSeconds: scheme.rest, note, priority });
   }
+
+  // Tope de series por sesion: si se pasa (avanzado + enfoque), se quitan
+  // series de atras hacia delante: primero a los accesorios normales (min. 2),
+  // luego a los del enfoque (min. 2) y por ultimo a los principales (min. 4).
+  let total = out.reduce((acc, e) => acc + e.plannedSets, 0);
+  for (const priority of [0, 1, 2]) {
+    const min = priority === 2 ? 4 : 2;
+    let changed = true;
+    while (total > SESSION_SETS_CAP && changed) {
+      changed = false;
+      for (let i = out.length - 1; i >= 0 && total > SESSION_SETS_CAP; i--) {
+        if (out[i].priority !== priority || out[i].plannedSets <= min) continue;
+        out[i].plannedSets--;
+        total--;
+        changed = true;
+      }
+    }
+  }
+  out.forEach((e) => delete e.priority);
 
   if (goal.finisher) {
     const hiit =
@@ -398,6 +421,142 @@ async function ensureProgramDays(t) {
   const fresh = await DB.get("settings", "main");
   fresh.training.generated = { ...(fresh.training.generated || {}), [key]: true };
   await DB.put("settings", fresh);
+}
+
+// --- Volumen semanal --------------------------------------------------------
+// Cada dia tiene sus ejercicios, pero segun cuantos dias se entrene esa
+// semana cada musculo se repite mas o menos veces. Para que todos lleguen a
+// las series recomendadas por semana (aprox. 6 principiante, 10 intermedio,
+// 12 avanzado; +4 para el musculo del enfoque), se suben series a los
+// ejercicios que trabajan los musculos que se quedan cortos, repartidas y
+// con topes (5 por ejercicio, 26 por sesion). Cuenta 1 serie para el
+// musculo principal del ejercicio y 0,5 para los que ayudan.
+
+const VOLUME_GROUP_OF = {
+  chest: "pecho", chest_upper: "pecho",
+  lats: "espalda", upper_back: "espalda",
+  front_delt: "hombro", side_delt: "hombro", rear_delt: "hombro",
+  biceps: "bíceps", brachialis: "bíceps",
+  triceps: "tríceps", triceps_long: "tríceps",
+  quads: "cuádriceps", hamstrings: "femoral",
+  glutes: "glúteo", glute_med: "glúteo",
+};
+const VOLUME_GROUPS = ["pecho", "espalda", "hombro", "bíceps", "tríceps", "cuádriceps", "femoral", "glúteo"];
+const FOCUS_VOLUME_GROUPS = {
+  glutes: ["glúteo"],
+  arms: ["bíceps", "tríceps"],
+  shoulders_chest: ["hombro", "pecho"],
+  back: ["espalda"],
+};
+const BASE_WEEKLY_SETS = { beginner: 6, intermediate: 10, advanced: 12 };
+const MAX_SETS_PER_EXERCISE = 5;
+const MAX_SETS_PER_SESSION = SESSION_SETS_CAP;
+
+/** Series por semana que deberia sumar un grupo muscular en este programa. */
+function weeklySetTarget(t, group) {
+  let target = BASE_WEEKLY_SETS[t.level] || 10;
+  const focusGroups = FOCUS_VOLUME_GROUPS[t.focus] || [];
+  const isArm = group === "bíceps" || group === "tríceps";
+  if (focusGroups.includes(group)) target += 4;
+  else {
+    // Los brazos ya trabajan de forma indirecta en todos los press y remos.
+    if (isArm) target -= 2;
+    // Con un enfoque, el resto se mantiene con algo menos (no se puede
+    // priorizar todo a la vez); con gluteo, el tren superior aun menos.
+    if (t.focus !== "none") target -= t.focus === "glutes" && !["cuádriceps", "femoral"].includes(group) ? 4 : 2;
+  }
+  if (t.goal === "conditioning" || t.goal === "toning") target -= 2;
+  // En fuerza, los brazos ya trabajan mucho en press y remos pesados.
+  if (t.goal === "strength" && (group === "bíceps" || group === "tríceps")) target = Math.min(target, 4);
+  return target;
+}
+
+/** Series que suma cada grupo con una lista de dias (con repeticiones) y
+ * las series de cada ejercicio (setsOf). */
+function weeklyVolume(days, setsOf) {
+  const vol = Object.fromEntries(VOLUME_GROUPS.map((g) => [g, 0]));
+  for (const day of days) {
+    for (const ex of day.exercises) {
+      const info = getExerciseInfo(ex.name);
+      if (!info) continue;
+      const primary = new Set(info.primary.map((m) => VOLUME_GROUP_OF[m]).filter(Boolean));
+      const secondary = new Set(info.secondary.map((m) => VOLUME_GROUP_OF[m]).filter((g) => g && !primary.has(g)));
+      primary.forEach((g) => (vol[g] += setsOf(ex)));
+      secondary.forEach((g) => (vol[g] += setsOf(ex) * 0.5));
+    }
+  }
+  return vol;
+}
+
+/** Series extra por ejercicio (Map id -> extra) para que la semana llegue al
+ * volumen recomendado. days = dias del reparto EN ORDEN y con repeticiones
+ * (un dia que sale dos veces cuenta dos), cada uno con sus ejercicios. */
+function balanceWeeklySets(days, t) {
+  const extra = new Map();
+  const setsOf = (ex) => ex.plannedSets + (extra.get(ex.id) || 0);
+  const sessionSets = (day) => day.exercises.reduce((acc, ex) => acc + setsOf(ex), 0);
+  const exhausted = new Set();
+
+  for (let guard = 0; guard < 300; guard++) {
+    const vol = weeklyVolume(days, setsOf);
+    let worst = null;
+    let worstRatio = 1;
+    for (const g of VOLUME_GROUPS) {
+      if (exhausted.has(g)) continue;
+      const ratio = vol[g] / weeklySetTarget(t, g);
+      if (ratio < worstRatio) {
+        worst = g;
+        worstRatio = ratio;
+      }
+    }
+    if (!worst) break;
+
+    // Ejercicio que trabaja ese grupo como principal, con margen, en un dia
+    // que no este ya muy cargado; el que menos series tenga (para repartir).
+    let best = null;
+    for (const day of days) {
+      if (sessionSets(day) >= MAX_SETS_PER_SESSION) continue;
+      for (const ex of day.exercises) {
+        const info = getExerciseInfo(ex.name);
+        if (!info || !info.primary.some((m) => VOLUME_GROUP_OF[m] === worst)) continue;
+        if (setsOf(ex) >= MAX_SETS_PER_EXERCISE) continue;
+        const sameEverywhere = days.every((d) => !d.exercises.includes(ex) || sessionSets(d) < MAX_SETS_PER_SESSION);
+        if (!sameEverywhere) continue;
+        if (!best || setsOf(ex) < setsOf(best)) best = ex;
+      }
+    }
+    if (!best) {
+      exhausted.add(worst);
+      continue;
+    }
+    extra.set(best.id, (extra.get(best.id) || 0) + 1);
+  }
+  return extra;
+}
+
+/** Series extra de esta semana para el programa guardado (Map exerciseId ->
+ * extra), o vacio si el ajuste esta desactivado. */
+async function weeklySetBoosts(training) {
+  if (training.autoVolume === false) return new Map();
+  const key = programKey(training);
+  const days = [];
+  for (const slot of splitFor(training, training.daysPerWeek)) {
+    const dayId = dayIdForSlot(key, slot);
+    if (dayId) days.push({ dayId, exercises: await getDayExercises(dayId) });
+  }
+  // El mismo dia repetido comparte objetos de ejercicio, para que una serie
+  // extra cuente en todas sus apariciones.
+  const byId = new Map();
+  for (const d of days) d.exercises = d.exercises.map((ex) => byId.get(ex.id) || (byId.set(ex.id, ex), ex));
+  return balanceWeeklySets(days, training);
+}
+
+/** Series que tocan hoy para un ejercicio: las suyas + el ajuste semanal,
+ * y una menos en modo vuelta. */
+function effectivePlannedSets(base, exerciseId, boosts, comeback) {
+  let sets = base + (boosts?.get(exerciseId) || 0);
+  if (comeback) sets = Math.max(2, sets - 1);
+  return sets;
 }
 
 /** "Vuelvo tras un paron" sigue activo (baja una serie por ejercicio). */
@@ -500,6 +659,7 @@ async function computeTodayPlan() {
     status,
     trainedToday,
     comeback: comebackActive(training),
+    boosts: await weeklySetBoosts(training),
     dayNumber: trainedToday ? doneCount : doneCount + 1,
     nextDayId: nextAvailable(trainedToday || status === "override" ? remaining : remaining.slice(1)),
     weekQuestionPending: training.weekAsked !== weekStart,
@@ -542,3 +702,8 @@ window.weekStartISO = weekStartISO;
 window.programKey = programKey;
 window.programLabel = programLabel;
 window.comebackActive = comebackActive;
+window.weeklySetBoosts = weeklySetBoosts;
+window.effectivePlannedSets = effectivePlannedSets;
+window.balanceWeeklySets = balanceWeeklySets;
+window.weeklyVolume = weeklyVolume;
+window.weeklySetTarget = weeklySetTarget;

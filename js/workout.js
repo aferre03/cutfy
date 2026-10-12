@@ -189,7 +189,8 @@ async function renderWorkoutView(container) {
   const rows = await Promise.all(
     exercises.map(async (ex) => {
       const view = effectiveExercise(ex);
-      if (plan.comeback) view.plannedSets = Math.max(2, view.plannedSets - 1);
+      const extra = plan.boosts.get(ex.id) || 0;
+      view.plannedSets = effectivePlannedSets(view.plannedSets, ex.id, plan.boosts, plan.comeback);
       const done = (await getTodaySets(ex.id, today)).length;
       const complete = done >= view.plannedSets;
       return `
@@ -199,6 +200,8 @@ async function renderWorkoutView(container) {
         view.isSwapped ? ' <span class="swap-tag">🔁 hoy</span>' : ""
       }</div>
             <div class="exercise-meta">${view.plannedSets}×${view.repsLow}-${view.repsHigh}${
+        extra ? ` <span class="boost-tag" title="Series añadidas para llegar al volumen semanal con tus días">+${extra} por tus días</span>` : ""
+      }${
         view.note ? " · " + escapeHtml(view.note) : ""
       }</div>
             ${view.isSwapped ? `<div class="exercise-meta">en vez de ${escapeHtml(view.originalName)}</div>` : ""}
@@ -326,8 +329,11 @@ async function renderLogSetScreen(container, exerciseId) {
   const todaySets = await getTodaySets(exerciseId, today);
   const settings = await DB.get("settings", "main");
   const inCut = isInCut(settings);
-  // "Vuelvo tras un paron": una serie menos por ejercicio unas semanas.
-  if (comebackActive(settings.training)) exercise.plannedSets = Math.max(2, exercise.plannedSets - 1);
+  // Series de hoy: las del ejercicio + el ajuste al volumen de la semana,
+  // y una menos en modo "vuelvo tras un paron".
+  const boosts = await weeklySetBoosts(settings.training);
+  const boostExtra = boosts.get(exerciseId) || 0;
+  exercise.plannedSets = effectivePlannedSets(exercise.plannedSets, exerciseId, boosts, comebackActive(settings.training));
   // Kg de la barra/maquina que se suman a lo apuntado (solo discos).
   const base = baseWeightFor(exercise.name, settings.equipmentBase);
   const hintInfo = weightHintInfo(exercise.name, settings.equipmentBase);
@@ -452,10 +458,13 @@ async function renderLogSetScreen(container, exerciseId) {
         }
         <div class="exercise-meta">
           Objetivo: ${exercise.plannedSets}×${exercise.repsLow}-${exercise.repsHigh}${
+            boostExtra ? ` <span class="boost-tag">+${boostExtra} por tus días</span>` : ""
+          }${
       exercise.note ? " · " + escapeHtml(exercise.note) : ""
     }
         </div>
         ${musclesBoxHtml(exercise.name)}
+        <button class="link-btn why-link" id="why-btn">❓ ¿Por qué este ejercicio?</button>
         <div class="row-btn-pair">
           <button class="secondary-btn" id="swap-exercise-btn">🔄 Cambiar ejercicio</button>
           <button class="secondary-btn" id="next-exercise-btn">${
@@ -494,6 +503,10 @@ async function renderLogSetScreen(container, exerciseId) {
       workoutState.activeExerciseId = null;
       renderWorkoutView(container);
     });
+
+    document.getElementById("why-btn").addEventListener("click", () =>
+      openWhySheet(exercise.name, { position: currentIndex + 1, total: dayExercises.length, boost: boostExtra })
+    );
 
     document.getElementById("machine-gear-btn").addEventListener("click", () => {
       openMachineConfigSheet(rawExercise, () => renderLogSetScreen(container, exerciseId));

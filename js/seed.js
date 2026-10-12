@@ -22,49 +22,49 @@ function alt(name, overrides = {}) {
 
 const SEED_EXERCISES = [
   // Push
-  { dayId: "push", order: 0, name: "Press pecho en máquina", repsLow: 8, repsHigh: 10, plannedSets: 3, defaultRestSeconds: 150,
-    alternatives: [alt("Press banca mancuernas"), alt("Press inclinado mancuernas")] },
-  { dayId: "push", order: 1, name: "Shoulder press en máquina", repsLow: 10, repsHigh: 12, plannedSets: 3, defaultRestSeconds: 120,
-    alternatives: [alt("Press militar mancuernas"), alt("Press mancuernas sentado")] },
-  { dayId: "push", order: 2, name: "Pec deck", repsLow: 15, repsHigh: 20, plannedSets: 3, defaultRestSeconds: 90, note: "Última serie al fallo",
+  { dayId: "push", order: 0, name: "Press de pecho en máquina", repsLow: 8, repsHigh: 10, plannedSets: 3, defaultRestSeconds: 150,
+    alternatives: [alt("Press banca con mancuernas"), alt("Press inclinado con mancuernas")] },
+  { dayId: "push", order: 1, name: "Press de hombro en máquina", repsLow: 10, repsHigh: 12, plannedSets: 3, defaultRestSeconds: 120,
+    alternatives: [alt("Press militar con mancuernas"), alt("Press mancuernas sentado")] },
+  { dayId: "push", order: 2, name: "Aperturas en máquina (pec deck)", repsLow: 15, repsHigh: 20, plannedSets: 3, defaultRestSeconds: 90, note: "Última serie al fallo",
     alternatives: [alt("Press converge máquina"), alt("Cruce de poleas")] },
-  { dayId: "push", order: 3, name: "Elevación lateral (mancuerna ligera o cable)", repsLow: 10, repsHigh: 15, plannedSets: 3, defaultRestSeconds: 90,
+  { dayId: "push", order: 3, name: "Elevaciones laterales", repsLow: 10, repsHigh: 15, plannedSets: 3, defaultRestSeconds: 90,
     alternatives: [alt("Elevación lateral en polea"), alt("Elevación lateral en máquina")] },
-  { dayId: "push", order: 4, name: "Extensión tríceps encima cabeza (cuerda en polea)", repsLow: 5, repsHigh: 10, plannedSets: 3, defaultRestSeconds: 90,
+  { dayId: "push", order: 4, name: "Extensión de tríceps sobre la cabeza en polea", repsLow: 5, repsHigh: 10, plannedSets: 3, defaultRestSeconds: 90,
     alternatives: [alt("Press francés"), alt("Extensión tríceps en máquina")] },
-  { dayId: "push", order: 5, name: "Extensión tríceps una mano (cuerda en polea)", repsLow: 10, repsHigh: 15, plannedSets: 3, defaultRestSeconds: 90,
+  { dayId: "push", order: 5, name: "Extensión de tríceps a una mano en polea", repsLow: 10, repsHigh: 15, plannedSets: 3, defaultRestSeconds: 90,
     alternatives: [alt("Extensión tríceps polea agarre normal"), alt("Fondos en máquina")] },
 
   // Pull
   { dayId: "pull", order: 0, name: "Remo pecho apoyado", repsLow: 8, repsHigh: 10, plannedSets: 3, defaultRestSeconds: 120,
     alternatives: [alt("Remo en máquina agarre neutro"), alt("Remo con mancuerna a una mano")] },
-  { dayId: "pull", order: 1, name: "Jalón triángulo", repsLow: 10, repsHigh: 15, plannedSets: 3, defaultRestSeconds: 90,
+  { dayId: "pull", order: 1, name: "Jalón al pecho con triángulo", repsLow: 10, repsHigh: 15, plannedSets: 3, defaultRestSeconds: 90,
     alternatives: [alt("Jalón agarre supino"), alt("Jalón agarre ancho")] },
-  { dayId: "pull", order: 2, name: "Remo sentado triángulo", repsLow: 15, repsHigh: 20, plannedSets: 2, defaultRestSeconds: 90, note: "Al fallo",
+  { dayId: "pull", order: 2, name: "Remo sentado en polea con triángulo", repsLow: 15, repsHigh: 20, plannedSets: 2, defaultRestSeconds: 90, note: "Al fallo",
     alternatives: [alt("Remo en polea baja agarre ancho"), alt("Pull-over en polea")] },
-  { dayId: "pull", order: 3, name: "Reverse cable fly", repsLow: 15, repsHigh: 20, plannedSets: 3, defaultRestSeconds: 90,
-    alternatives: [alt("Pájaros con mancuernas"), alt("Reverse pec-deck")] },
+  { dayId: "pull", order: 3, name: "Aperturas invertidas en polea", repsLow: 15, repsHigh: 20, plannedSets: 3, defaultRestSeconds: 90,
+    alternatives: [alt("Pájaros con mancuernas"), alt("Aperturas invertidas en máquina")] },
   { dayId: "pull", order: 4, name: "Face pull", repsLow: 15, repsHigh: 20, plannedSets: 3, defaultRestSeconds: 90,
-    alternatives: [alt("Remo alto en polea"), alt("Reverse pec-deck")] },
-  { dayId: "pull", order: 5, name: "Bíceps con cuerda", repsLow: 10, repsHigh: 15, plannedSets: 3, defaultRestSeconds: 90,
+    alternatives: [alt("Remo alto en polea"), alt("Aperturas invertidas en máquina")] },
+  { dayId: "pull", order: 5, name: "Curl de bíceps en polea con cuerda", repsLow: 10, repsHigh: 15, plannedSets: 3, defaultRestSeconds: 90,
     alternatives: [alt("Curl con mancuernas alterno"), alt("Curl en banco Scott")] },
-  { dayId: "pull", order: 6, name: "Bíceps máquina", repsLow: 15, repsHigh: 20, plannedSets: 3, defaultRestSeconds: 90,
+  { dayId: "pull", order: 6, name: "Curl de bíceps en máquina", repsLow: 15, repsHigh: 20, plannedSets: 3, defaultRestSeconds: 90,
     alternatives: [alt("Curl en polea baja"), alt("Curl concentrado")] },
 
   // Leg
-  { dayId: "leg", order: 0, name: "Seated leg curl", repsLow: 10, repsHigh: 15, plannedSets: 3, defaultRestSeconds: 120,
-    alternatives: [alt("Leg curl tumbado"), alt("Peso muerto rumano a una pierna")] },
-  { dayId: "leg", order: 1, name: "Sentadilla en la hack", repsLow: 5, repsHigh: 10, plannedSets: 3, defaultRestSeconds: 180,
-    alternatives: [alt("Sentadilla goblet"), alt("Prensa (leg press)")] },
+  { dayId: "leg", order: 0, name: "Curl femoral sentado", repsLow: 10, repsHigh: 15, plannedSets: 3, defaultRestSeconds: 120,
+    alternatives: [alt("Curl femoral tumbado"), alt("Peso muerto rumano a una pierna")] },
+  { dayId: "leg", order: 1, name: "Sentadilla hack", repsLow: 5, repsHigh: 10, plannedSets: 3, defaultRestSeconds: 180,
+    alternatives: [alt("Sentadilla goblet"), alt("Prensa de piernas")] },
   { dayId: "leg", order: 2, name: "Hip thrust en máquina", repsLow: 8, repsHigh: 12, plannedSets: 3, defaultRestSeconds: 150,
     alternatives: [alt("Hip thrust con barra"), alt("Buenos días")] },
-  { dayId: "leg", order: 3, name: "Extensión de pierna", repsLow: 10, repsHigh: 15, plannedSets: 3, defaultRestSeconds: 90,
+  { dayId: "leg", order: 3, name: "Extensión de cuádriceps", repsLow: 10, repsHigh: 15, plannedSets: 3, defaultRestSeconds: 90,
     alternatives: [alt("Sentadilla búlgara"), alt("Zancadas")] },
-  { dayId: "leg", order: 4, name: "Aductor", repsLow: 15, repsHigh: 20, plannedSets: 2, defaultRestSeconds: 90,
+  { dayId: "leg", order: 4, name: "Aductores en máquina", repsLow: 15, repsHigh: 20, plannedSets: 2, defaultRestSeconds: 90,
     alternatives: [alt("Aductor en polea"), alt("Sentadilla sumo")] },
-  { dayId: "leg", order: 5, name: "Abductor", repsLow: 15, repsHigh: 20, plannedSets: 2, defaultRestSeconds: 90,
+  { dayId: "leg", order: 5, name: "Abductores en máquina", repsLow: 15, repsHigh: 20, plannedSets: 2, defaultRestSeconds: 90,
     alternatives: [alt("Abductor en polea"), alt("Puente de glúteo con banda")] },
-  { dayId: "leg", order: 6, name: "Gemelos", repsLow: 10, repsHigh: 15, plannedSets: 4, defaultRestSeconds: 90,
+  { dayId: "leg", order: 6, name: "Elevación de talones en máquina", repsLow: 10, repsHigh: 15, plannedSets: 4, defaultRestSeconds: 90,
     alternatives: [alt("Gemelo de pie en máquina"), alt("Gemelo a una pierna con mancuerna")] },
 ];
 
@@ -92,6 +92,7 @@ const SEED_SETTINGS = {
   proteinTargetG: null,
   restNoticeDate: null, // ultimo dia que salio el aviso de "toca descanso"
   tutorialSeen: false, // ya se ofrecio el tutorial de bienvenida
+  namesVersion: 1, // nombres de ejercicio ya unificados (ver migrateExerciseNames)
   equipmentBase: {}, // kg de la barra/maquina propia por ejercicio (ver baseWeightFor)
   sex: null,
   age: null,
@@ -107,6 +108,7 @@ const SEED_SETTINGS = {
     level: "intermediate",
     place: "gym",
     comebackUntil: null,
+    autoVolume: true,
     daysPerWeek: 6,
     weekAsked: null,
     generated: {},
@@ -125,6 +127,40 @@ async function ensureSeeded() {
   await syncRoutine();
   await migrateTraining();
   await migrateSetNames();
+  await migrateExerciseNames();
+}
+
+/** Nombres de ejercicio unificados (ver EXERCISE_RENAMES): renombra una
+ * vez los ejercicios, sus alternativas, las series guardadas y los pesos
+ * de barra/maquina marcados, para no perder historial ni progreso. */
+async function migrateExerciseNames() {
+  const settings = await DB.get("settings", "main");
+  if ((settings.namesVersion || 0) >= 1) return;
+  const rename = (n) => canonicalExerciseName(n);
+
+  for (const ex of await DB.getAll("exercises")) {
+    const before = JSON.stringify([ex.name, ex.alternatives, ex.swapToday]);
+    ex.name = rename(ex.name);
+    ex.alternatives = (ex.alternatives || []).map((a) => ({ ...a, name: rename(a.name) }));
+    if (ex.swapToday?.alt) ex.swapToday.alt.name = rename(ex.swapToday.alt.name);
+    if (JSON.stringify([ex.name, ex.alternatives, ex.swapToday]) !== before) await DB.put("exercises", ex);
+  }
+  for (const s of await DB.getAll("sets")) {
+    if (s.name && rename(s.name) !== s.name) {
+      s.name = rename(s.name);
+      await DB.put("sets", s);
+    }
+  }
+
+  const fresh = await DB.get("settings", "main");
+  const base = {};
+  for (const [key, kg] of Object.entries(fresh.equipmentBase || {})) {
+    const old = Object.keys(EXERCISE_RENAMES).find((n) => n.toLowerCase() === key);
+    base[old ? EXERCISE_RENAMES[old].toLowerCase() : key] = kg;
+  }
+  fresh.equipmentBase = base;
+  fresh.namesVersion = 1;
+  await DB.put("settings", fresh);
 }
 
 /** Las series antiguas no guardaban el nombre del ejercicio (se sacaba de

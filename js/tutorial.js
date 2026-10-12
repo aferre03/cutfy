@@ -33,6 +33,7 @@ const TUTORIAL_STEPS = [
     body: `
       <p>En <strong>☰ → Mi rutina</strong> ves tu semana: qué toca cada día y sus ejercicios (toca un día para verlos).</p>
       <p>Aquí también eliges <strong>cuántos días vas a entrenar</strong>. Los que llevan <strong>★</strong> son los recomendados para tu nivel, y la app reparte los entrenos según tu programa (por ejemplo, con enfoque glúteo hay más días de pierna).</p>
+      <p>Si con tus días un músculo se queda corto, la app le suma alguna serie (verás <strong>"+1 por tus días"</strong>). Toca <strong>❓</strong> en cualquier ejercicio para saber por qué está, y abajo tienes las <strong>dudas frecuentes</strong>.</p>
     `,
   },
   {
@@ -56,7 +57,7 @@ const TUTORIAL_STEPS = [
       <p>Pones <strong>las repeticiones</strong> que has hecho y <strong>el peso</strong>, y le das a <strong>Guardar serie</strong>. Empieza solo el temporizador de descanso.</p>
       <ul>
         <li><strong>💡 Consejo:</strong> te dice si toca subir peso, mantener o bajar, según cómo te fue la última vez.</li>
-        <li><strong>🎯 Trabajas:</strong> qué músculos mueve ese ejercicio.</li>
+        <li><strong>🎯 Trabajas:</strong> qué músculos mueve ese ejercicio, y <strong>❓ ¿Por qué este ejercicio?</strong> te explica para qué está en tu rutina y por qué va en ese orden.</li>
         <li><strong>⚖️ Peso:</strong> apunta solo los discos; la barra o la máquina la suma la app.</li>
       </ul>
       <p>Al acabar el día, dale a <strong>✅ Hemos terminado</strong>.</p>

@@ -15,6 +15,7 @@ function trainingDraftFrom(training) {
   const draft = {};
   for (const f of TRAINING_FIELDS) draft[f] = training[f];
   draft.comeback = comebackActive(training);
+  draft.autoVolume = training.autoVolume !== false;
   return draft;
 }
 
@@ -23,7 +24,7 @@ let savedTrainingSnapshot = null;
 function isRoutineEditDirty() {
   const { draft } = routineEditState;
   if (!draft || !savedTrainingSnapshot) return false;
-  return [...TRAINING_FIELDS, "comeback"].some((f) => draft[f] !== savedTrainingSnapshot[f]);
+  return [...TRAINING_FIELDS, "comeback", "autoVolume"].some((f) => draft[f] !== savedTrainingSnapshot[f]);
 }
 
 function resetRoutineEdit() {
@@ -38,8 +39,17 @@ async function saveDaysPerWeek(n) {
   await DB.put("settings", settings);
 }
 
-function exerciseLineHtml(ex) {
-  return `<li>${escapeHtml(ex.name)} <span class="hint">${ex.plannedSets}×${ex.repsLow}-${ex.repsHigh}</span></li>`;
+/** Linea de un ejercicio en Mi rutina: series de esta semana (con el ajuste
+ * por dias) y boton ❓ para saber por que esta. */
+function exerciseLineHtml(ex, i, total, boosts) {
+  const extra = boosts.get(ex.id) || 0;
+  return `
+    <li>
+      <span>${escapeHtml(ex.name)} <span class="hint">${ex.plannedSets + extra}×${ex.repsLow}-${ex.repsHigh}${
+    extra ? ` (+${extra} por tus días)` : ""
+  }</span></span>
+      <button class="why-mini" data-why="${escapeHtml(ex.name)}" data-pos="${i + 1}" data-total="${total}" data-boost="${extra}" title="¿Por qué este ejercicio?">❓</button>
+    </li>`;
 }
 
 // --- Mi rutina -------------------------------------------------------------
@@ -52,6 +62,7 @@ async function renderMyRoutineView(container) {
   const split = splitFor(training, n);
   const customDays = getDays().filter((d) => d.program === key && !d.slot);
 
+  const boosts = await weeklySetBoosts(training);
   const weekDays = await Promise.all(
     split.map(async (slot) => {
       const day = getDays().find((d) => d.program === key && d.slot === slot);
@@ -70,7 +81,7 @@ async function renderMyRoutineView(container) {
           <strong>${escapeHtml(day.name)}</strong>
           <span class="hint">· ${exercises.length} ejercicios${zones.length ? ` · ${zones.join(", ")}` : ""}</span>
         </summary>
-        <ul class="routine-day-list">${exercises.map(exerciseLineHtml).join("")}</ul>
+        <ul class="routine-day-list">${exercises.map((ex, i) => exerciseLineHtml(ex, i, exercises.length, boosts)).join("")}</ul>
       </details>
     `;
   }
@@ -95,9 +106,21 @@ async function renderMyRoutineView(container) {
            ${custom.map((w) => dayCardHtml(w, "Extra")).join("")}`
         : ""
     }
+
+    <h2 class="section-title">❓ Dudas sobre tu rutina</h2>
+    ${routineFaqHtml()}
   `;
 
   document.getElementById("go-edit-routine").addEventListener("click", () => switchToView("routineEdit"));
+  container.querySelectorAll("[data-why]").forEach((btn) => {
+    btn.addEventListener("click", () =>
+      openWhySheet(btn.dataset.why, {
+        position: Number(btn.dataset.pos),
+        total: Number(btn.dataset.total),
+        boost: Number(btn.dataset.boost),
+      })
+    );
+  });
   container.querySelectorAll("[data-days]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       await saveDaysPerWeek(Number(btn.dataset.days));
@@ -196,6 +219,10 @@ function renderRoutineProgramTab(el, training) {
       <input type="checkbox" id="comeback-toggle" ${draft.comeback ? "checked" : ""} />
       <span>🔁 Vuelvo tras un parón<br /><span class="hint">Durante ${COMEBACK_DAYS / 7} semanas, una serie menos por ejercicio para volver sin lesionarte.</span></span>
     </label>
+    <label class="check-row comeback-row">
+      <input type="checkbox" id="autovolume-toggle" ${draft.autoVolume ? "checked" : ""} />
+      <span>📊 Ajustar las series a mis días (recomendado)<br /><span class="hint">Si con los días que entrenas un músculo se queda corto de series a la semana, la app le suma alguna (verás "+1 por tus días").</span></span>
+    </label>
 
     <h2 class="section-title">📍 Dónde entrenas</h2>
     ${trainingChipsHtml("place", TRAINING_PLACES, draft.place)}
@@ -229,6 +256,10 @@ function renderRoutineProgramTab(el, training) {
     draft.comeback = e.target.checked;
     rerender();
   });
+  el.querySelector("#autovolume-toggle").addEventListener("change", (e) => {
+    draft.autoVolume = e.target.checked;
+    rerender();
+  });
 
   const discard = el.querySelector("#routine-discard");
   if (discard) {
@@ -251,6 +282,7 @@ function renderRoutineProgramTab(el, training) {
         ? new Date(Date.now() + COMEBACK_DAYS * 86400000).toISOString().slice(0, 10)
         : null;
     }
+    fresh.training.autoVolume = draft.autoVolume;
     fresh.suggestedDayOverride = null;
     await DB.put("settings", fresh);
     await loadDays();

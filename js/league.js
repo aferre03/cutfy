@@ -70,7 +70,7 @@ async function buildLeagueStats(league) {
   ]);
   const seasonStart = new Date(league.seasonStart).toISOString().slice(0, 10);
   const nameById = new Map(exercises.map((e) => [e.id, e.name]));
-  const setName = (s) => (s.name || nameById.get(s.exerciseId) || "").trim().toLowerCase();
+  const setName = (s) => normExerciseName(s.name || nameById.get(s.exerciseId));
   // Peso total: lo apuntado (solo discos) + la barra/maquina (estandar o la
   // que cada uno haya marcado como suya).
   const loadScore = (s, base) => {
@@ -80,7 +80,7 @@ async function buildLeagueStats(league) {
 
   const ex = {};
   for (const name of league.exercises) {
-    const key = name.trim().toLowerCase();
+    const key = normExerciseName(name);
     const equipment = baseWeightFor(name, settings.equipmentBase);
     const score = (s) => loadScore(s, equipment);
     const mine = sets.filter((s) => setName(s) === key);

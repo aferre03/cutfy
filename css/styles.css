@@ -866,3 +866,27 @@ body {
   line-height: 1;
   cursor: pointer;
 }
+
+/* --- ¿Por qué? --- */
+.why-link { display: block; margin: -0.3rem 0 0.8rem; font-size: 0.88rem; }
+.why-mini {
+  background: none;
+  border: none;
+  padding: 0 0.2rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.routine-day-list li { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.why-body p { margin: 0 0 0.6rem; line-height: 1.5; font-size: 0.92rem; }
+.faq-item {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.6rem 0.8rem;
+  margin-bottom: 0.45rem;
+  font-size: 0.9rem;
+}
+.faq-item summary { cursor: pointer; font-weight: 700; }
+.faq-item p { margin: 0.5rem 0 0; color: var(--muted); line-height: 1.5; }
+.boost-tag { color: var(--up); font-weight: 600; }

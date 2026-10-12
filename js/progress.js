@@ -22,7 +22,7 @@ const E1RM_DOWN_CUT = -0.06; // en definicion se tolera mas
 const E1RM_DOWN_LATER = -0.03; // margen extra si hoy va mas tarde en el orden
 
 function normExerciseName(name) {
-  return (name || "").trim().toLowerCase();
+  return canonicalExerciseName(name).toLowerCase();
 }
 
 /** Fuerza estimada de un segmento con el peso TOTAL: lo apuntado (solo

@@ -69,12 +69,6 @@ const GROUP_LABELS = {
   hiit: "HIIT",
 };
 
-/** Mismo ejercicio con otro nombre: tiene ficha (para mostrar sus musculos)
- * pero no sale repetido en la lista de alternativas. */
-function alias(...args) {
-  return { ...lib(...args), alias: true };
-}
-
 /** Ficha: grupo, material, musculos principales y secundarios, descripcion. */
 function lib(group, equipment, primary, secondary, desc) {
   return { group, equipment, primary, secondary, desc };
@@ -82,15 +76,13 @@ function lib(group, equipment, primary, secondary, desc) {
 
 const EXERCISE_LIBRARY = {
   // Pecho - press
-  "Press pecho en máquina": lib("chest_press", "machine", ["chest"], ["front_delt", "triceps"],
+  "Press de pecho en máquina": lib("chest_press", "machine", ["chest"], ["front_delt", "triceps"],
     "Empuje horizontal guiado. Muy seguro para ir cerca del fallo sin compañero."),
   "Press banca con barra": lib("chest_press", "barbell", ["chest"], ["front_delt", "triceps"],
     "El básico de fuerza para pecho. Mueves más peso; mejor con alguien que te asista."),
-  "Press banca mancuernas": alias("chest_press", "dumbbell", ["chest"], ["front_delt", "triceps"],
-    "Como la banca pero con más recorrido abajo y cada brazo por su cuenta (corrige descompensaciones)."),
   "Press banca con mancuernas": lib("chest_press", "dumbbell", ["chest"], ["front_delt", "triceps"],
     "Como la banca pero con más recorrido abajo y cada brazo por su cuenta (corrige descompensaciones)."),
-  "Press inclinado mancuernas": lib("chest_press", "dumbbell", ["chest_upper", "chest"], ["front_delt", "triceps"],
+  "Press inclinado con mancuernas": lib("chest_press", "dumbbell", ["chest_upper", "chest"], ["front_delt", "triceps"],
     "Banco a 30-45°: carga más la parte alta del pecho, la que suele quedarse atrás."),
   "Press inclinado en máquina": lib("chest_press", "machine", ["chest_upper", "chest"], ["front_delt", "triceps"],
     "Press inclinado guiado: parte alta del pecho con la estabilidad de la máquina."),
@@ -108,7 +100,7 @@ const EXERCISE_LIBRARY = {
     "El press de pecho sin material. Para hacerlas más duras, pies en alto o lastre."),
 
   // Pecho - aperturas
-  "Pec deck": lib("chest_fly", "machine", ["chest"], ["front_delt"],
+  "Aperturas en máquina (pec deck)": lib("chest_fly", "machine", ["chest"], ["front_delt"],
     "Aperturas en máquina: aísla el pecho sin que ayude el tríceps."),
   "Cruce de poleas": lib("chest_fly", "cable", ["chest"], ["front_delt"],
     "Aperturas con poleas: tensión todo el recorrido. Poleas altas = parte baja del pecho; bajas = parte alta."),
@@ -116,9 +108,9 @@ const EXERCISE_LIBRARY = {
     "Mucho estiramiento abajo, poca tensión arriba. Peso moderado para cuidar el hombro."),
 
   // Hombro - press
-  "Shoulder press en máquina": lib("shoulder_press", "machine", ["front_delt"], ["side_delt", "triceps"],
+  "Press de hombro en máquina": lib("shoulder_press", "machine", ["front_delt"], ["side_delt", "triceps"],
     "Press de hombro guiado: estable y fácil de cargar."),
-  "Press militar mancuernas": lib("shoulder_press", "dumbbell", ["front_delt"], ["side_delt", "triceps"],
+  "Press militar con mancuernas": lib("shoulder_press", "dumbbell", ["front_delt"], ["side_delt", "triceps"],
     "Press de hombro con mancuernas: más recorrido y cada brazo por su cuenta."),
   "Press mancuernas sentado": lib("shoulder_press", "dumbbell", ["front_delt"], ["side_delt", "triceps"],
     "Press con mancuernas sentado con respaldo: menos lumbar implicada que de pie."),
@@ -126,7 +118,7 @@ const EXERCISE_LIBRARY = {
     "De pie con barra: el press de hombro de fuerza; también trabaja el core para mantenerte recto."),
 
   // Hombro - lateral
-  "Elevación lateral (mancuerna ligera o cable)": lib("lateral_raise", "dumbbell", ["side_delt"], ["traps"],
+  "Elevaciones laterales": lib("lateral_raise", "dumbbell", ["side_delt"], ["traps"],
     "Brazos hacia los lados hasta la altura del hombro: el ejercicio que más anchura da a los hombros."),
   "Elevación lateral con mancuernas": lib("lateral_raise", "dumbbell", ["side_delt"], ["traps"],
     "La clásica: peso ligero, controlado, sin balancear."),
@@ -138,9 +130,9 @@ const EXERCISE_LIBRARY = {
     "Tirar de la polea hacia la barbilla con los codos altos: hombro lateral y trapecio."),
 
   // Hombro - posterior
-  "Reverse cable fly": lib("rear_delt", "cable", ["rear_delt"], ["upper_back"],
+  "Aperturas invertidas en polea": lib("rear_delt", "cable", ["rear_delt"], ["upper_back"],
     "Aperturas invertidas con poleas cruzadas: parte trasera del hombro con tensión constante."),
-  "Reverse pec-deck": lib("rear_delt", "machine", ["rear_delt"], ["upper_back"],
+  "Aperturas invertidas en máquina": lib("rear_delt", "machine", ["rear_delt"], ["upper_back"],
     "El pec deck al revés (mirando a la máquina): parte trasera del hombro, muy estable."),
   "Pájaros con mancuernas": lib("rear_delt", "dumbbell", ["rear_delt"], ["upper_back"],
     "Inclinado hacia delante, abrir los brazos: parte trasera del hombro sin máquinas."),
@@ -148,9 +140,9 @@ const EXERCISE_LIBRARY = {
     "Cuerda hacia la cara abriendo las manos: hombro trasero y salud del hombro (manguito rotador)."),
 
   // Triceps
-  "Extensión tríceps encima cabeza (cuerda en polea)": lib("triceps", "cable", ["triceps_long"], ["triceps"],
+  "Extensión de tríceps sobre la cabeza en polea": lib("triceps", "cable", ["triceps_long"], ["triceps"],
     "Con los brazos por encima de la cabeza se estira la cabeza larga del tríceps: la que más volumen da al brazo."),
-  "Extensión tríceps una mano (cuerda en polea)": lib("triceps", "cable", ["triceps"], [],
+  "Extensión de tríceps a una mano en polea": lib("triceps", "cable", ["triceps"], [],
     "Extensión hacia abajo a una mano: tríceps aislado, corrige diferencias entre brazos."),
   "Extensión tríceps polea agarre normal": lib("triceps", "cable", ["triceps"], [],
     "Extensión hacia abajo con barra o cuerda a dos manos: fácil de cargar."),
@@ -168,9 +160,9 @@ const EXERCISE_LIBRARY = {
     "Manos en un banco por detrás y bajar el cuerpo: tríceps con tu peso. Pies más lejos = más duro."),
 
   // Biceps
-  "Bíceps con cuerda": lib("biceps", "cable", ["biceps", "brachialis"], ["forearms"],
+  "Curl de bíceps en polea con cuerda": lib("biceps", "cable", ["biceps", "brachialis"], ["forearms"],
     "Curl en polea con cuerda (agarre neutro): bíceps y braquial, el que hace el brazo más grueso."),
-  "Bíceps máquina": lib("biceps", "machine", ["biceps"], ["brachialis"],
+  "Curl de bíceps en máquina": lib("biceps", "machine", ["biceps"], ["brachialis"],
     "Curl en máquina: bíceps aislado y estable, sin balanceos."),
   "Curl con mancuernas alterno": lib("biceps", "dumbbell", ["biceps"], ["brachialis", "forearms"],
     "Curl alternando brazos girando la muñeca: bíceps completo."),
@@ -192,7 +184,7 @@ const EXERCISE_LIBRARY = {
     "Martillo cruzando la mancuerna hacia el pecho contrario: braquial y antebrazo."),
 
   // Espalda - vertical
-  "Jalón triángulo": lib("vertical_pull", "cable", ["lats"], ["biceps", "upper_back"],
+  "Jalón al pecho con triángulo": lib("vertical_pull", "cable", ["lats"], ["biceps", "upper_back"],
     "Jalón con agarre estrecho neutro: mucho dorsal y recorrido largo."),
   "Jalón agarre supino": lib("vertical_pull", "cable", ["lats", "biceps"], ["upper_back"],
     "Palmas hacia ti: dorsal con más ayuda (y trabajo) del bíceps."),
@@ -212,7 +204,7 @@ const EXERCISE_LIBRARY = {
     "Remo guiado con palmas enfrentadas: espalda media y dorsal, cómodo para los hombros."),
   "Remo con mancuerna a una mano": lib("horizontal_pull", "dumbbell", ["lats", "upper_back"], ["rear_delt", "biceps"],
     "Apoyado en un banco, a una mano: mucho recorrido y dorsal, cada lado por su cuenta."),
-  "Remo sentado triángulo": lib("horizontal_pull", "cable", ["lats", "upper_back"], ["biceps", "rear_delt"],
+  "Remo sentado en polea con triángulo": lib("horizontal_pull", "cable", ["lats", "upper_back"], ["biceps", "rear_delt"],
     "Remo en polea baja con agarre estrecho: dorsal y centro de la espalda."),
   "Remo en polea baja agarre ancho": lib("horizontal_pull", "cable", ["upper_back", "rear_delt"], ["lats", "biceps"],
     "Con agarre ancho y codos abiertos: más centro de la espalda y hombro trasero que dorsal."),
@@ -220,11 +212,11 @@ const EXERCISE_LIBRARY = {
     "Inclinado con barra: mucha carga para toda la espalda; también trabaja la zona lumbar para aguantar la postura."),
 
   // Pierna - sentadilla
-  "Sentadilla en la hack": lib("squat", "machine", ["quads", "glutes"], ["adductors"],
+  "Sentadilla hack": lib("squat", "machine", ["quads", "glutes"], ["adductors"],
     "Sentadilla guiada con la espalda apoyada: mucho cuádriceps sin cargar la espalda."),
   "Perfect squat": lib("squat", "machine", ["quads", "glutes"], ["adductors"],
     "Sentadilla en máquina con recorrido en arco: espalda apoyada, mucho cuádriceps y glúteo sin cargar la columna."),
-  "Prensa (leg press)": lib("squat", "machine", ["quads", "glutes"], ["adductors", "hamstrings"],
+  "Prensa de piernas": lib("squat", "machine", ["quads", "glutes"], ["adductors", "hamstrings"],
     "Empujar la plataforma: mucho peso para pierna sin cargar la espalda. Pies altos = más glúteo; bajos = más cuádriceps."),
   "Sentadilla goblet": lib("squat", "dumbbell", ["quads", "glutes"], ["adductors", "abs"],
     "Sentadilla con una mancuerna en el pecho: ideal para aprender la técnica."),
@@ -278,23 +270,23 @@ const EXERCISE_LIBRARY = {
     "Patada atrás guiada: glúteo aislado y fácil de cargar."),
 
   // Pierna - maquinas de aislamiento
-  "Extensión de pierna": lib("knee_ext", "machine", ["quads"], [],
+  "Extensión de cuádriceps": lib("knee_ext", "machine", ["quads"], [],
     "Estirar las piernas sentado: cuádriceps aislado (sobre todo la zona encima de la rodilla)."),
-  "Seated leg curl": lib("knee_flex", "machine", ["hamstrings"], ["calves"],
+  "Curl femoral sentado": lib("knee_flex", "machine", ["hamstrings"], ["calves"],
     "Curl femoral sentado: parte de atrás del muslo, con el músculo más estirado que tumbado (mejor para crecer)."),
-  "Leg curl tumbado": lib("knee_flex", "machine", ["hamstrings"], ["calves"],
+  "Curl femoral tumbado": lib("knee_flex", "machine", ["hamstrings"], ["calves"],
     "Curl femoral tumbado: parte de atrás del muslo."),
-  Aductor: lib("adductor", "machine", ["adductors"], [],
+  "Aductores en máquina": lib("adductor", "machine", ["adductors"], [],
     "Cerrar las piernas en la máquina: interior del muslo."),
   "Aductor en polea": lib("adductor", "cable", ["adductors"], [],
     "Llevar la pierna hacia dentro con la polea en el tobillo: interior del muslo, pierna a pierna."),
-  Abductor: lib("abductor", "machine", ["glute_med"], ["glutes"],
+  "Abductores en máquina": lib("abductor", "machine", ["glute_med"], ["glutes"],
     "Abrir las piernas en la máquina: lateral del culo y cadera. Inclinarte hacia delante = más glúteo."),
   "Abductor en polea": lib("abductor", "cable", ["glute_med"], ["glutes"],
     "Llevar la pierna hacia fuera con la polea: glúteo medio, pierna a pierna."),
 
   // Gemelos
-  Gemelos: lib("calves", "machine", ["calves"], [],
+  "Elevación de talones en máquina": lib("calves", "machine", ["calves"], [],
     "Ponerse de puntillas con carga: pantorrilla. Baja del todo y aguanta arriba."),
   "Gemelo de pie en máquina": lib("calves", "machine", ["calves"], [],
     "De pie con las piernas rectas: trabaja más el gemelo (la parte visible)."),
@@ -328,10 +320,44 @@ const EXERCISE_LIBRARY = {
     "Sprints en cinta inclinada: mucho cardio y menos impacto que en llano."),
 };
 
+/** Nombres antiguos -> nombres actuales (unificados en octubre 2026). Se usan
+ * para migrar los datos guardados y para reconocer nombres viejos que
+ * lleguen de otros sitios (ligas, copias de seguridad antiguas). */
+const EXERCISE_RENAMES = {
+  "Pec deck": "Aperturas en máquina (pec deck)",
+  "Seated leg curl": "Curl femoral sentado",
+  "Leg curl tumbado": "Curl femoral tumbado",
+  "Shoulder press en máquina": "Press de hombro en máquina",
+  "Press pecho en máquina": "Press de pecho en máquina",
+  "Reverse cable fly": "Aperturas invertidas en polea",
+  "Reverse pec-deck": "Aperturas invertidas en máquina",
+  "Prensa (leg press)": "Prensa de piernas",
+  "Extensión de pierna": "Extensión de cuádriceps",
+  "Gemelos": "Elevación de talones en máquina",
+  "Aductor": "Aductores en máquina",
+  "Abductor": "Abductores en máquina",
+  "Sentadilla en la hack": "Sentadilla hack",
+  "Jalón triángulo": "Jalón al pecho con triángulo",
+  "Remo sentado triángulo": "Remo sentado en polea con triángulo",
+  "Bíceps con cuerda": "Curl de bíceps en polea con cuerda",
+  "Bíceps máquina": "Curl de bíceps en máquina",
+  "Elevación lateral (mancuerna ligera o cable)": "Elevaciones laterales",
+  "Extensión tríceps encima cabeza (cuerda en polea)": "Extensión de tríceps sobre la cabeza en polea",
+  "Extensión tríceps una mano (cuerda en polea)": "Extensión de tríceps a una mano en polea",
+  "Press militar mancuernas": "Press militar con mancuernas",
+  "Press inclinado mancuernas": "Press inclinado con mancuernas",
+  "Press banca mancuernas": "Press banca con mancuernas",
+};
+
+function canonicalExerciseName(name) {
+  const trimmed = (name || "").trim();
+  return EXERCISE_RENAMES[trimmed] || trimmed;
+}
+
 const LIBRARY_BY_NAME = new Map(Object.entries(EXERCISE_LIBRARY).map(([name, info]) => [name.trim().toLowerCase(), { name, ...info }]));
 
 function getExerciseInfo(name) {
-  return LIBRARY_BY_NAME.get((name || "").trim().toLowerCase()) || null;
+  return LIBRARY_BY_NAME.get(canonicalExerciseName(name).toLowerCase()) || null;
 }
 
 function musclesTech(ids) {
@@ -385,9 +411,9 @@ const BASE_WEIGHTS = {
   "Peso muerto rumano": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
   "Buenos días": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
   "Hip thrust con barra": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
-  "Sentadilla en la hack": { kind: "variable", label: "el carro de la hack", typical: "suele estar entre 20 y 50 kg" },
+  "Sentadilla hack": { kind: "variable", label: "el carro de la hack", typical: "suele estar entre 20 y 50 kg" },
   "Perfect squat": { kind: "variable", label: "el carro de la perfect squat", typical: "suele estar entre 15 y 40 kg" },
-  "Prensa (leg press)": { kind: "variable", label: "el carro de la prensa", typical: "suele estar entre 30 y 80 kg" },
+  "Prensa de piernas": { kind: "variable", label: "el carro de la prensa", typical: "suele estar entre 30 y 80 kg" },
   "Hip thrust en máquina": { kind: "variable", label: "el brazo de la máquina", typical: "depende mucho del modelo" },
   "Curl con barra Z": { kind: "variable", label: "la barra Z", typical: "suele estar entre 7 y 12 kg" },
   "Press francés": { kind: "variable", label: "la barra Z", typical: "suele estar entre 7 y 12 kg" },
@@ -398,7 +424,7 @@ const BASE_WEIGHTS = {
 const BASE_BY_NAME = new Map(Object.entries(BASE_WEIGHTS).map(([n, b]) => [n.trim().toLowerCase(), b]));
 
 function baseKey(name) {
-  return (name || "").trim().toLowerCase();
+  return canonicalExerciseName(name).toLowerCase();
 }
 
 function baseInfo(name) {
@@ -524,14 +550,14 @@ function programBonus(e, ctx) {
  * estan en el catalogo. ctx: { goal, focus, place, dayNames }. */
 function alternativesForExercise(exercise, ctx = {}) {
   const current = getExerciseInfo(exercise.name);
-  const selfKey = (exercise.name || "").trim().toLowerCase();
+  const selfKey = canonicalExerciseName(exercise.name).toLowerCase();
   const inDay = new Set((ctx.dayNames || []).map((n) => n.trim().toLowerCase()));
   const bonus = (e) => programBonus(e, ctx);
 
   let ranked = [];
   if (current) {
     ranked = [...LIBRARY_BY_NAME.values()]
-      .filter((e) => e.name.toLowerCase() !== selfKey && !e.alias)
+      .filter((e) => e.name.toLowerCase() !== selfKey)
       .filter((e) => e.group === current.group || e.primary.some((m) => current.primary.includes(m)))
       .map((e) => {
         const sameGroup = e.group === current.group;
@@ -557,6 +583,8 @@ function alternativesForExercise(exercise, ctx = {}) {
 }
 
 window.getExerciseInfo = getExerciseInfo;
+window.canonicalExerciseName = canonicalExerciseName;
+window.EXERCISE_RENAMES = EXERCISE_RENAMES;
 window.musclesBoxHtml = musclesBoxHtml;
 window.zonesForExercises = zonesForExercises;
 window.alternativesForExercise = alternativesForExercise;
