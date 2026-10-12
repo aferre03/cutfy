@@ -14,16 +14,16 @@ const TUTORIAL_STEPS = [
     `,
   },
   {
-    view: "routine",
+    view: "routineEdit",
     title: "📋 Primero, tu rutina",
     body: `
-      <p>En <strong>☰ → Rutina</strong> eliges:</p>
+      <p>En <strong>☰ → Editar rutina</strong> eliges:</p>
       <ul>
         <li><strong>Objetivo:</strong> qué buscas (músculo, fuerza, definirte…).</li>
         <li><strong>Enfoque:</strong> si quieres priorizar una zona (glúteo, brazos…).</li>
         <li><strong>Nivel</strong> y <strong>dónde</strong> entrenas (gimnasio o casa).</li>
       </ul>
-      <p>¿No sabes qué poner? <strong>Atlético + Principiante</strong> es un buen comienzo. Lo puedes cambiar cuando quieras.</p>
+      <p>¿No sabes qué poner? <strong>Atlético + Principiante</strong> es un buen comienzo. Dale a <strong>Guardar</strong> para aplicarlo. En <strong>☰ → Mi rutina</strong> ves cómo queda tu semana.</p>
     `,
   },
   {

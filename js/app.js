@@ -7,7 +7,8 @@ const TABS = [
   { id: "nutrition", label: "Nutrición", icon: "🍽️" },
   { id: "weight", label: "Peso", icon: "⚖️" },
   { id: "league", label: "Liga", icon: "🏆" },
-  { id: "routine", label: "Rutina", icon: "📋" },
+  { id: "routine", label: "Mi rutina", icon: "📋" },
+  { id: "routineEdit", label: "Editar rutina", icon: "🛠️" },
   { id: "settings", label: "Ajustes", icon: "⚙️" },
 ];
 
@@ -15,7 +16,7 @@ const TABS = [
 // grande = rediseno; mediano = algo nuevo; pequeno = arreglos. Tiene que
 // coincidir con CACHE_NAME en service-worker.js (se cambian los dos en cada
 // publicacion, para que los moviles descarguen la version nueva).
-const APP_VERSION = "v2.4.0";
+const APP_VERSION = "v2.5.0";
 
 const appState = { view: "workout" };
 
@@ -87,6 +88,11 @@ async function maybeShowRestDayNotice() {
  * pantalla principal de esa seccion, aunque se estuviera dentro de un
  * sub-detalle (una serie, un dia del historial...). */
 async function switchToView(viewId) {
+  // Saliendo de Editar rutina con cambios sin guardar: se pregunta.
+  if (appState.view === "routineEdit" && viewId !== "routineEdit") {
+    if (isRoutineEditDirty() && !confirm("No has guardado los cambios de tu rutina. ¿Seguro que quieres salir sin guardar?")) return;
+    resetRoutineEdit();
+  }
   minimizeRestTimer();
   appState.view = viewId;
   workoutState.activeExerciseId = null;
@@ -138,7 +144,8 @@ const VIEW_RENDERERS = {
   nutrition: renderNutritionView,
   weight: renderWeightView,
   league: renderLeagueView,
-  routine: renderRoutineView,
+  routine: renderMyRoutineView,
+  routineEdit: renderRoutineEditView,
   settings: renderSettingsView,
 };
 

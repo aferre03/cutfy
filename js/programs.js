@@ -37,6 +37,68 @@ const SPLITS = {
   6: ["push", "pull", "leg", "push", "pull", "leg"],
 };
 
+/** Repartos que mejoran el general segun el programa (el nivel manda sobre
+ * el enfoque, y el enfoque sobre el objetivo). Lo que no aparece aqui usa
+ * SPLITS. */
+const BEGINNER_SPLITS = { 3: ["full_a", "full_b", "full_a"] };
+const FOCUS_SPLITS = {
+  // Gluteo: 3-4 dias de pierna/gluteo y el tren superior 2.
+  glutes: {
+    3: ["lower", "upper", "leg"],
+    4: ["lower", "upper", "leg", "upper"],
+    5: ["lower", "upper", "leg", "upper", "full_b"],
+    6: ["lower", "upper", "leg", "upper", "lower", "full_b"],
+  },
+  arms: { 3: ["upper", "lower", "upper"], 5: ["push", "pull", "leg", "upper", "full_a"] },
+  shoulders_chest: { 3: ["upper", "lower", "upper"] },
+  back: { 3: ["upper", "lower", "upper"] },
+};
+const GOAL_SPLITS = {
+  strength: { 3: ["full_a", "full_b", "full_a"], 5: ["upper", "lower", "push", "pull", "leg"] },
+  conditioning: { 3: ["full_a", "full_b", "full_a"], 4: ["upper", "lower", "full_a", "full_b"] },
+};
+
+/** Reparto de la semana para un programa y unos dias. */
+function splitFor(t, n) {
+  return (
+    (t.level === "beginner" && BEGINNER_SPLITS[n]) ||
+    FOCUS_SPLITS[t.focus]?.[n] ||
+    GOAL_SPLITS[t.goal]?.[n] ||
+    SPLITS[n] ||
+    SPLITS[3]
+  );
+}
+
+/** Por que ese reparto (o null si es el general). */
+function splitReason(t, n) {
+  if (t.level === "beginner" && BEGINNER_SPLITS[n]) {
+    return "Para empezar, cuerpo completo 3 días: repites cada ejercicio más a menudo y aprendes antes la técnica.";
+  }
+  if (FOCUS_SPLITS[t.focus]?.[n]) {
+    return t.focus === "glutes"
+      ? "Con enfoque glúteo hay más días de pierna y glúteo que de tren superior."
+      : "Con tu enfoque hay más días de tren superior.";
+  }
+  if (GOAL_SPLITS[t.goal]?.[n]) {
+    return t.goal === "strength"
+      ? "Para fuerza, los básicos (sentadilla, banca, peso muerto) se practican más veces por semana."
+      : "Más días de cuerpo completo: cada sesión mueve más músculo y gasta más.";
+  }
+  return null;
+}
+
+/** Dias por semana recomendados segun el nivel. */
+const RECOMMENDED_DAYS = {
+  beginner: [2, 4],
+  intermediate: [3, 5],
+  advanced: [4, 6],
+};
+
+function isRecommendedDays(t, n) {
+  const [min, max] = RECOMMENDED_DAYS[t.level] || [3, 5];
+  return n >= min && n <= max;
+}
+
 const SLOT_LABELS = {
   push: "Push",
   pull: "Pull",
@@ -46,6 +108,13 @@ const SLOT_LABELS = {
   full_a: "Full Body A",
   full_b: "Full Body B",
 };
+
+/** Nombres de los dias de pierna cuando el enfoque es gluteo. */
+const GLUTE_SLOT_LABELS = { leg: "Pierna y glúteo", lower: "Glúteo" };
+
+function slotLabelFor(t, slot) {
+  return (t.focus === "glutes" && GLUTE_SLOT_LABELS[slot]) || SLOT_LABELS[slot];
+}
 
 const TRAINING_GOALS = {
   athletic: {
@@ -310,7 +379,7 @@ async function ensureProgramDays(t) {
   for (const slot of SLOT_ORDER) {
     if (days.some((d) => d.program === key && d.slot === slot)) continue;
     const dayId = key === DEFAULT_PROGRAM && ["push", "pull", "leg"].includes(slot) ? slot : `${key}|${slot}`;
-    await DB.put("days", { id: dayId, name: SLOT_LABELS[slot], order: SLOT_ORDER.indexOf(slot), program: key, slot });
+    await DB.put("days", { id: dayId, name: slotLabelFor(t, slot), order: SLOT_ORDER.indexOf(slot), program: key, slot });
     const exercises =
       key === DEFAULT_PROGRAM && ["push", "pull", "leg"].includes(slot) ? seedDayTemplate(slot) : buildDayTemplate(slot, t);
     for (let i = 0; i < exercises.length; i++) {
@@ -378,7 +447,7 @@ async function computeTodayPlan() {
   const training = settings.training;
   const program = programKey(training);
   const { daysPerWeek } = training;
-  const split = SPLITS[daysPerWeek] || SPLITS[3];
+  const split = splitFor(training, daysPerWeek);
   const today = todayISO();
   const weekStart = weekStartISO(today);
   const exerciseDay = new Map(exercises.map((e) => [e.id, e.dayId]));
@@ -434,11 +503,26 @@ async function computeTodayPlan() {
     dayNumber: trainedToday ? doneCount : doneCount + 1,
     nextDayId: nextAvailable(trainedToday || status === "override" ? remaining : remaining.slice(1)),
     weekQuestionPending: training.weekAsked !== weekStart,
+    routineDayIds: routineDayIds(training, daysPerWeek),
   };
 }
 
-function splitDescription(n) {
-  return (SPLITS[n] || []).map((slot) => SLOT_LABELS[slot]).join(" · ");
+/** Dias que forman la rutina de esta semana (los del reparto, sin repetir)
+ * mas los que haya creado cada uno a mano (sin hueco en el reparto). */
+function routineDayIds(t, n) {
+  const key = programKey(t);
+  const ids = [...new Set(splitFor(t, n).map((slot) => dayIdForSlot(key, slot)).filter(Boolean))];
+  const custom = getDays().filter((d) => d.program === key && !d.slot).map((d) => d.id);
+  return [...ids, ...custom];
+}
+
+/** "Upper · Lower · Full Body A" para un programa y unos dias (con los
+ * nombres reales de sus dias si ya existen). */
+function splitDescription(t, n) {
+  const key = programKey(t);
+  return splitFor(t, n)
+    .map((slot) => getDays().find((d) => d.program === key && d.slot === slot)?.name || slotLabelFor(t, slot))
+    .join(" · ");
 }
 
 window.TRAINING_GOALS = TRAINING_GOALS;
@@ -449,6 +533,11 @@ window.SPLITS = SPLITS;
 window.ensureProgramDays = ensureProgramDays;
 window.computeTodayPlan = computeTodayPlan;
 window.splitDescription = splitDescription;
+window.splitFor = splitFor;
+window.routineDayIds = routineDayIds;
+window.splitReason = splitReason;
+window.isRecommendedDays = isRecommendedDays;
+window.RECOMMENDED_DAYS = RECOMMENDED_DAYS;
 window.weekStartISO = weekStartISO;
 window.programKey = programKey;
 window.programLabel = programLabel;

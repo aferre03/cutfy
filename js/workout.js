@@ -45,11 +45,11 @@ function openChangeDaySheet(plan, onChanged) {
       <div class="sheet-title">¿Qué día quieres hacer hoy?</div>
       <p class="hint">El resto de la semana se reorganiza solo con lo que ya hayas hecho.</p>
       <div class="sheet-options">
-        ${getActiveDays()
+        ${[...new Set([...plan.routineDayIds, plan.dayId].filter(Boolean))]
           .map(
-            (d) =>
-              `<button class="secondary-btn burger-item ${d.id === plan.dayId ? "active" : ""}" data-day-id="${d.id}">${escapeHtml(
-                d.name
+            (id) =>
+              `<button class="secondary-btn burger-item ${id === plan.dayId ? "active" : ""}" data-day-id="${id}">${escapeHtml(
+                dayLabel(id)
               )}</button>`
           )
           .join("")}
@@ -88,16 +88,28 @@ async function saveDaysThisWeek(n, weekStart) {
 }
 
 function weekDaysChipsHtml(plan) {
+  return daysPerWeekPickerHtml(plan.training, plan.daysPerWeek, "data-week-days");
+}
+
+/** Botones 1-6 dias (★ = recomendados para tu nivel), el reparto y por que. */
+function daysPerWeekPickerHtml(training, current, attr) {
+  const [min, max] = RECOMMENDED_DAYS[training.level];
+  const reason = splitReason(training, current);
   return `
     <div class="choice-row">
       ${[1, 2, 3, 4, 5, 6]
         .map(
           (n) =>
-            `<button class="choice-chip ${n === plan.daysPerWeek ? "active" : ""}" data-week-days="${n}">${n}</button>`
+            `<button class="choice-chip ${n === current ? "active" : ""} ${
+              isRecommendedDays(training, n) ? "recommended" : ""
+            }" ${attr}="${n}">${n}</button>`
         )
         .join("")}
     </div>
-    <p class="hint">${plan.daysPerWeek} ${plan.daysPerWeek === 1 ? "día" : "días"}: ${splitDescription(plan.daysPerWeek)}</p>
+    <p class="hint">★ = recomendado para tu nivel (${min}-${max} días). <strong>${current} ${current === 1 ? "día" : "días"}:</strong> ${splitDescription(
+    training,
+    current
+  )}${reason ? `. ${reason}` : ""}</p>
   `;
 }
 
@@ -219,7 +231,7 @@ async function renderWorkoutView(container) {
       exercises.length
         ? `<ul class="exercise-list">${rows.join("")}</ul>`
         : plan.dayId
-        ? `<p class="hint">Este día no tiene ejercicios. Añádelos en ☰ → Rutina.</p>`
+        ? `<p class="hint">Este día no tiene ejercicios. Añádelos en ☰ → Editar rutina → Ejercicios.</p>`
         : ""
     }
   `;
