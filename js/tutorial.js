@@ -45,6 +45,7 @@ const TUTORIAL_STEPS = [
       <ul>
         <li>Cada lunes te pregunta <strong>cuántos días vas a poder ir</strong> esa semana.</li>
         <li><strong>🔀 Cambiar día</strong> te deja hacer hoy otro día de tu rutina.</li>
+        <li><strong>🏃 He hecho cardio</strong>: apunta cinta, bici, elíptica, caminar… con su velocidad, inclinación o kcal. No cuenta como día de entreno: un día de descanso con cardio sigue siendo descanso.</li>
         <li><strong>⏱️ ¿Tienes menos tiempo?</strong> Dile cuánto tienes y te propone una versión más corta. Lo que no hagas se guarda y otro día te pregunta si quieres recuperarlo (opcional).</li>
         <li><strong>🔄</strong> cambia un ejercicio por otro parecido (si la máquina está ocupada, por ejemplo): te los ordena del más parecido al menos.</li>
         <li><strong>Toca un ejercicio</strong> para apuntar tus series.</li>

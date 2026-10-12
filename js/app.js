@@ -17,7 +17,7 @@ const TABS = [
 // grande = rediseno; mediano = algo nuevo; pequeno = arreglos. Tiene que
 // coincidir con CACHE_NAME en service-worker.js (se cambian los dos en cada
 // publicacion, para que los moviles descarguen la version nueva).
-const APP_VERSION = "v2.9.1";
+const APP_VERSION = "v2.10.0";
 
 const appState = { view: "workout" };
 
@@ -39,7 +39,6 @@ async function init() {
   // no se pisen las hojas. Si se entra con una invitacion a una liga, el
   // tutorial se ofrece la proxima vez.
   const afterIntro = () => {
-    maybeShowRestDayNotice();
     checkNudges();
   };
   if (openedFromInvite) afterIntro();
@@ -48,44 +47,6 @@ async function init() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("service-worker.js").catch(() => {});
   }
-}
-
-const STREAK_REST_AFTER = 3;
-
-/** Dias seguidos con alguna serie registrada que terminan ayer (hoy aun no
- * se ha entrenado). Usa el mismo formato de fecha que guardan las series. */
-function trainingStreakUntilYesterday(trainedDates) {
-  const dayISO = (daysAgo) => new Date(Date.now() - daysAgo * 86400000).toISOString().slice(0, 10);
-  if (trainedDates.has(dayISO(0))) return 0;
-  let streak = 0;
-  while (trainedDates.has(dayISO(streak + 1))) streak++;
-  return streak;
-}
-
-/** Al abrir la app despues de 3+ dias seguidos entrenando, recomienda
- * descansar. Sale como mucho una vez al dia y no si hoy ya se ha entrenado. */
-async function maybeShowRestDayNotice() {
-  const settings = await DB.get("settings", "main");
-  const today = todayISO();
-  if (settings.restNoticeDate === today) return;
-  // En ciclo seguido el descanso lo marca tu ritmo (entreno X, descanso Y).
-  if (settings.training?.schedule === "cycle") return;
-
-  const sets = await DB.getAll("sets");
-  const streak = trainingStreakUntilYesterday(new Set(sets.map((s) => s.date)));
-  if (streak < STREAK_REST_AFTER) return;
-
-  settings.restNoticeDate = today;
-  await DB.put("settings", settings);
-
-  const overlay = openSheetOverlay(`
-    <div class="sheet">
-      <div class="sheet-title">😮‍💨 Ya van ${streak} días seguidos</div>
-      <p class="hint">Hoy toca descanso o algo de cardio suave (caminar, bici, nadar...). El músculo crece mientras descansas, no mientras entrenas.</p>
-      <button class="primary-btn" id="rest-notice-ok">Entendido</button>
-    </div>
-  `);
-  overlay.querySelector("#rest-notice-ok").addEventListener("click", () => overlay.remove());
 }
 
 /** Cambia a otra seccion desde el menu hamburguesa - siempre lleva a la

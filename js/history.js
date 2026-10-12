@@ -45,10 +45,11 @@ async function deleteHistoryDate(date) {
 }
 
 async function renderHistoryView(container) {
-  const [sets, exercises, sessions] = await Promise.all([
+  const [sets, exercises, sessions, cardio] = await Promise.all([
     DB.getAll("sets"),
     DB.getAll("exercises"),
     DB.getAll("sessions"),
+    DB.getAll("cardio"),
   ]);
 
   const sessionByDate = new Map(sessions.map((s) => [s.date, s]));
@@ -57,24 +58,53 @@ async function renderHistoryView(container) {
     if (!byDate.has(s.date)) byDate.set(s.date, []);
     byDate.get(s.date).push(s);
   }
-  const dates = Array.from(byDate.keys()).sort((a, b) => b.localeCompare(a));
+  const cardioByDate = new Map();
+  for (const c of cardio) {
+    if (!cardioByDate.has(c.date)) cardioByDate.set(c.date, []);
+    cardioByDate.get(c.date).push(c);
+  }
+  const dates = [...new Set([...byDate.keys(), ...cardioByDate.keys()])].sort((a, b) => b.localeCompare(a));
 
   if (historyState.openDate && byDate.has(historyState.openDate)) {
     const date = historyState.openDate;
     const summary = summarizeDay(date, byDate.get(date), exercises, sessionByDate);
-    renderHistoryDetail(container, date, summary);
+    renderHistoryDetail(container, date, summary, cardioByDate.get(date) || []);
     return;
   }
 
+  const cardioLines = (date) =>
+    (cardioByDate.get(date) || [])
+      .map(
+        (c) => `
+        <div class="history-cardio">
+          <span>${escapeHtml(cardioSummary(c))}</span>
+          <button class="row-icon-btn" data-delete-cardio="${c.id}" title="Borrar cardio">🗑️</button>
+        </div>`
+      )
+      .join("");
+
   const cards = dates
     .map((date) => {
+      if (!byDate.has(date)) {
+        // Dia solo de cardio (descanso activo).
+        return `
+          <div class="history-day history-day-cardio">
+            <div class="history-day-main">
+              <div class="history-day-label">🏃 Cardio</div>
+              <div class="history-day-date">${formatDateLabel(date)}</div>
+              ${cardioLines(date)}
+            </div>
+          </div>
+        `;
+      }
       const { dayId, session, percent } = summarizeDay(date, byDate.get(date), exercises, sessionByDate);
+      const hasCardio = cardioByDate.has(date);
       return `
         <div class="history-day" data-date="${date}">
           <div class="history-day-main">
             <div class="history-day-label">${dayLabel(dayId)}${
         session ? ' <span class="history-done-badge">✅</span>' : ""
-      }</div>
+      }${hasCardio ? ' <span class="hint">+ 🏃 cardio</span>' : ""}</div>
             <div class="history-day-date">${formatDateLabel(date)}</div>
           </div>
           <div class="history-day-actions">
@@ -89,7 +119,10 @@ async function renderHistoryView(container) {
   container.innerHTML = `
     <div class="history-view">
       <h2 class="section-title">Historial</h2>
-      <button class="secondary-btn" id="add-day-btn">+ Añadir día</button>
+      <div class="today-actions history-top-actions">
+        <button class="secondary-btn" id="add-day-btn">+ Añadir día</button>
+        <button class="secondary-btn" id="add-cardio-btn">🏃 Añadir cardio</button>
+      </div>
       ${
         dates.length === 0
           ? `<p class="hint">Aún no hay entrenos registrados. En cuanto guardes tu primera serie aparecerá aquí.</p>`
@@ -100,6 +133,15 @@ async function renderHistoryView(container) {
 
   document.getElementById("add-day-btn").addEventListener("click", () => {
     openAddDaySheet(container);
+  });
+  document.getElementById("add-cardio-btn").addEventListener("click", () => openCardioSheet(() => renderHistoryView(container)));
+  container.querySelectorAll("[data-delete-cardio]").forEach((btn) => {
+    btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      if (!confirm("¿Borrar este cardio?")) return;
+      await DB.delete("cardio", Number(btn.dataset.deleteCardio));
+      renderHistoryView(container);
+    });
   });
 
   container.querySelectorAll(".history-day[data-date]").forEach((card) => {
@@ -121,7 +163,7 @@ async function renderHistoryView(container) {
   });
 }
 
-function renderHistoryDetail(container, date, summary) {
+function renderHistoryDetail(container, date, summary, cardio = []) {
   const { dayId, session, percent, planExercises, byExercise, exercises } = summary;
   const exById = new Map(exercises.map((e) => [e.id, e]));
 
@@ -194,6 +236,15 @@ function renderHistoryDetail(container, date, summary) {
       ${doneGroups.length > 1 ? `<p class="hint">En el orden en que los hiciste.</p>` : ""}
       ${doneRows}
       ${notDoneRows}
+      ${
+        cardio.length
+          ? `<div class="history-exercise"><div class="history-exercise-name">🏃 Cardio</div>${cardio
+              .map(
+                (c) => `<div class="history-set-row"><div class="history-set-text">${escapeHtml(cardioSummary(c))}</div><div class="history-set-actions"><button class="row-icon-btn" data-delete-cardio="${c.id}" title="Borrar">🗑️</button></div></div>`
+              )
+              .join("")}</div>`
+          : ""
+      }
       <button class="secondary-btn" id="history-delete-day">🗑️ Borrar este día</button>
     </div>
   `;
@@ -201,6 +252,14 @@ function renderHistoryDetail(container, date, summary) {
   document.getElementById("history-back").addEventListener("click", () => {
     historyState.openDate = null;
     renderHistoryView(container);
+  });
+
+  container.querySelectorAll("[data-delete-cardio]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      if (!confirm("¿Borrar este cardio?")) return;
+      await DB.delete("cardio", Number(btn.dataset.deleteCardio));
+      renderHistoryView(container);
+    });
   });
 
   document.getElementById("history-delete-day").addEventListener("click", async () => {

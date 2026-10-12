@@ -192,6 +192,9 @@ const TRAINING_PLACES = {
 
 const COMEBACK_DAYS = 21;
 
+/** Dias seguidos entrenando tras los que se sugiere descansar (por semanas). */
+const STREAK_REST_DAYS = 3;
+
 /** Series maximas que genera un dia (sin contar el HIIT ni el ajuste semanal). */
 const SESSION_SETS_CAP = 26;
 
@@ -673,7 +676,14 @@ async function computeTodayPlan() {
     let restSoFar = 0;
     while (restSoFar < 30 && !trainedSet.has(dayISO(restSoFar + 1))) restSoFar++;
     let streakBefore = 0;
-    while (streakBefore < 30 && trainedSet.has(dayISO(restSoFar + 1 + streakBefore))) streakBefore++;
+    // Si un dia que tocaba descanso se entreno igualmente, la cuenta de dias
+    // seguidos empieza ese dia (no se insiste justo despues).
+    const ignoredFrom = settings.restIgnoredDate || "";
+    while (streakBefore < 30) {
+      const d = dayISO(restSoFar + 1 + streakBefore);
+      if (!trainedSet.has(d) || d < ignoredFrom) break;
+      streakBefore++;
+    }
     const cycleTrain = training.cycleTrain || 3;
     const cycleRest = training.cycleRest || 1;
     const restDay = streakBefore >= cycleTrain && restSoFar < cycleRest;
@@ -717,6 +727,18 @@ async function computeTodayPlan() {
     };
   }
 
+  // Por semanas: tras 3 dias seguidos entrenando se sugiere descanso (sin
+  // bloquear). Si ese dia se entrena igualmente, la cuenta empieza ahi.
+  const pastTrained = new Set(sets.filter((s) => s.date < today).map((s) => s.date));
+  const ignoredFrom = settings.restIgnoredDate || "";
+  let streak = 0;
+  while (streak < 30) {
+    const d = new Date(Date.now() - (streak + 1) * 86400000).toISOString().slice(0, 10);
+    if (!pastTrained.has(d) || d < ignoredFrom) break;
+    streak++;
+  }
+  const restSuggested = !trainedToday && !override && streak >= STREAK_REST_DAYS;
+
   let dayId = null;
   let status;
   if (override) {
@@ -743,6 +765,8 @@ async function computeTodayPlan() {
     dayId,
     // El dia que tocaria sin el cambio manual (para "lo que toca hoy").
     scheduledDayId: trainedToday ? todayDayId : nextAvailable(remaining),
+    restSuggested,
+    streak,
     status,
     trainedToday,
     comeback: comebackActive(training),

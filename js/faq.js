@@ -94,6 +94,14 @@ const FAQ_SECTIONS = [
         a: "Después, o mejor en otro momento o en los días de descanso: si lo haces antes, llegas cansado a las pesas y rindes menos. Caminar a diario es de lo mejor para la salud y para gastar más sin afectar al entreno.",
       },
       {
+        q: "¿Hago cardio si estoy en volumen?",
+        a: "Sí: el cardio suave o moderado (2-3 veces por semana, 20-30 min) es sano y no frena el músculo. Evita mucho HIIT, que cansa las piernas, y come un poco más para compensar lo que gastas. En definición, el cardio ayuda a gastar más; lo que mejor conserva la fuerza es lo suave (caminar, bici, elíptica).",
+      },
+      {
+        q: "¿El cardio cuenta como día de entreno?",
+        a: "No: un día de descanso con cardio sigue siendo descanso. Apúntalo con 🏃 He hecho cardio (en Entreno de hoy o en Historial) con su tipo, duración, velocidad, inclinación, kcal... y no rompe tu descanso ni la cuenta de días seguidos.",
+      },
+      {
         q: "¿Y los abdominales?",
         a: "Ya trabajan estabilizando en los ejercicios pesados. Si quieres más, añade 2-3 series de un ejercicio de abdomen al final de algún día (el objetivo Tonificación ya los incluye). Que se marquen depende sobre todo de la grasa corporal, es decir, de la dieta.",
       },

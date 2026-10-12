@@ -24,6 +24,12 @@ async function getDayExercises(dayId) {
 async function updateDayCycleBookkeeping(dayId, today) {
   const settings = await DB.get("settings", "main");
   let changed = false;
+  // Entrenar un dia en el que se sugeria descanso: la cuenta de dias
+  // seguidos empieza hoy (no se vuelve a insistir manana).
+  if (settings.restSuggestedDate === today && settings.restIgnoredDate !== today) {
+    settings.restIgnoredDate = today;
+    changed = true;
+  }
   if (settings.suggestedDayOverride === dayId) {
     settings.suggestedDayOverride = null;
     changed = true;
@@ -140,7 +146,7 @@ function openWeekDaysSheet(plan, onChanged) {
   });
 }
 
-function todayHeroHtml(plan, zones = [], showFinish = false, time = null) {
+function todayHeroHtml(plan, zones = [], showFinish = false, time = null, cardioToday = []) {
   const goalText = programLabel(plan.training);
   const dayText =
     plan.cycle
@@ -180,6 +186,11 @@ function todayHeroHtml(plan, zones = [], showFinish = false, time = null) {
           : ""
       }
       ${
+        plan.restSuggested
+          ? `<div class="rest-hint">😮‍💨 Llevas ${plan.streak} días seguidos entrenando: hoy mejor <strong>descanso o cardio suave</strong>. Si entrenas igualmente no pasa nada, y la cuenta empieza de nuevo.</div>`
+          : ""
+      }
+      ${
         plan.comeback
           ? `<div class="today-zones">🔁 Modo vuelta: una serie menos por ejercicio hasta el ${formatDateLabel(plan.training.comebackUntil)}</div>`
           : ""
@@ -198,6 +209,8 @@ function todayHeroHtml(plan, zones = [], showFinish = false, time = null) {
           : ""
       }
       ${showFinish ? `<button class="primary-btn finish-day-btn" id="finish-day-btn">✅ Hemos terminado</button>` : ""}
+      ${cardioToday.length ? `<div class="today-zones">${cardioToday.map((c) => cardioSummary(c)).join("<br>")}</div>` : ""}
+      <button class="link-btn cardio-link" id="cardio-btn">🏃 He hecho cardio</button>
       ${
         plan.status === "restDay" && plan.scheduledDayId
           ? `<button class="primary-btn finish-day-btn" id="train-anyway-btn">💪 Entrenar igualmente (${escapeHtml(dayLabel(plan.scheduledDayId))})</button>`
@@ -212,9 +225,16 @@ async function renderWorkoutView(container) {
     return renderLogSetScreen(container, workoutState.activeExerciseId);
   }
 
-  const plan = await computeTodayPlan();
   const today = todayISO();
+  const plan = await computeTodayPlan();
+  // Se apunta que hoy se ha sugerido descanso (si luego se entrena, la cuenta
+  // de dias seguidos empieza hoy; ver updateDayCycleBookkeeping).
+  if ((plan.restSuggested || plan.status === "restDay") && plan.settings.restSuggestedDate !== today) {
+    plan.settings.restSuggestedDate = today;
+    await DB.put("settings", plan.settings);
+  }
   const exercises = plan.dayId ? await getDayExercises(plan.dayId) : [];
+  const cardioToday = await DB.getByIndex("cardio", "byDate", today);
 
   // Series de hoy de cada ejercicio: las suyas + ajuste semanal (o menos en
   // modo vuelta), y encima el recorte por tiempo / pendientes sumados.
@@ -290,7 +310,8 @@ async function renderWorkoutView(container) {
       plan,
       zonesForExercises(exercises.map((ex) => effectiveExercise(ex).name)),
       exercises.length > 0 && plan.status !== "finished",
-      exercises.length && plan.status !== "finished" ? { minutes, version: session?.sets ? session.minutes : null } : null
+      exercises.length && plan.status !== "finished" ? { minutes, version: session?.sets ? session.minutes : null } : null,
+      cardioToday
     )}
     ${plan.status === "finished" ? "" : pendingCardHtml(plan.settings, items)}
     ${
@@ -317,6 +338,7 @@ async function renderWorkoutView(container) {
   document.getElementById("week-days-btn").addEventListener("click", () =>
     plan.cycle ? switchToView("routine") : openWeekDaysSheet(plan, rerender)
   );
+  document.getElementById("cardio-btn").addEventListener("click", () => openCardioSheet(rerender));
   const trainAnyway = document.getElementById("train-anyway-btn");
   if (trainAnyway) {
     trainAnyway.addEventListener("click", async () => {
