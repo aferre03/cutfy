@@ -1062,3 +1062,6 @@ body {
 .choice-item { padding: 0.5rem 0.75rem; }
 .week-card { padding: 0.75rem 0.9rem 0.2rem; }
 .topbar { padding-top: calc(0.55rem + var(--safe-top)); padding-bottom: 0.55rem; }
+.equip-row { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
+.equip-row .secondary-btn { width: auto; margin: 0; padding: 0.45rem 0.8rem; font-size: 0.85rem; }
+.weight-notice { background: var(--panel); border: 1px dashed var(--border); border-radius: 10px; padding: 0.55rem 0.7rem; margin: 0 0 0.7rem; font-size: 0.84rem; line-height: 1.45; color: var(--muted); }

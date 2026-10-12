@@ -27,8 +27,30 @@ function statusColorPickerHtml(kind, label, settings) {
   `;
 }
 
+/** Barras y maquinas de tus rutinas (las que tienen un peso que se suma a
+ * los discos) con lo que pesan ahora: estandar, el tuyo o solo para hoy. */
+async function equipmentSettingsRows(settings) {
+  const exercises = await DB.getAll("exercises");
+  const names = [...new Set(exercises.map((e) => canonicalExerciseName(e.name)))].filter((n) => baseInfo(n));
+  const today = todayISO();
+  const fmt = (kg) => kg.toLocaleString("es-ES");
+  return names.sort((a, b) => a.localeCompare(b, "es")).map((name) => {
+    const key = name.toLowerCase();
+    const info = baseInfo(name);
+    const todayKg = settings.equipmentBaseToday?.date === today ? settings.equipmentBaseToday.values?.[key] : undefined;
+    const mine = settings.equipmentBase?.[key];
+    let value;
+    if (typeof todayKg === "number") value = `Hoy: ${fmt(todayKg)} kg (solo esta sesión)`;
+    else if (typeof mine === "number") value = `${fmt(mine)} kg (el tuyo)`;
+    else if (info.kind === "standard") value = `${fmt(info.kg)} kg (estándar)`;
+    else value = "Solo cuentan los discos (no sabemos lo que pesa)";
+    return { name, value };
+  });
+}
+
 async function renderSettingsView(container) {
   const settings = await DB.get("settings", "main");
+  const equipmentRows = await equipmentSettingsRows(settings);
 
   container.innerHTML = `
     <div class="theme-section">
@@ -59,6 +81,12 @@ async function renderSettingsView(container) {
       <p class="hint">Para ver de un vistazo cómo vas: el color de lo que está <strong>en curso</strong> (ya has empezado) y de lo que está <strong>terminado</strong>.</p>
       ${statusColorPickerHtml("live", "🟠 En curso", settings)}
       ${statusColorPickerHtml("done", "🟢 Terminado", settings)}
+    </div>
+
+    <div class="theme-section">
+      <h2 class="section-title">⚖️ Barras y máquinas</h2>
+      <p class="hint">Lo que pesa la barra o el carro de la máquina se suma a los discos que apuntas. Cámbialo si tu gimnasio es distinto, para siempre o solo para hoy.</p>
+      ${equipmentRows.length ? equipmentRows.map((r) => `<div class="equip-row"><div><div class="alt-name">${escapeHtml(r.name)}</div><div class="hint">${r.value}</div></div><button class="secondary-btn" data-equip="${escapeHtml(r.name)}">Cambiar</button></div>`).join("") : `<p class="hint">Tu rutina no tiene ejercicios con barra o máquina de cargar discos.</p>`}
     </div>
 
     <div class="theme-section">
@@ -108,6 +136,11 @@ async function renderSettingsView(container) {
   });
 
   document.getElementById("tutorial-again-btn").addEventListener("click", () => startTutorial());
+  container.querySelectorAll("[data-equip]").forEach((btn) =>
+    btn.addEventListener("click", () =>
+      openBaseWeightSheet(btn.dataset.equip, () => renderSettingsView(container), { allowToday: true })
+    )
+  );
   document.getElementById("backup-export-btn").addEventListener("click", exportBackup);
   const fileInput = document.getElementById("backup-file-input");
   document.getElementById("backup-import-btn").addEventListener("click", () => fileInput.click());

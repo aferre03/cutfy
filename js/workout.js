@@ -458,12 +458,15 @@ async function renderLogSetScreen(container, exerciseId) {
   const sessionSets = sessionSetsFor(exerciseId, exercise.plannedSets, settings);
   if (sessionSets > 0) exercise.plannedSets = sessionSets;
   // Kg de la barra/maquina que se suman a lo apuntado (solo discos).
-  const base = baseWeightFor(exercise.name, settings.equipmentBase);
-  const hintInfo = weightHintInfo(exercise.name, settings.equipmentBase);
+  const base = baseWeightFor(exercise.name, equipmentBaseFor(settings));
+  const hintInfo = weightHintInfo(exercise.name, equipmentBaseFor(settings));
   // Historial por nombre (el ejercicio de hoy, aunque sea un sustituto).
   const history = await loadExerciseHistory(exercise.name, today);
   const lastSession = history.sessions[0] || null;
   const previousSets = lastSession ? lastSession.sets : [];
+  // El aviso del peso de la barra/maquina solo sale las primeras veces (aun
+  // sin nada registrado de este ejercicio); luego se cambia en Ajustes.
+  const firstTime = !history.sessions.length && !todaySets.length;
   const advice = suggestForToday(exercise, history, { inCut, base });
   const posNote = positionNote(history);
   const laterBy = lastSession && lastSession.position ? history.todayPosition - lastSession.position : 0;
@@ -573,7 +576,9 @@ async function renderLogSetScreen(container, exerciseId) {
     // Lo primero es apuntar la serie; lo de consulta (musculos, por que,
     // ultima vez detallada) va plegado en "Info del ejercicio".
     const lastLine = previousSets.length
-      ? `<div class="strip-line"><span class="strip-label">Última vez · ${formatDateLabel(lastSession.date)}</span>${previousSets
+      ? `<div class="strip-line"><span class="strip-label">Última vez · ${formatDateLabel(lastSession.date)}${
+          lastSession.position ? ` · ${lastSession.position}º` : ""
+        }</span>${previousSets
           .map((s) => formatSegments(s.segments))
           .join(" · ")}</div>`
       : `<div class="strip-line"><span class="strip-label">Primera vez</span>Aún no hay historial de este ejercicio.</div>`;
@@ -597,10 +602,8 @@ async function renderLogSetScreen(container, exerciseId) {
     }
         </div>
 
-        <div class="log-strip advice-${advice.kind}">
-          ${lastLine}
-          <div class="strip-line">💡 ${advice.text}</div>
-        </div>
+        <div class="log-strip">${lastLine}</div>
+        <div class="advice-box advice-${advice.kind}">💡 ${advice.text}</div>
 
         ${renderMachineSettingsBox(rawExercise)}
 
@@ -614,9 +617,13 @@ async function renderLogSetScreen(container, exerciseId) {
                   : `Serie ${setNumber} · extra`
               }</div>
                <div id="segments-container">${renderSegments()}</div>
-               <p class="hint weight-hint">⚖️ ${hintInfo.text}${
-                 hintInfo.canSet ? ` <button class="link-btn" id="base-weight-btn">${hintInfo.button}</button>` : ""
-               }</p>
+               ${
+                 firstTime
+                   ? `<div class="weight-notice">⚖️ ${hintInfo.text}${
+                       hintInfo.canSet ? ` <button class="link-btn" id="base-weight-btn">${hintInfo.button}</button>` : ""
+                     }</div>`
+                   : ""
+               }
                <button class="primary-btn" id="save-set-btn">Guardar serie</button>
                <div class="row-btn-pair small-pair">
                  <button class="secondary-btn" id="add-segment-btn">+ Segmento (drop-set)</button>

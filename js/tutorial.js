@@ -87,7 +87,7 @@ const TUTORIAL_STEPS = [
     view: "settings",
     title: "⚙️ Más",
     body: `
-      <p>En <strong>Más → Ajustes</strong>: colores, copia de seguridad y este tutorial. Tus datos se guardan <strong>solo en este móvil</strong>: haz de vez en cuando una <strong>📤 copia</strong>.</p>
+      <p>En <strong>Más → Ajustes</strong>: colores, el peso de tus <strong>barras y máquinas</strong> (si tu gimnasio es distinto), copia de seguridad y este tutorial. Tus datos se guardan <strong>solo en este móvil</strong>: haz de vez en cuando una <strong>📤 copia</strong>.</p>
       <p>En <strong>Más → Preguntas</strong> tienes dudas de entreno, nutrición y la app, con buscador. ¡A entrenar! 💪</p>
     `,
   },

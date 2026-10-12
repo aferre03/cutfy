@@ -211,16 +211,24 @@ async function openAlternativesSheet(exercise, onChanged) {
 /** Hoja para marcar cuanto pesa la barra o el carro de la maquina propia
  * (se guarda por nombre de ejercicio en settings.equipmentBase y se suma a
  * lo apuntado en la fuerza estimada y en las ligas). */
-async function openBaseWeightSheet(name, onSaved) {
+async function openBaseWeightSheet(name, onSaved, { allowToday = false } = {}) {
   const info = baseInfo(name);
   if (!info) return;
   const settings = await DB.get("settings", "main");
-  const key = name.trim().toLowerCase();
-  const current = settings.equipmentBase?.[key];
+  const key = canonicalExerciseName(name).toLowerCase();
+  const today = todayISO();
+  const todayValue =
+    settings.equipmentBaseToday?.date === today ? settings.equipmentBaseToday.values?.[key] : undefined;
+  const current = typeof todayValue === "number" ? todayValue : settings.equipmentBase?.[key];
   const isStandard = info.kind === "standard";
+  let scope = typeof todayValue === "number" ? "today" : "always";
 
-  const overlay = openSheetOverlay(`
-    <div class="sheet">
+  const overlay = openSheetOverlay(`<div class="sheet" id="base-sheet"></div>`);
+  const sheetEl = overlay.querySelector("#base-sheet");
+
+  function paint() {
+    const kg = sheetEl.querySelector("#base-kg")?.value ?? (typeof current === "number" ? current : "");
+    sheetEl.innerHTML = `
       <div class="sheet-title">¿Cuánto pesa ${info.label}?</div>
       <p class="hint">${
         isStandard
@@ -228,32 +236,59 @@ async function openBaseWeightSheet(name, onSaved) {
           : `Cambia según el gimnasio (${info.typical}). A veces viene escrito en la propia máquina; si no, pregunta en tu gym.`
       } Tú sigue apuntando solo los discos: este peso se suma solo.</p>
       <label class="field-label" for="base-kg">Peso (kg)</label>
-      <input type="text" inputmode="decimal" id="base-kg" class="note-input" value="${typeof current === "number" ? current : ""}" placeholder="${
-        isStandard ? info.kg : "ej. 30"
-      }" />
+      <input type="text" inputmode="decimal" id="base-kg" class="note-input" value="${kg}" placeholder="${isStandard ? info.kg : "ej. 30"}" />
+      ${
+        allowToday
+          ? `<div class="choice-row">
+               <button class="choice-chip ${scope === "always" ? "active" : ""}" data-scope="always">Para siempre</button>
+               <button class="choice-chip ${scope === "today" ? "active" : ""}" data-scope="today">Solo hoy</button>
+             </div>
+             <p class="hint">${
+               scope === "today"
+                 ? "Solo para la sesión de hoy (p.ej. entrenas en otro gimnasio). Mañana vuelve a tu peso de siempre."
+                 : "Se guarda para siempre (p.ej. has cambiado de gimnasio)."
+             }</p>`
+          : `<p class="hint">Si algún día vas a otro gimnasio, puedes reajustar el peso de la máquina en Más → Ajustes.</p>`
+      }
       <button class="primary-btn" id="base-save">Guardar</button>
       <button class="secondary-btn" id="base-reset">${isStandard ? `Usar el estándar (${info.kg} kg)` : "No lo sé (contar solo los discos)"}</button>
       <button class="secondary-btn" id="base-cancel">Cancelar</button>
-    </div>
-  `);
+    `;
+    sheetEl.querySelectorAll("[data-scope]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        scope = btn.dataset.scope;
+        paint();
+      })
+    );
+    sheetEl.querySelector("#base-cancel").addEventListener("click", () => overlay.remove());
+    sheetEl.querySelector("#base-reset").addEventListener("click", () => save(null));
+    sheetEl.querySelector("#base-save").addEventListener("click", () => {
+      const value = Number(sheetEl.querySelector("#base-kg").value.replace(",", "."));
+      if (!(value >= 0 && value <= 200)) return alert("Pon un peso entre 0 y 200 kg.");
+      save(value);
+    });
+  }
 
   async function save(value) {
     const fresh = await DB.get("settings", "main");
-    fresh.equipmentBase = { ...(fresh.equipmentBase || {}) };
-    if (value === null) delete fresh.equipmentBase[key];
-    else fresh.equipmentBase[key] = value;
+    if (scope === "today") {
+      const t = fresh.equipmentBaseToday?.date === today ? fresh.equipmentBaseToday : { date: today, values: {} };
+      if (value === null) delete t.values[key];
+      else t.values[key] = value;
+      fresh.equipmentBaseToday = t;
+    } else {
+      fresh.equipmentBase = { ...(fresh.equipmentBase || {}) };
+      if (value === null) delete fresh.equipmentBase[key];
+      else fresh.equipmentBase[key] = value;
+      // "Para siempre" quita lo que hubiera solo para hoy.
+      if (fresh.equipmentBaseToday?.values) delete fresh.equipmentBaseToday.values[key];
+    }
     await DB.put("settings", fresh);
     overlay.remove();
     onSaved();
   }
 
-  overlay.querySelector("#base-cancel").addEventListener("click", () => overlay.remove());
-  overlay.querySelector("#base-reset").addEventListener("click", () => save(null));
-  overlay.querySelector("#base-save").addEventListener("click", () => {
-    const value = Number(overlay.querySelector("#base-kg").value.replace(",", "."));
-    if (!(value >= 0 && value <= 200)) return alert("Pon un peso entre 0 y 200 kg.");
-    save(value);
-  });
+  paint();
 }
 
 window.effectiveExercise = effectiveExercise;

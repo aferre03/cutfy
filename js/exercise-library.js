@@ -446,7 +446,8 @@ function musclesBoxHtml(name) {
 //    barra Z...). Si la persona sabe cuanto pesa la suya, lo marca y se
 //    suma; si no, cuentan solo los discos (comparacion aproximada).
 //  - sin entrada: no hay nada que sumar (pila, polea, mancuernas...).
-// Lo que cada uno marca se guarda en settings.equipmentBase[nombre] (kg).
+// Lo que cada uno marca se guarda en settings.equipmentBase[nombre] (kg) o,
+// solo para hoy (p.ej. otro gimnasio), en settings.equipmentBaseToday.
 
 const OLYMPIC_BAR_KG = 20;
 
@@ -485,6 +486,15 @@ function baseInfo(name) {
   return BASE_BY_NAME.get(baseKey(name)) || null;
 }
 
+/** Pesos de barra/maquina que valen hoy: los guardados para siempre y,
+ * encima, los marcados solo para hoy. */
+function equipmentBaseFor(settings) {
+  const merged = { ...(settings?.equipmentBase || {}) };
+  const today = settings?.equipmentBaseToday;
+  if (today && today.date === todayISO()) Object.assign(merged, today.values || {});
+  return merged;
+}
+
 /** Kg que se suman a lo apuntado: lo que haya marcado la persona; si no, el
  * estandar (si lo hay); si no, 0. */
 function baseWeightFor(name, equipmentBase) {
@@ -512,31 +522,28 @@ function sumaSolo(label) {
   return label.startsWith("la ") ? "sola" : "solo";
 }
 
-/** Texto de como apuntar el peso en un ejercicio y si hay boton para marcar
- * el peso de la barra/maquina propia. */
+/** "la de tu gimnasio" / "el de tu gimnasio". */
+function deTuGym(label) {
+  return label.startsWith("la ") ? "la de tu gimnasio" : "el de tu gimnasio";
+}
+
+/** Aviso del peso de la barra/maquina (se ensena las primeras veces que se
+ * hace un ejercicio): que peso se ha tomado como estandar y boton para
+ * poner el de tu gimnasio. Sin barra ni carro, solo como apuntar el peso. */
 function weightHintInfo(name, equipmentBase) {
   const base = baseInfo(name);
   const custom = equipmentBase && typeof equipmentBase[baseKey(name)] === "number" ? equipmentBase[baseKey(name)] : null;
   const fmt = (kg) => kg.toLocaleString("es-ES");
-  if (base && base.kind === "standard") {
-    return {
-      text:
-        custom === null
-          ? `Apunta solo los discos: ${base.label} (${fmt(base.kg)} kg, el estándar) se suma ${sumaSolo(base.label)}.`
-          : `Apunta solo los discos: tu barra (${fmt(custom)} kg) se suma sola.`,
-      canSet: true,
-      button: custom === null ? "¿Tu barra no pesa 20 kg?" : "Cambiar",
-    };
-  }
-  if (base && base.kind === "variable") {
-    return {
-      text:
-        custom === null
-          ? `Apunta solo los discos. El peso ${deLabel(base.label)} cambia según el gimnasio (${base.typical}): si sabes cuánto pesa en tu gimnasio, márcalo y se sumará (más justo en las ligas).`
-          : `Apunta solo los discos: ${base.label} (${fmt(custom)} kg) se suma ${sumaSolo(base.label)}.`,
-      canSet: true,
-      button: custom === null ? "Marcar cuánto pesa" : "Cambiar",
-    };
+  if (base) {
+    let text;
+    if (custom !== null) {
+      text = `Tienes marcado que ${base.label} pesa ${fmt(custom)} kg: apunta solo los discos y se suma ${sumaSolo(base.label)}.`;
+    } else if (base.kind === "standard") {
+      text = `Se toma como estándar que ${base.label} pesa ${fmt(base.kg)} kg (se suma ${sumaSolo(base.label)}; tú apunta solo los discos). Si ${deTuGym(base.label)} pesa otra cosa, toca aquí para ponerlo.`;
+    } else {
+      text = `Se toma como estándar que ${base.label} no suma peso (cuentan solo los discos que apuntes), porque cambia de un gimnasio a otro: ${base.typical}. Si sabes cuánto pesa ${deTuGym(base.label)}, toca aquí para ponerlo.`;
+    }
+    return { text, canSet: true, button: custom !== null ? "Cambiar" : "Poner cuánto pesa" };
   }
   const info = getExerciseInfo(name);
   return {
@@ -649,4 +656,5 @@ window.alternativeDiff = alternativeDiff;
 window.GROUP_LABELS = GROUP_LABELS;
 window.weightHintInfo = weightHintInfo;
 window.baseWeightFor = baseWeightFor;
+window.equipmentBaseFor = equipmentBaseFor;
 window.baseInfo = baseInfo;

@@ -81,7 +81,7 @@ async function buildLeagueStats(league) {
   const ex = {};
   for (const name of league.exercises) {
     const key = normExerciseName(name);
-    const equipment = baseWeightFor(name, settings.equipmentBase);
+    const equipment = baseWeightFor(name, equipmentBaseFor(settings));
     const score = (s) => loadScore(s, equipment);
     const mine = sets.filter((s) => setName(s) === key);
     const inSeason = mine.filter((s) => s.date >= seasonStart);

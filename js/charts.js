@@ -218,7 +218,7 @@ async function renderChartsView(container) {
   for (const s of sets) {
     const name = setName(s);
     if (!name) continue;
-    const base = baseWeightFor(name, settings.equipmentBase);
+    const base = baseWeightFor(name, equipmentBaseFor(settings));
     const sc = setScore(s.segments, base);
     if (sc.kind !== "load") continue;
     if (!loadByName.has(name)) loadByName.set(name, new Map());

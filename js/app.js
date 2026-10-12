@@ -50,7 +50,7 @@ function sectionOf(viewId) {
 // grande = rediseno; mediano = algo nuevo; pequeno = arreglos. Tiene que
 // coincidir con CACHE_NAME en service-worker.js (se cambian los dos en cada
 // publicacion, para que los moviles descarguen la version nueva).
-const APP_VERSION = "v3.0.0";
+const APP_VERSION = "v3.1.0";
 
 const appState = { view: "workout", lastView: {} };
 
@@ -88,7 +88,12 @@ async function init() {
 async function switchToView(viewId) {
   // Saliendo de Editar rutina con cambios sin guardar: se pregunta.
   if (appState.view === "routineEdit" && viewId !== "routineEdit") {
-    if (isRoutineEditDirty() && !confirm("No has guardado los cambios de tu rutina. ¿Seguro que quieres salir sin guardar?")) return;
+    if (
+      isRoutineEditDirty() &&
+      !confirm("No has guardado los cambios de tu rutina.\n\nAceptar = salir sin guardar · Cancelar = seguir editando")
+    ) {
+      return;
+    }
     resetRoutineEdit();
   }
   minimizeRestTimer();

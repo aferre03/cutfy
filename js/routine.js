@@ -172,7 +172,10 @@ async function renderMyRoutineView(container) {
     <button class="secondary-btn" id="go-faq">❓ Más preguntas (Más → Preguntas)</button>
   `;
 
-  document.getElementById("go-edit-routine").addEventListener("click", () => switchToView("routineEdit"));
+  document.getElementById("go-edit-routine").addEventListener("click", () => {
+    armBackTrap(); // el gesto de atras de Android vuelve aqui
+    switchToView("routineEdit");
+  });
   document.getElementById("go-faq").addEventListener("click", () => switchToView("faq"));
   const allDays = [...weekDays, ...custom].filter((w) => w.day);
   container.querySelectorAll("[data-why]").forEach((btn) => {
@@ -227,6 +230,7 @@ async function renderRoutineEditView(container) {
     ["exercises", "🏋️ Ejercicios"],
   ];
   container.innerHTML = `
+    <button class="back-btn" id="edit-back">← Volver a tu rutina</button>
     <div class="choice-row">
       ${tabs
         .map(([id, label]) => `<button class="choice-chip ${routineEditState.tab === id ? "active" : ""}" data-edit-tab="${id}">${label}</button>`)
@@ -234,6 +238,8 @@ async function renderRoutineEditView(container) {
     </div>
     <div id="routine-edit-tab"></div>
   `;
+  // Salir de Editar: si hay cambios sin guardar, switchToView pregunta.
+  document.getElementById("edit-back").addEventListener("click", () => switchToView("routine"));
   container.querySelectorAll("[data-edit-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
       if (btn.dataset.editTab === routineEditState.tab) return;

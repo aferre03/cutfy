@@ -21,7 +21,12 @@ function closeTopSheet() {
 }
 
 function isInSubView() {
-  return Boolean(workoutState.activeExerciseId) || Boolean(historyState.openDate) || Boolean(leagueState.openId);
+  return (
+    Boolean(workoutState.activeExerciseId) ||
+    Boolean(historyState.openDate) ||
+    Boolean(leagueState.openId) ||
+    appState.view === "routineEdit"
+  );
 }
 
 function exitSubView() {
@@ -35,6 +40,8 @@ function exitSubView() {
   } else if (leagueState.openId) {
     leagueState.openId = null;
     if (appState.view === "league") renderLeagueView(container);
+  } else if (appState.view === "routineEdit") {
+    switchToView("routine"); // pregunta si hay cambios sin guardar
   }
 }
 
