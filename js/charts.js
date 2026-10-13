@@ -187,8 +187,7 @@ const LONG_DATE = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "nume
 
 /** Calendario del año: una fila por mes (enero arriba) y una casilla por
  * dia del 1 al 31, rellena si se entreno (o mas clara si solo cardio). */
-function calendarHtml(setsByDate, cardioByDate, today) {
-  const year = Number(today.slice(0, 4));
+function calendarHtml(setsByDate, cardioByDate, today, year) {
   const head = Array.from({ length: 31 }, (_, i) => {
     const d = i + 1;
     return `<span class="cal-num">${d === 1 || d % 5 === 0 ? d : ""}</span>`;
@@ -216,11 +215,27 @@ function calendarHtml(setsByDate, cardioByDate, today) {
 
 /** Al tocar un dia: que dia de la rutina fue, cada ejercicio con sus series
  * y el cardio. */
-function bindCalendar(container, setsByDate, cardioByDate, exerciseById, setName) {
+function bindCalendar(container, setsByDate, cardioByDate, exerciseById, setName, today) {
   const tip = container.querySelector("#cal-tip");
+  container.querySelector("#cal-search").addEventListener("click", () =>
+    openDatePicker({
+      setsByDate,
+      cardioByDate,
+      today,
+      selected: chartsState.calSel,
+      onPick: (date) => {
+        // La tabla pasa al año de esa fecha y se abre lo que se hizo ese dia.
+        chartsState.calYear = Number(date.slice(0, 4));
+        chartsState.calSel = date;
+        chartsState.calScroll = true;
+        renderChartsView(container);
+      },
+    })
+  );
   container.querySelectorAll(".cal-cell[data-date]").forEach((cell) =>
     cell.addEventListener("click", () => {
       container.querySelectorAll(".cal-cell.sel").forEach((c) => c.classList.remove("sel"));
+      chartsState.calSel = cell.dataset.date;
       cell.classList.add("sel");
       const date = cell.dataset.date;
       const daySets = (setsByDate.get(date) || []).slice().sort((a, b) => a.timestamp.localeCompare(b.timestamp));
@@ -245,6 +260,129 @@ function bindCalendar(container, setsByDate, cardioByDate, exerciseById, setName
         ${lines.length ? `<ul class="cal-detail">${lines.join("")}</ul>` : ""}`;
     })
   );
+  const sel = chartsState.calSel && container.querySelector(`.cal-cell[data-date="${chartsState.calSel}"]`);
+  if (sel) {
+    sel.click();
+    if (chartsState.calScroll) tip.scrollIntoView({ block: "center" });
+    chartsState.calScroll = false;
+  }
+}
+
+const MONTHS_LONG = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+
+/** Buscar por fecha: calendario de un mes (flechas para moverse). Tocando el
+ * titulo se pasa a los 12 meses del año, y otra vez a los años. Los dias
+ * entrenados salen en rojo. onPick(fechaISO) al elegir un dia. */
+function openDatePicker({ setsByDate, cardioByDate, today, selected, onPick }) {
+  const start = selected || today;
+  const st = { mode: "days", y: Number(start.slice(0, 4)), m: Number(start.slice(5, 7)) - 1 };
+  const pad = (n) => String(n).padStart(2, "0");
+  const trainedMonths = new Set([...setsByDate.keys()].map((d) => d.slice(0, 7)));
+  const trainedYears = new Set([...setsByDate.keys()].map((d) => d.slice(0, 4)));
+  const overlay = openSheetOverlay(`<div class="sheet" id="dp-sheet"></div>`);
+  const sheet = overlay.querySelector("#dp-sheet");
+
+  function paint() {
+    let title;
+    let corner = "";
+    let body;
+    if (st.mode === "days") {
+      title = `${MONTHS_LONG[st.m]} ${st.y}`;
+      const offset = (new Date(Date.UTC(st.y, st.m, 1)).getUTCDay() + 6) % 7;
+      const inMonth = new Date(Date.UTC(st.y, st.m + 1, 0)).getUTCDate();
+      const total = Math.ceil((offset + inMonth) / 7) * 7;
+      const cells = [];
+      for (let i = 0; i < total; i++) {
+        const date = new Date(Date.UTC(st.y, st.m, 1 - offset + i)).toISOString().slice(0, 10);
+        const kind = setsByDate.has(date) ? "train" : cardioByDate.has(date) ? "cardio" : "";
+        const cls = [kind, i < offset || i >= offset + inMonth ? "out" : "", date === today ? "today" : "", date === selected ? "sel" : ""];
+        cells.push(`<button class="dp-day ${cls.join(" ")}" data-date="${date}" ${date > today ? "disabled" : ""}>${Number(date.slice(8))}</button>`);
+      }
+      body = `<div class="dp-grid dp-days">${["L", "M", "X", "J", "V", "S", "D"].map((d) => `<span class="dp-wd">${d}</span>`).join("")}${cells.join("")}</div>`;
+    } else if (st.mode === "months") {
+      title = `${st.y}`;
+      body = `<div class="dp-grid dp-months">${MONTHS_LONG.map((name, m) => {
+        const ym = `${st.y}-${pad(m + 1)}`;
+        return `<button class="dp-cell ${trainedMonths.has(ym) ? "has" : ""} ${ym === today.slice(0, 7) ? "today" : ""}" data-month="${m}" ${
+          ym > today.slice(0, 7) ? "disabled" : ""
+        }>${name.slice(0, 3)}</button>`;
+      }).join("")}</div>`;
+    } else {
+      const from = st.y - (st.y % 12);
+      title = `${from} – ${from + 11}`;
+      body = `<div class="dp-grid dp-months">${Array.from({ length: 12 }, (_, i) => from + i)
+        .map(
+          (y) =>
+            `<button class="dp-cell ${trainedYears.has(String(y)) ? "has" : ""} ${String(y) === today.slice(0, 4) ? "today" : ""}" data-year="${y}" ${
+              y > Number(today.slice(0, 4)) ? "disabled" : ""
+            }>${y}</button>`
+        )
+        .join("")}</div>`;
+    }
+    if (st.mode !== "years") corner = `<button class="dp-corner" id="dp-corner">${st.mode === "days" ? st.y : "Años ▸"}</button>`;
+    sheet.innerHTML = `
+      <div class="dp-head">
+        <button class="dp-title" id="dp-title">${title} ▾</button>
+        ${corner}
+        <div class="dp-arrows">
+          <button class="dp-arrow" id="dp-prev" aria-label="Anterior">‹</button>
+          <button class="dp-arrow" id="dp-next" aria-label="Siguiente">›</button>
+        </div>
+      </div>
+      <p class="hint dp-hint">${
+        st.mode === "days" ? "Toca el mes para elegir otro mes o año." : st.mode === "months" ? "Toca el año para ver otros años." : "Elige un año."
+      }</p>
+      ${body}
+      <div class="dp-foot">
+        <button class="secondary-btn" id="dp-today">Hoy</button>
+        <button class="secondary-btn" id="dp-close">Cerrar</button>
+      </div>
+    `;
+    sheet.querySelector("#dp-title").addEventListener("click", () => {
+      st.mode = st.mode === "days" ? "months" : "years";
+      paint();
+    });
+    sheet.querySelector("#dp-corner")?.addEventListener("click", () => {
+      st.mode = st.mode === "days" ? "months" : "years";
+      paint();
+    });
+    const step = (dir) => {
+      if (st.mode === "days") {
+        const d = new Date(Date.UTC(st.y, st.m + dir, 1));
+        st.y = d.getUTCFullYear();
+        st.m = d.getUTCMonth();
+      } else st.y += dir * (st.mode === "months" ? 1 : 12);
+      paint();
+    };
+    sheet.querySelector("#dp-prev").addEventListener("click", () => step(-1));
+    sheet.querySelector("#dp-next").addEventListener("click", () => step(1));
+    sheet.querySelector("#dp-close").addEventListener("click", () => overlay.remove());
+    sheet.querySelector("#dp-today").addEventListener("click", () => {
+      overlay.remove();
+      onPick(today);
+    });
+    sheet.querySelectorAll("[data-date]").forEach((b) =>
+      b.addEventListener("click", () => {
+        overlay.remove();
+        onPick(b.dataset.date);
+      })
+    );
+    sheet.querySelectorAll("[data-month]").forEach((b) =>
+      b.addEventListener("click", () => {
+        st.m = Number(b.dataset.month);
+        st.mode = "days";
+        paint();
+      })
+    );
+    sheet.querySelectorAll("[data-year]").forEach((b) =>
+      b.addEventListener("click", () => {
+        st.y = Number(b.dataset.year);
+        st.mode = "months";
+        paint();
+      })
+    );
+  }
+  paint();
 }
 
 async function renderChartsView(container) {
@@ -351,11 +489,13 @@ async function renderChartsView(container) {
   sets.forEach((s) => setsByDate.set(s.date, [...(setsByDate.get(s.date) || []), s]));
   const cardioByDate = new Map();
   cardio.forEach((c) => cardioByDate.set(c.date, [...(cardioByDate.get(c.date) || []), c]));
-  const yearStart = today.slice(0, 4) + "-01-01";
-  const calDays = [...trainedDates].filter((d) => d >= yearStart).length;
+  const calYear = chartsState.calYear || Number(today.slice(0, 4));
+  const yearStart = `${calYear}-01-01`;
+  const yearEnd = `${calYear}-12-31` < today ? `${calYear}-12-31` : today;
+  const calDays = [...trainedDates].filter((d) => d >= yearStart && d <= yearEnd).length;
   // Media desde el primer entreno del año (no desde enero si se empezo despues).
-  const firstThisYear = [...trainedDates].filter((d) => d >= yearStart).sort()[0] || today;
-  const yearWeeks = Math.max(1, (Date.parse(today) - Date.parse(firstThisYear)) / (7 * 86400000) + 1 / 7);
+  const firstThisYear = [...trainedDates].filter((d) => d >= yearStart && d <= yearEnd).sort()[0] || yearEnd;
+  const yearWeeks = Math.max(1, (Date.parse(yearEnd) - Date.parse(firstThisYear)) / (7 * 86400000) + 1 / 7);
   const cardioPerWeek = weeks.map((ws) => {
     const we = new Date(Date.parse(ws) + 7 * 86400000).toISOString().slice(0, 10);
     const n = cardio.filter((c) => c.date >= ws && c.date < we).reduce((acc, c) => acc + (c.minutes || 0), 0);
@@ -444,9 +584,12 @@ async function renderChartsView(container) {
     </section>
 
     <section class="chart-card">
-      <h3 class="chart-title">📅 Tus entrenos</h3>
-      <p class="hint">${calDays} ${calDays === 1 ? "día" : "días"} en ${today.slice(0, 4)} · media de ${fmtNum1(calDays / yearWeeks)} por semana.</p>
-      ${calendarHtml(setsByDate, cardioByDate, today)}
+      <div class="chart-title-row">
+        <h3 class="chart-title">📅 Tus entrenos · ${calYear}</h3>
+        <button class="secondary-btn cal-search" id="cal-search">🔎 Buscar fecha</button>
+      </div>
+      <p class="hint">${calDays} ${calDays === 1 ? "día" : "días"} en ${calYear} · media de ${fmtNum1(calDays / yearWeeks)} por semana.</p>
+      ${calendarHtml(setsByDate, cardioByDate, today, calYear)}
     </section>
 
     ${
@@ -475,7 +618,7 @@ async function renderChartsView(container) {
   bindChart(container, "weight", weightPoints, "line");
   bindChart(container, "strength", strengthPoints, "line");
   bindChart(container, "sets", setsPerWeek, "bar");
-  bindCalendar(container, setsByDate, cardioByDate, new Map(exercises.map((e) => [e.id, e])), setName);
+  bindCalendar(container, setsByDate, cardioByDate, new Map(exercises.map((e) => [e.id, e])), setName, today);
   bindChart(container, "cardio", cardioPerWeek, "bar");
 }
 

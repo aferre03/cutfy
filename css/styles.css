@@ -1092,3 +1092,29 @@ body {
 .equip-row { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; padding: 0.5rem 0; border-bottom: 1px solid var(--border); }
 .equip-row .secondary-btn { width: auto; margin: 0; padding: 0.45rem 0.8rem; font-size: 0.85rem; }
 .weight-notice { background: var(--panel); border: 1px dashed var(--border); border-radius: 10px; padding: 0.55rem 0.7rem; margin: 0 0 0.7rem; font-size: 0.84rem; line-height: 1.45; color: var(--muted); }
+
+/* Tus entrenos: buscar por fecha (calendario de un mes / meses / años) */
+.chart-title-row { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.4rem; }
+.chart-title-row .chart-title { margin: 0; }
+.cal-search { width: auto; padding: 0.4rem 0.7rem; font-size: 0.8rem; margin: 0; }
+.dp-head { display: flex; align-items: center; gap: 0.5rem; }
+.dp-title { background: none; border: 0; color: var(--accent); font-size: 1.15rem; font-weight: 700; padding: 0.3rem 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.dp-corner { border: 0; cursor: pointer; font-size: 0.8rem; color: var(--muted); background: var(--panel-alt); border-radius: 8px; padding: 0.15rem 0.5rem; }
+.dp-arrows { margin-left: auto; display: flex; gap: 0.3rem; }
+.dp-arrow { width: 2.6rem; height: 2.6rem; border-radius: 10px; border: 1px solid var(--border); background: var(--panel-alt); color: var(--text); font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.dp-hint { margin: 0.2rem 0 0.6rem; }
+.dp-grid { display: grid; gap: 4px; }
+.dp-days { grid-template-columns: repeat(7, 1fr); }
+.dp-months { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.dp-wd { text-align: center; font-size: 0.8rem; font-weight: 700; color: var(--muted); padding: 0.2rem 0; }
+.dp-day, .dp-cell { border: 0; border-radius: 8px; background: var(--panel-alt); color: var(--text); font-size: 0.95rem; cursor: pointer; }
+.dp-day { aspect-ratio: 1; }
+.dp-cell { padding: 0.9rem 0; text-transform: capitalize; }
+.dp-day.out { opacity: 0.4; }
+.dp-day.train, .dp-cell.has { background: var(--accent); color: #fff; font-weight: 700; }
+.dp-day.cardio { background: color-mix(in srgb, var(--accent) 35%, var(--panel-alt)); }
+.dp-day.today, .dp-cell.today { outline: 2px solid var(--text); outline-offset: -2px; }
+.dp-day.sel { box-shadow: 0 0 0 3px var(--accent-dark); }
+.dp-day:disabled, .dp-cell:disabled { opacity: 0.2; cursor: default; }
+.dp-foot { display: flex; gap: 0.5rem; margin-top: 0.8rem; }
+.dp-foot .secondary-btn { flex: 1; margin: 0; }
