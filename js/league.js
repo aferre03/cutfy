@@ -128,12 +128,17 @@ async function syncAllLeagues() {
   }
 }
 
-/** Toques pendientes al abrir la app. */
+/** Toques pendientes: al abrir la app, al volver a ella (desde segundo
+ * plano) y cada 30 s mientras esta abierta. */
+let nudgeSheetOpen = false;
 async function checkNudges() {
+  if (nudgeSheetOpen || document.hidden) return;
   try {
     if (!(await getLeagueProfile())) return;
     const nudges = await api("nudges");
-    if (!nudges.length) return;
+    if (!nudges.length || nudgeSheetOpen) return;
+    nudgeSheetOpen = true;
+    if (navigator.vibrate) navigator.vibrate(200);
     const overlay = openSheetOverlay(`
       <div class="sheet">
         <div class="sheet-title">🔔 Te han dado ${nudges.length === 1 ? "un toque" : `${nudges.length} toques`}</div>
@@ -151,10 +156,20 @@ async function checkNudges() {
         <button class="primary-btn" id="nudges-ok">Vale, vale… 😤</button>
       </div>
     `);
-    overlay.querySelector("#nudges-ok").addEventListener("click", () => overlay.remove());
+    overlay.querySelector("#nudges-ok").addEventListener("click", () => {
+      overlay.remove();
+      nudgeSheetOpen = false;
+    });
   } catch (e) {
     // sin conexion
   }
+}
+
+function startNudgeWatch() {
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) checkNudges();
+  });
+  setInterval(checkNudges, 30000);
 }
 
 /** Enlace de invitacion: #liga=CODIGO. Si se abre la app con el, va
@@ -217,7 +232,7 @@ function strengthRows(data, exerciseName) {
           m,
           value,
           display: `${value.toFixed(2).replace(".", ",")}×`,
-          hint: `${fmtKgLeague(s.ex[exerciseName].best)} kg estimados`,
+          hint: `${fmtW(s.ex[exerciseName].best)} estimados`,
         };
       })
       .sort(byValue);
@@ -322,10 +337,6 @@ function byValue(a, b) {
   if (a.value === null) return 1;
   if (b.value === null) return -1;
   return b.value - a.value;
-}
-
-function fmtKgLeague(x) {
-  return (Math.round(x * 10) / 10).toLocaleString("es-ES");
 }
 
 const MEDALS = ["🥇", "🥈", "🥉"];
@@ -463,20 +474,138 @@ async function openNicknameSheet({ title, current, button }, onSave) {
 function askNicknameAndJoin(container, code) {
   openNicknameSheet({ title: "¿Cómo te llamas en esta liga?", button: "Unirme" }, async (nickname) => {
     await ensureLeagueProfile();
-    const league = await api("leagues/join", { method: "POST", body: { code, nickname } });
-    await rememberNickname(nickname);
-    await uploadLeagueStats(league);
-    leagueState.openId = league.id;
-    leagueState.tab = "ranking";
-    renderLeagueView(container);
+    // Antes de entrar: la rutina tiene que tener los ejercicios de la liga.
+    const preview = await api(`leagues/preview?code=${encodeURIComponent(code)}`);
+    const plan = await planLeagueAdaptation(preview.exercises);
+    const join = async () => {
+      const league = await api("leagues/join", { method: "POST", body: { code, nickname } });
+      await rememberNickname(nickname);
+      await uploadLeagueStats(league);
+      leagueState.openId = league.id;
+      leagueState.tab = "ranking";
+      renderLeagueView(container);
+    };
+    if (!plan.steps.length) return join();
+    openAdaptRoutineSheet(preview, plan, { joining: true }, join);
   });
 }
 
-/** Nombres de ejercicio para elegir en una liga: los de todas tus rutinas. */
+/** Ejercicios de tu rutina guardada (los dias de tu programa actual). */
+async function myRoutineExercises() {
+  const settings = await DB.get("settings", "main");
+  const t = settings.training;
+  const dayIds = routineDayIds(t, t.daysPerWeek);
+  const exercises = [];
+  for (const dayId of dayIds) exercises.push(...(await getDayExercises(dayId)));
+  return { dayIds, exercises };
+}
+
+/** Ejercicios para elegir al crear o editar una liga: los de la rutina de
+ * quien la crea (y los que ya tenga la liga). */
 async function leagueExerciseChoices(current = []) {
-  const exercises = await DB.getAll("exercises");
-  const names = [...new Set([...current, ...exercises.map((e) => e.name)])];
+  const { exercises } = await myRoutineExercises();
+  const names = [...new Set([...current, ...exercises.map((e) => canonicalExerciseName(e.name))])];
   return names.sort((a, b) => a.localeCompare(b, "es"));
+}
+
+/** Que cambiar en tu rutina para tener todos los ejercicios de una liga:
+ * cada uno que falte sustituye a uno del mismo tipo (una sentadilla por otra)
+ * o, si no hay, se añade al dia que mas trabaja sus musculos. */
+async function planLeagueAdaptation(leagueNames) {
+  const { dayIds, exercises } = await myRoutineExercises();
+  const have = new Set(exercises.map((e) => normExerciseName(e.name)));
+  const leagueKeys = new Set(leagueNames.map(normExerciseName));
+  const used = new Set();
+  const steps = [];
+  const kept = [];
+  for (const name of leagueNames) {
+    if (have.has(normExerciseName(name))) {
+      kept.push(name);
+      continue;
+    }
+    const info = getExerciseInfo(name);
+    const twin =
+      info &&
+      exercises.find((e) => !used.has(e.id) && !leagueKeys.has(normExerciseName(e.name)) && getExerciseInfo(e.name)?.group === info.group);
+    if (twin) {
+      used.add(twin.id);
+      steps.push({ type: "swap", exercise: twin, name, dayId: twin.dayId });
+      continue;
+    }
+    let dayId = dayIds[0];
+    let best = -1;
+    for (const id of dayIds) {
+      const score = exercises.filter((e) => e.dayId === id && (getExerciseInfo(e.name)?.primary || []).some((m) => info?.primary.includes(m))).length;
+      if (score > best) {
+        best = score;
+        dayId = id;
+      }
+    }
+    steps.push({ type: "add", name, dayId });
+  }
+  return { steps, kept };
+}
+
+async function applyLeagueAdaptation(steps) {
+  for (const s of steps) {
+    if (s.type === "swap") {
+      await swapExercisePermanently(s.exercise, s.name);
+      continue;
+    }
+    const siblings = await getDayExercises(s.dayId);
+    const compound = COMPOUND_GROUPS.includes(getExerciseInfo(s.name)?.group);
+    await DB.add("exercises", {
+      dayId: s.dayId,
+      order: siblings.length ? Math.max(...siblings.map((e) => e.order)) + 1 : 0,
+      name: s.name,
+      repsLow: compound ? 6 : 10,
+      repsHigh: compound ? 10 : 15,
+      plannedSets: 3,
+      defaultRestSeconds: compound ? 150 : 90,
+      note: "",
+      machineFields: [],
+      machineValues: {},
+      swapToday: null,
+      alternatives: [],
+    });
+  }
+  await markRoutineCustomized();
+}
+
+/** Hoja "adapta tu rutina a la liga". Al unirse es obligatorio (sin
+ * adaptarla no se entra); dentro de la liga, si el creador cambia los
+ * ejercicios, se ofrece igual. onDone tras aplicar los cambios. */
+function openAdaptRoutineSheet(league, plan, { joining }, onDone) {
+  const stepHtml = (s) =>
+    s.type === "swap"
+      ? `<li>🔁 <strong>${escapeHtml(s.exercise.name)}</strong> → <strong>${escapeHtml(s.name)}</strong> <span class="hint">(${escapeHtml(dayLabel(s.dayId))})</span></li>`
+      : `<li>➕ Añadir <strong>${escapeHtml(s.name)}</strong> <span class="hint">(${escapeHtml(dayLabel(s.dayId))})</span></li>`;
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">🔗 Adapta tu rutina a «${escapeHtml(league.name)}»</div>
+      <p class="hint">En esta liga se compite en: ${league.exercises.map(escapeHtml).join(", ")}. Para que sumen tus marcas tienen que estar en tu rutina${
+        joining ? ", así que para unirte hay que hacer estos cambios" : ""
+      }:</p>
+      <ul class="tips-list">${plan.steps.map(stepHtml).join("")}</ul>
+      ${plan.kept.length ? `<p class="hint">✅ Ya tienes: ${plan.kept.map(escapeHtml).join(", ")}.</p>` : ""}
+      <p class="hint">Los cambiados empiezan su propio historial; el de los antiguos se conserva y puedes volver a ellos en Rutina.</p>
+      <button class="primary-btn" id="adapt-ok">${joining ? "Adaptar mi rutina y unirme" : "Adaptar mi rutina"}</button>
+      <button class="secondary-btn" id="adapt-cancel">${joining ? "No unirme" : "Ahora no"}</button>
+    </div>
+  `);
+  overlay.querySelector("#adapt-cancel").addEventListener("click", () => overlay.remove());
+  overlay.querySelector("#adapt-ok").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      await applyLeagueAdaptation(plan.steps);
+      overlay.remove();
+      await onDone();
+    } catch (err) {
+      alert(err.message);
+      btn.disabled = false;
+    }
+  });
 }
 
 async function openLeagueEditor(container, league) {
@@ -488,7 +617,7 @@ async function openLeagueEditor(container, league) {
     <div class="sheet">
       <div class="sheet-title">${isNew ? "Nueva liga" : "Editar liga"}</div>
       <label class="field-label" for="le-name">Nombre</label>
-      <input type="text" id="le-name" class="note-input" maxlength="40" value="${league ? escapeHtml(league.name) : ""}" placeholder="ej. Los del gym" />
+      <input type="text" id="le-name" class="note-input" maxlength="60" value="${league ? escapeHtml(league.name) : ""}" placeholder="ej. Los del gym" />
       ${
         isNew
           ? `<label class="field-label" for="le-nick">Tu apodo en esta liga</label>
@@ -496,7 +625,7 @@ async function openLeagueEditor(container, league) {
           : ""
       }
       <label class="field-label">Ejercicios que cuentan (hasta 8)</label>
-      <p class="hint">Para comparar, tus amigos tienen que hacer ejercicios con el mismo nombre. ${
+      <p class="hint">Salen los de tu rutina. Quien se una tendrá que adaptar la suya para tenerlos. ${
         isNew ? "" : "Puedes cambiarlos a mitad de temporada."
       }</p>
       <div class="sheet-options le-choices">
@@ -562,6 +691,9 @@ async function renderLeagueDetail(container, leagueId) {
     return;
   }
 
+  // Si la liga tiene ejercicios que no estan en tu rutina (p.ej. el creador
+  // los ha cambiado), se avisa con un boton para adaptarla.
+  const adaptPlan = await planLeagueAdaptation(data.league.exercises);
   const { league, me } = data;
   const daysLeft = Math.max(0, Math.ceil((league.seasonEnd - Date.now()) / 86400000));
   const tabs = [
@@ -575,6 +707,12 @@ async function renderLeagueDetail(container, leagueId) {
     <button class="back-btn" id="league-back">← Ligas</button>
     <h2 class="exercise-title">${escapeHtml(league.name)}</h2>
     <div class="exercise-meta">Temporada ${league.seasonNo} · ${daysLeft === 0 ? "termina hoy" : `quedan ${daysLeft} días`}</div>
+    ${
+      adaptPlan.steps.length
+        ? `<div class="privacy-box">⚠️ Tu rutina no tiene: <strong>${adaptPlan.steps.map((s) => escapeHtml(s.name)).join(", ")}</strong>. Sin ellos no sumas en esos ejercicios.
+             <button class="primary-btn" id="league-adapt">Adaptar mi rutina</button></div>`
+        : ""
+    }
     <div class="choice-row league-tabs">
       ${tabs.map(([id, label]) => `<button class="choice-chip ${leagueState.tab === id ? "active" : ""}" data-tab="${id}">${label}</button>`).join("")}
     </div>
@@ -582,6 +720,13 @@ async function renderLeagueDetail(container, leagueId) {
   `;
 
   const rerender = () => renderLeagueDetail(container, leagueId);
+  document.getElementById("league-adapt")?.addEventListener("click", () =>
+    openAdaptRoutineSheet(league, adaptPlan, { joining: false }, async () => {
+      const summary = (await api("leagues")).find((l) => l.id === leagueId);
+      if (summary) await uploadLeagueStats(summary);
+      rerender();
+    })
+  );
   document.getElementById("league-back").addEventListener("click", () => {
     leagueState.openId = null;
     renderLeagueView(container);
@@ -671,49 +816,80 @@ function pastSeasonWinners(season, league) {
   return `💪 ${top(strengthRows(fake, null))} · 📈 ${top(progressRows(fake))} · 📅 ${top(consistencyRows(fake))}`;
 }
 
-function renderLeagueChat(el, data, rerender) {
+const CHAT_POLL_MS = 4000;
+
+function chatMsgHtml(m, me) {
+  const when = new Date(m.at).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return `
+    <div class="chat-msg ${m.userId === me ? "me" : ""}">
+      <div class="chat-author">${escapeHtml(m.nickname)} · ${when}</div>
+      <div>${escapeHtml(m.text)}</div>
+    </div>`;
+}
+
+/** Chat de la liga: mientras esta abierto pide los mensajes nuevos cada
+ * pocos segundos (solo los nuevos, sin recargar todo). */
+function renderLeagueChat(el, data) {
+  let lastId = data.messages.length ? data.messages[data.messages.length - 1].id : 0;
   el.innerHTML = `
     <div class="chat-list">
       ${
         data.messages.length
-          ? data.messages
-              .map(
-                (m) => `
-          <div class="chat-msg ${m.userId === data.me ? "me" : ""}">
-            <div class="chat-author">${escapeHtml(m.nickname)} · ${new Date(m.at).toLocaleString("es-ES", {
-                  day: "numeric",
-                  month: "short",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}</div>
-            <div>${escapeHtml(m.text)}</div>
-          </div>`
-              )
-              .join("")
-          : `<p class="hint">Aún no hay mensajes. ¡Rompe el hielo!</p>`
+          ? data.messages.map((m) => chatMsgHtml(m, data.me)).join("")
+          : `<p class="hint chat-empty">Aún no hay mensajes. ¡Rompe el hielo!</p>`
       }
     </div>
     <div class="field-row-inline">
-      <input type="text" id="chat-text" class="note-input" maxlength="300" placeholder="Escribe un mensaje…" />
+      <input type="text" id="chat-text" class="note-input" maxlength="300" placeholder="Escribe un mensaje…" enterkeyhint="send" />
       <button class="primary-btn" id="chat-send">Enviar</button>
     </div>
-    <button class="secondary-btn" id="chat-refresh">🔄 Actualizar</button>
+    <p class="hint">Los mensajes nuevos aparecen solos.</p>
   `;
   const list = el.querySelector(".chat-list");
   list.scrollTop = list.scrollHeight;
-  el.querySelector("#chat-refresh").addEventListener("click", rerender);
-  el.querySelector("#chat-send").addEventListener("click", async (e) => {
-    const text = el.querySelector("#chat-text").value.trim();
+
+  let polling = false;
+  const poll = async () => {
+    if (!el.isConnected || leagueState.tab !== "chat") {
+      clearInterval(timer);
+      return;
+    }
+    if (document.hidden || polling) return;
+    polling = true;
+    try {
+      const fresh = (await api(`leagues/${data.league.id}/messages?after=${lastId}`)).filter((m) => m.id > lastId);
+      if (fresh.length && el.isConnected) {
+        const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+        list.querySelector(".chat-empty")?.remove();
+        list.insertAdjacentHTML("beforeend", fresh.map((m) => chatMsgHtml(m, data.me)).join(""));
+        lastId = fresh[fresh.length - 1].id;
+        if (atBottom || fresh.some((m) => m.userId === data.me)) list.scrollTop = list.scrollHeight;
+      }
+    } catch (e) {
+      // sin conexion: se reintenta en el siguiente
+    }
+    polling = false;
+  };
+  const timer = setInterval(poll, CHAT_POLL_MS);
+
+  const input = el.querySelector("#chat-text");
+  const btn = el.querySelector("#chat-send");
+  const send = async () => {
+    const text = input.value.trim();
     if (!text) return;
-    const btn = e.currentTarget;
     btn.disabled = true;
     try {
       await api(`leagues/${data.league.id}/messages`, { method: "POST", body: { text } });
-      rerender();
+      input.value = "";
+      await poll();
     } catch (err) {
       alert(err.message);
-      btn.disabled = false;
     }
+    btn.disabled = false;
+  };
+  btn.addEventListener("click", send);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") send();
   });
 }
 
@@ -771,7 +947,7 @@ function openNudgeSheet(league, target) {
   const overlay = openSheetOverlay(`
     <div class="sheet">
       <div class="sheet-title">🔔 Toque a ${escapeHtml(target.nickname)}</div>
-      <p class="hint">Le saldrá la próxima vez que abra Cutfy.</p>
+      <p class="hint">Le saldrá al momento si tiene Cutfy abierta, o en cuanto la abra. Máximo 10 toques por minuto.</p>
       <div class="sheet-options">
         ${NUDGE_PRESETS.map((t, i) => `<button class="secondary-btn burger-item" data-preset="${i}">${escapeHtml(t)}</button>`).join("")}
       </div>
@@ -871,4 +1047,5 @@ function renderLeagueSettings(el, data, container, rerender) {
 window.renderLeagueView = renderLeagueView;
 window.syncAllLeagues = syncAllLeagues;
 window.checkNudges = checkNudges;
+window.startNudgeWatch = startNudgeWatch;
 window.consumeJoinLinkFromUrl = consumeJoinLinkFromUrl;

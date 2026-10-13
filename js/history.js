@@ -312,7 +312,8 @@ function renderHistoryDetail(container, date, summary, cardio = []) {
  * olvido ese dia). Los segmentos se editan igual que al entrenar en
  * directo, con soporte de drop-sets. */
 function openSetEditorSheet({ mode, set, exercise, date, setNumber, onSaved }) {
-  const segments = set ? set.segments.map((s) => ({ ...s })) : [{ reps: exercise?.repsLow ?? 8, weight: 0 }];
+  // En pantalla en la unidad elegida (kg o lb); se guarda en kg.
+  const segments = set ? set.segments.map((s) => ({ ...s, weight: displayW(s.weight) })) : [{ reps: exercise?.repsLow ?? 8, weight: 0 }];
 
   const overlay = openSheetOverlay(`<div class="sheet" id="set-editor-sheet"></div>`);
   const sheetEl = overlay.querySelector("#set-editor-sheet");
@@ -338,7 +339,7 @@ function openSetEditorSheet({ mode, set, exercise, date, setNumber, onSaved }) {
             </div>
           </div>
           <div class="stepper-row">
-            <span class="stepper-title">Peso (kg)</span>
+            <span class="stepper-title">Peso (${wUnit()})</span>
             <div class="stepper stepper-wide">
               <button class="stepper-btn" data-action="weight-dec5" data-i="${i}">−5</button>
               <button class="stepper-btn" data-action="weight-dec1" data-i="${i}">−1</button>
@@ -402,7 +403,7 @@ function openSetEditorSheet({ mode, set, exercise, date, setNumber, onSaved }) {
     }
 
     sheetEl.querySelector("#set-editor-save").addEventListener("click", async () => {
-      const cleanSegments = segments.map((s) => ({ ...s }));
+      const cleanSegments = segments.map((s) => ({ ...s, weight: storeW(s.weight) }));
       if (mode === "edit") {
         set.segments = cleanSegments;
         await DB.put("sets", set);

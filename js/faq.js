@@ -73,6 +73,10 @@ const FAQ_SECTIONS = [
         a: "No hace falta cambiarla a menudo: mientras sigas subiendo pesos o repeticiones, funciona. Cambia un ejercicio si te molesta, te aburre o no tienes la máquina (🔄), y la rutina entera si llevas varias semanas estancado o cambia tu objetivo.",
       },
       {
+        q: "¿Puedo usar libras en vez de kilos?",
+        a: "Sí: en Más → Ajustes → Tu perfil elige Kilos o Libras. Todos los pesos (series, peso corporal, dieta, gráficas, liga) se ven y se apuntan en esa unidad. Puedes cambiar cuando quieras: tus datos se convierten solos.",
+      },
+      {
         q: "¿Puedo entrenar en casa?",
         a: "Sí. En Rutina → Editar rutina elige Casa y marca el material que tienes: nada, gomas, mancuernas, banco, barra de dominadas, kettlebell o barra con discos. Los ejercicios se eligen solo con eso (sin material: flexiones, sentadillas, remo bajo una mesa…).",
       },
@@ -174,7 +178,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: "¿Cómo funciona la Liga?",
-        a: "Creas una liga, eliges qué ejercicios cuentan y pasas el enlace a tus amigos. Cada mes se compite en fuerza para tu peso, en progreso y en días entrenados. Hay chat y puedes dar un 🔔 toque a quien no va al gym.",
+        a: "Creas una liga, eliges qué ejercicios cuentan y pasas el enlace a tus amigos. Cada mes se compite en fuerza para tu peso, en progreso y en días entrenados. Hay chat y puedes dar un 🔔 toque a quien no va al gym. Los ejercicios que cuentan salen de la rutina de quien crea la liga; al unirte, la app cambia o añade en tu rutina los que te falten (el historial de los antiguos se conserva). Los mensajes del chat aparecen solos y los toques le llegan al momento a quien tenga la app abierta (o en cuanto la abra).",
       },
       {
         q: "¿Puedo volver a ver el tutorial?",

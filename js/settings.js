@@ -33,17 +33,17 @@ async function equipmentSettingsRows(settings) {
   const exercises = await DB.getAll("exercises");
   const names = [...new Set(exercises.map((e) => canonicalExerciseName(e.name)))].filter((n) => baseInfo(n));
   const today = todayISO();
-  const fmt = (kg) => kg.toLocaleString("es-ES");
+  const fmt = (kg) => fmtW(kg, false);
   return names.sort((a, b) => a.localeCompare(b, "es")).map((name) => {
     const key = name.toLowerCase();
     const info = baseInfo(name);
     const todayKg = settings.equipmentBaseToday?.date === today ? settings.equipmentBaseToday.values?.[key] : undefined;
     const mine = settings.equipmentBase?.[key];
     let value;
-    if (typeof todayKg === "number") value = `Hoy: ${fmt(todayKg)} kg (solo esta sesión)`;
-    else if (typeof mine === "number") value = `${fmt(mine)} kg (el tuyo)`;
-    else if (info.kind === "standard") value = `${fmt(info.kg)} kg (estándar)`;
-    else value = `${fmt(info.kg)} kg (se asume)`;
+    if (typeof todayKg === "number") value = `Hoy: ${fmt(todayKg)} ${wUnit()} (solo esta sesión)`;
+    else if (typeof mine === "number") value = `${fmt(mine)} ${wUnit()} (el tuyo)`;
+    else if (info.kind === "standard") value = `${fmt(info.kg)} ${wUnit()} (estándar)`;
+    else value = `${fmt(info.kg)} ${wUnit()} (se asume)`;
     return { name, value };
   });
 }
@@ -55,6 +55,12 @@ async function renderSettingsView(container) {
   container.innerHTML = `
     <div class="theme-section">
       <h2 class="section-title">👤 Tu perfil</h2>
+      <label class="field-label">Unidad de peso</label>
+      <div class="choice-row">
+        <button class="choice-chip ${wUnit() === "kg" ? "active" : ""}" data-unit="kg">Kilos (kg)</button>
+        <button class="choice-chip ${wUnit() === "lb" ? "active" : ""}" data-unit="lb">Libras (lb)</button>
+      </div>
+      <p class="hint">Cambia cómo se ven y se apuntan todos los pesos. Tus datos no cambian: se convierten solos.</p>
       <label class="field-label" for="profile-height-input">Altura (cm)</label>
       <input type="number" inputmode="numeric" pattern="[0-9]*" id="profile-height-input" class="note-input" min="100" max="250" placeholder="ej. 178" value="${
         settings.heightCm ?? ""
@@ -144,6 +150,15 @@ async function renderSettingsView(container) {
   );
   document.getElementById("backup-export-btn").addEventListener("click", exportBackup);
   bindPrivacySettings(container, () => renderSettingsView(container));
+  container.querySelectorAll("[data-unit]").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      const fresh = await DB.get("settings", "main");
+      fresh.weightUnit = btn.dataset.unit;
+      await DB.put("settings", fresh);
+      setWeightUnit(fresh.weightUnit);
+      renderSettingsView(container);
+    })
+  );
   const fileInput = document.getElementById("backup-file-input");
   document.getElementById("backup-import-btn").addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", () => {

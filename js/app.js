@@ -51,13 +51,15 @@ function sectionOf(viewId) {
 // grande = rediseno; mediano = algo nuevo; pequeno = arreglos. Tiene que
 // coincidir con CACHE_NAME en service-worker.js (se cambian los dos en cada
 // publicacion, para que los moviles descarguen la version nueva).
-const APP_VERSION = "v3.5.2";
+const APP_VERSION = "v3.6.0";
 
 const appState = { view: "workout", lastView: {} };
 
 async function init() {
   await ensureSeeded();
-  setCustomExerciseTypes((await DB.get("settings", "main")).customExercises);
+  const startSettings = await DB.get("settings", "main");
+  setCustomExerciseTypes(startSettings.customExercises);
+  setWeightUnit(startSettings.weightUnit);
   await initTheme();
   await loadDays();
   initBackNavigation();
@@ -74,6 +76,7 @@ async function init() {
   // tutorial se ofrece la proxima vez.
   const afterIntro = () => {
     checkNudges();
+    startNudgeWatch();
   };
   if (openedFromInvite) afterIntro();
   else maybeOfferTutorial(afterIntro);

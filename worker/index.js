@@ -12,6 +12,8 @@
 
 const SEASON_DAYS = 30;
 const MAX_TEXT = 300;
+const MAX_LEAGUE_NAME = 60;
+const NUDGES_PER_MINUTE = 10;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sin 0/O/1/I para no confundir
 
 const SCHEMA = [
@@ -337,7 +339,7 @@ async function handleApi(request, env, path) {
     const now = Date.now();
     const league = {
       id: randomId(8),
-      name: cleanText(body.name, 40),
+      name: cleanText(body.name, MAX_LEAGUE_NAME),
       code: randomCode(),
       owner_id: user.id,
       exercises: JSON.stringify(cleanExercises(body.exercises)),
@@ -357,6 +359,15 @@ async function handleApi(request, env, path) {
         .bind(league.id, user.id, now, nickname),
     ]);
     return json(leagueSummary(league, user.id, nickname));
+  }
+
+  // GET /api/leagues/preview?code= -> nombre y ejercicios antes de unirse
+  // (para adaptar la rutina primero).
+  if (parts[2] === "preview" && method === "GET") {
+    const code = String(new URL(request.url).searchParams.get("code") || "").trim().toUpperCase();
+    const league = await db.prepare("SELECT name, exercises FROM leagues WHERE code = ?").bind(code).first();
+    if (!league) throw new HttpError(404, "Código no válido (puede que lo hayan cambiado)");
+    return json({ name: league.name, exercises: JSON.parse(league.exercises) });
   }
 
   // POST /api/leagues/join {code}
@@ -417,11 +428,26 @@ async function handleApi(request, env, path) {
     });
   }
 
+  // GET /api/leagues/:id/messages?after=ID -> solo los mensajes nuevos (el
+  // chat los pide cada pocos segundos mientras esta abierto).
+  if (sub === "messages" && method === "GET") {
+    const after = Number(new URL(request.url).searchParams.get("after")) || 0;
+    const rows = await db
+      .prepare(
+        `SELECT msg.id, msg.text, msg.created_at, msg.user_id, COALESCE(mm.nickname, u.nickname) AS nickname FROM messages msg JOIN users u ON u.id = msg.user_id
+         LEFT JOIN members mm ON mm.league_id = msg.league_id AND mm.user_id = msg.user_id
+         WHERE msg.league_id = ? AND msg.id > ? ORDER BY msg.id LIMIT 60`
+      )
+      .bind(league.id, after)
+      .all();
+    return json(rows.results.map((m) => ({ id: m.id, text: m.text, at: m.created_at, userId: m.user_id, nickname: m.nickname })));
+  }
+
   // PATCH /api/leagues/:id {name, exercises} (solo quien la creo; vale a mitad de temporada)
   if (!sub && method === "PATCH") {
     if (!isOwner) throw new HttpError(403, "Solo quien creó la liga puede cambiarla");
     const body = await readJson(request);
-    const name = body.name !== undefined ? cleanText(body.name, 40) : league.name;
+    const name = body.name !== undefined ? cleanText(body.name, MAX_LEAGUE_NAME) : league.name;
     const exercises = body.exercises !== undefined ? JSON.stringify(cleanExercises(body.exercises)) : league.exercises;
     await db.prepare("UPDATE leagues SET name = ?, exercises = ? WHERE id = ?").bind(name, exercises, league.id).run();
     return json(leagueSummary({ ...league, name, exercises }, user.id));
@@ -484,11 +510,12 @@ async function handleApi(request, env, path) {
     const to = String(body.to || "");
     if (to === user.id) throw new HttpError(400, "No te puedes dar un toque a ti mismo");
     await requireMember(db, league.id, to);
+    // Maximo 10 toques por minuto (contando todos los que manda cada uno).
     const recent = await db
-      .prepare("SELECT 1 FROM nudges WHERE from_id = ? AND to_id = ? AND created_at > ?")
-      .bind(user.id, to, Date.now() - 6 * 3600000)
+      .prepare("SELECT COUNT(*) AS n FROM nudges WHERE from_id = ? AND created_at > ?")
+      .bind(user.id, Date.now() - 60000)
       .first();
-    if (recent) throw new HttpError(429, "Ya le has dado un toque hace poco. Déjale respirar unas horas 😅");
+    if (recent.n >= NUDGES_PER_MINUTE) throw new HttpError(429, "Máximo 10 toques por minuto. Espera un poco 😅");
     await db
       .prepare("INSERT INTO nudges (league_id, from_id, to_id, text, created_at) VALUES (?, ?, ?, ?, ?)")
       .bind(league.id, user.id, to, cleanText(body.text, 140), Date.now())

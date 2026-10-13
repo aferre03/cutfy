@@ -147,7 +147,7 @@ async function openCardioSheet(onSaved, date = todayISO()) {
     const updateEstimate = () => {
       const est = estimateCardioKcal(state.type, state.intensity, num("c-min"), weightKg);
       sheetEl.querySelector("#c-estimate").textContent = est
-        ? `Si no pones las kcal, se estiman unas ${est} kcal (con tu peso de ${String(weightKg).replace(".", ",")} kg).`
+        ? `Si no pones las kcal, se estiman unas ${est} kcal (con tu peso de ${fmtW(weightKg)}).`
         : weightKg
         ? ""
         : "Registra tu peso en Progreso → Peso para poder estimar las kcal.";

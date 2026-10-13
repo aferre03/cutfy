@@ -82,6 +82,11 @@ function toNum(v) {
   return Number(String(v ?? "").replace(",", "."));
 }
 
+/** Peso guardado (kg) -> valor del formulario en la unidad elegida. */
+function toFormW(kg) {
+  return typeof kg === "number" ? displayW(kg) : kg ?? "";
+}
+
 function fmtNum(x, maxDecimals = 1) {
   return x.toLocaleString("es-ES", { maximumFractionDigits: maxDecimals });
 }
@@ -117,21 +122,21 @@ function validatePlan(p, currentW) {
   const errs = [];
   if (!(p.age >= 14 && p.age <= 100)) errs.push("Pon tu edad (entre 14 y 100).");
   if (!(p.heightCm >= 120 && p.heightCm <= 230)) errs.push("Pon tu altura en cm (entre 120 y 230).");
-  if (!(p.startWeightKg >= 30 && p.startWeightKg <= 300)) errs.push("Pon tu peso de inicio (entre 30 y 300 kg).");
+  if (!(p.startWeightKg >= 30 && p.startWeightKg <= 300)) errs.push(`Pon tu peso de inicio (entre ${fmtW(30)} y ${fmtW(300)}).`);
   if (p.goal !== "maintain") {
     if (!(p.targetWeightKg >= 30 && p.targetWeightKg <= 300)) {
       errs.push("Pon el peso al que quieres llegar.");
     } else if (!(currentW > 0)) {
       // sin peso actual todavia no se puede comparar; ya avisa el error de arriba
     } else if (p.goal === "cut" && p.targetWeightKg >= currentW) {
-      errs.push(`Para definir, el objetivo tiene que ser menor que tu peso actual (${fmtNum(currentW)} kg).`);
+      errs.push(`Para definir, el objetivo tiene que ser menor que tu peso actual (${fmtW(currentW)}).`);
     } else if (p.goal === "bulk" && p.targetWeightKg <= currentW) {
-      errs.push(`Para volumen, el objetivo tiene que ser mayor que tu peso actual (${fmtNum(currentW)} kg).`);
+      errs.push(`Para volumen, el objetivo tiene que ser mayor que tu peso actual (${fmtW(currentW)}).`);
     }
     if (!(p.weeklyRateKg > 0)) {
-      errs.push("Pon cuántos kg por semana.");
+      errs.push(`Pon cuánto (${wUnit()}) por semana.`);
     } else if (p.weeklyRateKg > MAX_RATE_KG) {
-      errs.push(`Más de ${MAX_RATE_KG} kg por semana no es un ritmo realista ni seguro. Pon un valor menor.`);
+      errs.push(`Más de ${fmtW(MAX_RATE_KG)} por semana no es un ritmo realista ni seguro. Pon un valor menor.`);
     }
   }
   return errs;
@@ -146,7 +151,7 @@ function planWarnings(p, currentW, r) {
     if (pct > range.strongMax) {
       out.push({
         level: "danger",
-        text: `${fmtNum(p.weeklyRateKg, 2)} kg/semana es un ${fmtNum(pct)}% de tu peso. ${
+        text: `${fmtW(p.weeklyRateKg)}/semana es un ${fmtNum(pct)}% de tu peso. ${
           p.goal === "cut"
             ? "A ese ritmo se pierde bastante músculo, cuesta mucho aguantarlo y hay más riesgo de efecto rebote."
             : "A ese ritmo casi todo lo que subes es grasa."
@@ -248,7 +253,7 @@ function etaText(p, r) {
   if (p.goal === "maintain" || r.weeksLeft === null) return "";
   if (r.weeksLeft === 0) return "¡Ya estás en tu objetivo!";
   const eta = new Date(Date.now() + r.weeksLeft * 7 * 86400000);
-  return `Unas ${r.weeksLeft} semanas a ${fmtNum(p.weeklyRateKg, 2)} kg/semana (hacia el ${ETA_FORMATTER.format(eta)}).`;
+  return `Unas ${r.weeksLeft} semanas a ${fmtW(p.weeklyRateKg)}/semana (hacia el ${ETA_FORMATTER.format(eta)}).`;
 }
 
 async function renderNutritionView(container) {
@@ -277,9 +282,9 @@ async function renderNutritionView(container) {
     progressHtml = `
       <div class="plan-progress">
         <div class="plan-progress-labels">
-          <span>${fmtNum(plan.startWeightKg)} kg</span>
+          <span>${fmtW(plan.startWeightKg)}</span>
           <span>${Math.round(pct)}%</span>
-          <span>${fmtNum(plan.targetWeightKg)} kg</span>
+          <span>${fmtW(plan.targetWeightKg)}</span>
         </div>
         <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
         ${reached ? "" : `<p class="hint">${etaText(plan, r)}</p>`}
@@ -297,7 +302,7 @@ async function renderNutritionView(container) {
           <div class="weight-date">desde ${formatDateLabel(plan.startDate).toLowerCase()}</div>
         </div>
         <div class="bmi-box">
-          <div class="bmi-value">${fmtNum(curW)} kg</div>
+          <div class="bmi-value">${fmtW(curW)}</div>
           <div class="bmi-label">peso actual</div>
         </div>
       </div>
@@ -355,7 +360,7 @@ function applyGoalDefaults(state, currentW) {
   state.weeklyRateKg = "";
   const range = RATE_RANGES[state.goal];
   if (range && currentW) {
-    state.weeklyRateKg = Math.round(((currentW * range.suggested) / 100) * 20) / 20;
+    state.weeklyRateKg = displayW(Math.round(((currentW * range.suggested) / 100) * 20) / 20);
   }
 }
 
@@ -366,17 +371,18 @@ function renderPlanForm(container, settings, latestWeight, existingPlan) {
     sex: base.sex || settings.sex || "male",
     age: base.age ?? settings.age ?? "",
     heightCm: base.heightCm ?? settings.heightCm ?? "",
-    startWeightKg: base.startWeightKg ?? latestWeight ?? settings.dietStartWeightKg ?? "",
+    // Los pesos del formulario van en la unidad elegida (kg o lb); se guardan en kg.
+    startWeightKg: toFormW(base.startWeightKg ?? latestWeight ?? settings.dietStartWeightKg),
     activity: base.activity || 1.55,
-    targetWeightKg: base.targetWeightKg ?? "",
-    weeklyRateKg: base.weeklyRateKg ?? "",
+    targetWeightKg: toFormW(base.targetWeightKg),
+    weeklyRateKg: toFormW(base.weeklyRateKg),
     proteinFactor: base.proteinFactor || PROTEIN_DEFAULT.cut,
     fatFactor: base.fatFactor || FAT_DEFAULT.cut,
     ack: false,
   };
 
   function currentWeight() {
-    return latestWeight ?? toNum(state.startWeightKg);
+    return latestWeight ?? storeW(toNum(state.startWeightKg));
   }
 
   if (!existingPlan) applyGoalDefaults(state, currentWeight());
@@ -388,10 +394,10 @@ function renderPlanForm(container, settings, latestWeight, existingPlan) {
       sex: state.sex,
       age: toNum(state.age),
       heightCm: toNum(state.heightCm),
-      startWeightKg: toNum(state.startWeightKg),
+      startWeightKg: storeW(toNum(state.startWeightKg)),
       activity: state.activity,
-      targetWeightKg: maintain ? null : toNum(state.targetWeightKg),
-      weeklyRateKg: maintain ? null : toNum(state.weeklyRateKg),
+      targetWeightKg: maintain ? null : storeW(toNum(state.targetWeightKg)),
+      weeklyRateKg: maintain ? null : storeW(toNum(state.weeklyRateKg)),
       proteinFactor: state.proteinFactor,
       fatFactor: state.fatFactor,
     };
@@ -434,11 +440,11 @@ function renderPlanForm(container, settings, latestWeight, existingPlan) {
           </div>
         </div>
 
-        <label class="field-label" for="pf-start">Peso con el que empiezas (kg)</label>
+        <label class="field-label" for="pf-start">Peso con el que empiezas (${wUnit()})</label>
         <input type="text" inputmode="decimal" id="pf-start" class="note-input" data-field="startWeightKg" value="${state.startWeightKg}" />
         ${
           latestWeight
-            ? `<p class="hint">Tu último peso registrado en Peso: ${fmtNum(latestWeight)} kg.</p>`
+            ? `<p class="hint">Tu último peso registrado en Peso: ${fmtW(latestWeight)}.</p>`
             : `<p class="hint">Luego ve registrando tu peso en la pestaña Peso y el plan se recalcula solo.</p>`
         }
 
@@ -460,11 +466,11 @@ function renderPlanForm(container, settings, latestWeight, existingPlan) {
             : `
           <div class="form-row-2">
             <div>
-              <label class="field-label" for="pf-target">¿A cuánto quieres llegar? (kg)</label>
+              <label class="field-label" for="pf-target">¿A cuánto quieres llegar? (${wUnit()})</label>
               <input type="text" inputmode="decimal" id="pf-target" class="note-input" data-field="targetWeightKg" value="${state.targetWeightKg}" />
             </div>
             <div>
-              <label class="field-label" for="pf-rate">¿Cuánto por semana? (kg)</label>
+              <label class="field-label" for="pf-rate">¿Cuánto por semana? (${wUnit()})</label>
               <input type="text" inputmode="decimal" id="pf-rate" class="note-input" data-field="weeklyRateKg" value="${state.weeklyRateKg}" />
             </div>
           </div>
@@ -564,10 +570,7 @@ function renderPlanForm(container, settings, latestWeight, existingPlan) {
     const rateHint = document.getElementById("pf-rate-hint");
     const range = RATE_RANGES[plan.goal];
     if (rateHint && range && curW > 0) {
-      rateHint.textContent = `Recomendado: ${fmtNum((curW * range.min) / 100, 2)}-${fmtNum(
-        (curW * range.max) / 100,
-        2
-      )} kg por semana (${fmtNum(range.min, 2)}-${fmtNum(range.max, 2)}% de tu peso).`;
+      rateHint.textContent = `Recomendado: ${fmtW((curW * range.min) / 100, false)}-${fmtW((curW * range.max) / 100)} por semana (${fmtNum(range.min, 2)}-${fmtNum(range.max, 2)}% de tu peso).`;
     }
 
     const errors = validatePlan(plan, curW);

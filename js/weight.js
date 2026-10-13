@@ -108,8 +108,8 @@ async function renderWeightView(container) {
         <div class="weight-row" data-weight-id="${w.id}">
           <div>
             <div class="weight-row-date">${formatDateLabel(w.date)}</div>
-            <div class="weight-row-value">${w.weightKg} kg${
-        delta !== null ? ` <span class="hint">(${delta > 0 ? "+" : ""}${delta} kg)</span>` : ""
+            <div class="weight-row-value">${fmtW(w.weightKg)}${
+        delta !== null ? ` <span class="hint">(${delta > 0 ? "+" : ""}${fmtW(delta)})</span>` : ""
       }</div>
           </div>
           <button class="row-icon-btn" data-delete-weight="${w.id}" title="Borrar">🗑️</button>
@@ -127,7 +127,7 @@ async function renderWeightView(container) {
           latest
             ? `
           <div>
-            <div class="weight-current">${latest.weightKg} kg</div>
+            <div class="weight-current">${fmtW(latest.weightKg)}</div>
             <div class="weight-date">${formatDateLabel(latest.date)}</div>
           </div>
         `
@@ -176,8 +176,8 @@ async function renderWeightView(container) {
       <label class="field-label" for="weight-date">Registrar peso</label>
       <div class="weight-log-row">
         <input type="date" id="weight-date" class="note-input" max="${today}" value="${today}" />
-        <input type="text" inputmode="decimal" id="weight-input" class="note-input" placeholder="kg" value="${
-          todayEntry ? todayEntry.weightKg : ""
+        <input type="text" inputmode="decimal" id="weight-input" class="note-input" placeholder="${wUnit()}" value="${
+          todayEntry ? displayW(todayEntry.weightKg) : ""
         }" />
       </div>
       <button class="primary-btn" id="save-weight-btn">Guardar</button>
@@ -191,7 +191,7 @@ async function renderWeightView(container) {
     // El teclado decimal en español usa coma ("83,5"); un <input type="number">
     // solo admite punto y se queda vacio por dentro si escribes una coma, asi
     // que el campo es type="text" y aqui se normaliza antes de convertir.
-    const weightKg = Number(document.getElementById("weight-input").value.replace(",", "."));
+    const weightKg = storeW(Number(document.getElementById("weight-input").value.replace(",", ".")));
     if (!date || !weightKg || weightKg <= 0) return;
 
     const existing = weights.find((w) => w.date === date);

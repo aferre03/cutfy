@@ -81,14 +81,14 @@ const TUTORIAL_STEPS = [
     view: "league",
     title: "🏆 Liga con amigos",
     body: `
-      <p>Crea una liga y pásale el enlace a tus amigos. Cada mes compiten <strong>quién levanta más para su peso</strong>, <strong>quién progresa más</strong> y <strong>quién va más al gym</strong>. Hay chat y puedes darle un <strong>🔔 toque</strong> al que no está yendo.</p>
+      <p>Crea una liga y pásale el enlace a tus amigos. Cada mes compiten <strong>quién levanta más para su peso</strong>, <strong>quién progresa más</strong> y <strong>quién va más al gym</strong>. Hay chat y puedes darle un <strong>🔔 toque</strong> al que no está yendo. Los ejercicios de la liga salen de la rutina de quien la crea, y al unirte la app <strong>adapta tu rutina</strong> para que los tengas.</p>
     `,
   },
   {
     view: "settings",
     title: "⚙️ Más",
     body: `
-      <p>En <strong>Más → Ajustes</strong>: colores, el peso de tus <strong>barras y máquinas</strong> (si tu gimnasio es distinto), copia de seguridad y este tutorial. Tus datos se guardan <strong>solo en este móvil</strong>: haz de vez en cuando una <strong>📤 copia</strong>.</p>
+      <p>En <strong>Más → Ajustes</strong>: <strong>kilos o libras</strong>, colores, el peso de tus <strong>barras y máquinas</strong> (si tu gimnasio es distinto), copia de seguridad y este tutorial. Tus datos se guardan <strong>solo en este móvil</strong>: haz de vez en cuando una <strong>📤 copia</strong>.</p>
       <p>En <strong>Más → Preguntas</strong> tienes dudas de entreno, nutrición y la app, con buscador. ¡A entrenar! 💪</p>
     `,
   },

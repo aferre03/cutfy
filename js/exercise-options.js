@@ -183,23 +183,10 @@ async function openAlternativesSheet(exercise, onChanged) {
           msg += `\n\n⚠️ Ligas: se compara por nombre exacto. Si una liga usa "${exercise.name}", dejarás de sumar ahí con este hueco.`;
         }
         if (!confirm(msg)) return;
-        // Se queda el antiguo como alternativa por si se quiere volver.
-        const previous = exercise.name;
-        // Las series viejas sin nombre guardado se quedan con el del
-        // ejercicio antiguo (si no, pasarian a contar como el nuevo).
-        for (const s of await DB.getByIndex("sets", "byExercise", exercise.id)) {
-          if (!s.name) {
-            s.name = previous;
-            await DB.put("sets", s);
-          }
-        }
-        exercise.alternatives = [
-          { name: previous },
-          ...(exercise.alternatives || []).filter((a) => a.name !== chosen.name && a.name !== previous),
-        ];
-        exercise.name = chosen.name;
-        exercise.swapToday = null;
-        await markRoutineCustomized();
+        await swapExercisePermanently(exercise, chosen.name);
+        overlay.remove();
+        onChanged();
+        return;
       }
       await DB.put("exercises", exercise);
       overlay.remove();
@@ -227,16 +214,16 @@ async function openBaseWeightSheet(name, onSaved, { allowToday = false } = {}) {
   const sheetEl = overlay.querySelector("#base-sheet");
 
   function paint() {
-    const kg = sheetEl.querySelector("#base-kg")?.value ?? (typeof current === "number" ? current : "");
+    const kg = sheetEl.querySelector("#base-kg")?.value ?? (typeof current === "number" ? displayW(current) : "");
     sheetEl.innerHTML = `
       <div class="sheet-title">¿Cuánto pesa ${info.label}?</div>
       <p class="hint">${
         isStandard
-          ? `Lo estándar son ${info.kg} kg y ya se suma solo. Cámbialo solo si en tu gimnasio pesa otra cosa (p.ej. una barra de 15 kg).`
-          : `Se asume que pesa ${info.kg} kg, pero cambia según el gimnasio (${info.typical}). A veces viene escrito en la propia máquina; si no, pregunta en tu gym.`
+          ? `Lo estándar son ${fmtW(info.kg)} y ya se suma solo. Cámbialo solo si en tu gimnasio pesa otra cosa (p.ej. una barra de ${fmtW(15)}).`
+          : `Se asume que pesa ${fmtW(info.kg)}, pero cambia según el gimnasio (${info.typical}). A veces viene escrito en la propia máquina; si no, pregunta en tu gym.`
       } Tú sigue apuntando solo los discos: este peso se suma solo.</p>
-      <label class="field-label" for="base-kg">Peso (kg)</label>
-      <input type="text" inputmode="decimal" id="base-kg" class="note-input" value="${kg}" placeholder="${isStandard ? info.kg : "ej. 30"}" />
+      <label class="field-label" for="base-kg">Peso (${wUnit()})</label>
+      <input type="text" inputmode="decimal" id="base-kg" class="note-input" value="${kg}" placeholder="${isStandard ? displayW(info.kg) : `ej. ${displayW(30)}`}" />
       ${
         allowToday
           ? `<div class="choice-row">
@@ -251,7 +238,7 @@ async function openBaseWeightSheet(name, onSaved, { allowToday = false } = {}) {
           : `<p class="hint">Si algún día vas a otro gimnasio, puedes reajustar el peso de la máquina en Más → Ajustes.</p>`
       }
       <button class="primary-btn" id="base-save">Guardar</button>
-      <button class="secondary-btn" id="base-reset">${isStandard ? `Usar el estándar (${info.kg} kg)` : `Usar el asumido (${info.kg} kg)`}</button>
+      <button class="secondary-btn" id="base-reset">${isStandard ? `Usar el estándar (${fmtW(info.kg)})` : `Usar el asumido (${fmtW(info.kg)})`}</button>
       <button class="secondary-btn" id="base-cancel">Cancelar</button>
     `;
     sheetEl.querySelectorAll("[data-scope]").forEach((btn) =>
@@ -263,8 +250,8 @@ async function openBaseWeightSheet(name, onSaved, { allowToday = false } = {}) {
     sheetEl.querySelector("#base-cancel").addEventListener("click", () => overlay.remove());
     sheetEl.querySelector("#base-reset").addEventListener("click", () => save(null));
     sheetEl.querySelector("#base-save").addEventListener("click", () => {
-      const value = Number(sheetEl.querySelector("#base-kg").value.replace(",", "."));
-      if (!(value >= 0 && value <= 200)) return alert("Pon un peso entre 0 y 200 kg.");
+      const value = storeW(Number(sheetEl.querySelector("#base-kg").value.replace(",", ".")));
+      if (!(value >= 0 && value <= 200)) return alert(`Pon un peso entre 0 y ${fmtW(200)}.`);
       save(value);
     });
   }
@@ -299,3 +286,25 @@ window.renderMachineSettingsBox = renderMachineSettingsBox;
 window.bindMachineSettingsBox = bindMachineSettingsBox;
 window.openMachineConfigSheet = openMachineConfigSheet;
 window.openAlternativesSheet = openAlternativesSheet;
+
+/** Cambia para siempre un hueco de la rutina a otro ejercicio. Es otro
+ * ejercicio: empieza su propio historial y el antiguo se queda como
+ * alternativa (por si se quiere volver). */
+async function swapExercisePermanently(exercise, newName) {
+  const previous = exercise.name;
+  // Las series viejas sin nombre guardado se quedan con el del ejercicio
+  // antiguo (si no, pasarian a contar como el nuevo).
+  for (const s of await DB.getByIndex("sets", "byExercise", exercise.id)) {
+    if (!s.name) {
+      s.name = previous;
+      await DB.put("sets", s);
+    }
+  }
+  exercise.alternatives = [{ name: previous }, ...(exercise.alternatives || []).filter((a) => a.name !== newName && a.name !== previous)];
+  exercise.name = newName;
+  exercise.swapToday = null;
+  await DB.put("exercises", exercise);
+  await markRoutineCustomized();
+}
+
+window.swapExercisePermanently = swapExercisePermanently;

@@ -246,7 +246,7 @@ function bindCalendar(container, setsByDate, cardioByDate, exerciseById, setName
         if (dayId) dayCount.set(dayId, (dayCount.get(dayId) || 0) + 1);
         const name = setName(s);
         if (!byExercise.has(name)) byExercise.set(name, []);
-        byExercise.get(name).push(s.segments.map((g) => (g.weight ? `${g.reps}×${fmtNum1(g.weight)} kg` : `${g.reps} reps`)).join(" + "));
+        byExercise.get(name).push(s.segments.map((g) => (g.weight ? `${g.reps}×${fmtW(g.weight)}` : `${g.reps} reps`)).join(" + "));
       }
       const dayId = [...dayCount.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
       const lines = [...byExercise.entries()].map(
@@ -432,11 +432,11 @@ async function renderChartsView(container) {
     return win.reduce((acc, y) => acc + y.weightKg, 0) / win.length;
   };
   const inRange = sortedW.filter((x) => x.date >= rangeStart);
-  const weightAvg = inRange.map((x) => ({ x: x.date, y: Math.round(avgOf(x) * 10) / 10 }));
+  const weightAvg = inRange.map((x) => ({ x: x.date, y: displayW(avgOf(x)) }));
   const weightPoints = inRange.map((x, i) => ({
     x: x.date,
-    y: x.weightKg,
-    tip: `<strong>${fmtNum1(x.weightKg)} kg</strong> · ${shortDate(x.date)}<br>Media 7 días: ${fmtNum1(weightAvg[i].y)} kg`,
+    y: displayW(x.weightKg),
+    tip: `<strong>${fmtW(x.weightKg)}</strong> · ${shortDate(x.date)}<br>Media 7 días: ${fmtNum1(weightAvg[i].y)} ${wUnit()}`,
   }));
 
   // --- Fuerza estimada por ejercicio ---
@@ -463,16 +463,16 @@ async function renderChartsView(container) {
     <li class="record-row">
       <div class="record-main">
         <div class="record-name">${escapeHtml(r.name)}${r.date >= twoWeeksAgo && r.first < r.date ? ' <span class="record-new">nuevo</span>' : ""}</div>
-        <div class="hint">${r.seg ? `${fmtNum1(r.seg.weight)} kg × ${r.seg.reps}` : ""} · ${shortDate(r.date)}</div>
+        <div class="hint">${r.seg ? `${fmtW(r.seg.weight)} × ${r.seg.reps}` : ""} · ${shortDate(r.date)}</div>
       </div>
-      <div class="record-value">${fmtNum1(r.value)} kg<span class="hint">1RM est.</span></div>
+      <div class="record-value">${fmtW(r.value)}<span class="hint">1RM est.</span></div>
     </li>`;
   const exerciseNames = [...loadByName.keys()].sort((a, b) => loadByName.get(b).size - loadByName.get(a).size || a.localeCompare(b, "es"));
   if (!chartsState.exercise || !loadByName.has(chartsState.exercise)) chartsState.exercise = exerciseNames[0] || null;
   const strengthPoints = chartsState.exercise
     ? [...loadByName.get(chartsState.exercise).entries()]
         .sort((a, b) => a[0].localeCompare(b[0]))
-        .map(([d, v]) => ({ x: d, y: Math.round(v * 10) / 10, tip: `<strong>${fmtNum1(v)} kg</strong> estimados · ${shortDate(d)}` }))
+        .map(([d, v]) => ({ x: d, y: displayW(v), tip: `<strong>${fmtW(v)}</strong> estimados · ${shortDate(d)}` }))
     : [];
   const bestStrength = strengthPoints.length ? Math.max(...strengthPoints.map((p) => p.y)) : null;
 
@@ -512,9 +512,9 @@ async function renderChartsView(container) {
   container.innerHTML = `
     <div class="stat-grid">
       ${statTileHtml(
-        lastW ? `${fmtNum1(lastW.weightKg)} kg` : "—",
+        lastW ? fmtW(lastW.weightKg) : "—",
         "Peso",
-        wDelta === null ? "" : `${wDelta > 0 ? "+" : ""}${fmtNum1(wDelta)} kg en 30 días`
+        wDelta === null ? "" : `${wDelta > 0 ? "+" : ""}${fmtW(wDelta)} en 30 días`
       )}
       ${statTileHtml(monthDays, "Entrenos este mes")}
       ${statTileHtml(weekSets.length, "Series esta semana")}
@@ -554,7 +554,7 @@ async function renderChartsView(container) {
           ? `<select id="chart-exercise" class="note-input">${exerciseNames
               .map((n) => `<option value="${escapeHtml(n)}" ${n === chartsState.exercise ? "selected" : ""}>${escapeHtml(n)}</option>`)
               .join("")}</select>
-             ${bestStrength ? `<p class="hint">Mejor marca: <strong>${fmtNum1(bestStrength)} kg</strong> estimados (1RM, con la barra o máquina incluida).</p>` : ""}
+             ${bestStrength ? `<p class="hint">Mejor marca: <strong>${fmtNum1(bestStrength)} ${wUnit()}</strong> estimados (1RM, con la barra o máquina incluida).</p>` : ""}
              ${lineChartHtml("strength", strengthPoints, "fuerza estimada")}`
           : `<p class="hint chart-empty">Cuando apuntes series con peso aparecerá aquí cómo progresa cada ejercicio.</p>`
       }

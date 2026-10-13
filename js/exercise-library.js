@@ -591,13 +591,13 @@ function deTuGym(label) {
 function weightHintInfo(name, equipmentBase) {
   const base = baseInfo(name);
   const custom = equipmentBase && typeof equipmentBase[baseKey(name)] === "number" ? equipmentBase[baseKey(name)] : null;
-  const fmt = (kg) => kg.toLocaleString("es-ES");
+  const fmt = (kg) => fmtW(kg, false);
   if (base) {
     const why = base.kind === "standard" ? "el estándar" : base.typical;
     const text =
       custom !== null
-        ? `Tienes marcado que ${base.label} pesa ${fmt(custom)} kg (se suma ${sumaSolo(base.label)} a los discos que apuntes).`
-        : `Se asume que ${base.label} pesa ${fmt(base.kg)} kg (${why}) y se suma ${sumaSolo(base.label)} a los discos que apuntes. Si ${deTuGym(
+        ? `Tienes marcado que ${base.label} pesa ${fmt(custom)} ${wUnit()} (se suma ${sumaSolo(base.label)} a los discos que apuntes).`
+        : `Se asume que ${base.label} pesa ${fmt(base.kg)} ${wUnit()} (${why}) y se suma ${sumaSolo(base.label)} a los discos que apuntes. Si ${deTuGym(
             base.label
           )} pesa otra cosa, cámbialo; si está bien, pulsa OK.`;
     return { text, canSet: true, button: "Cambiar", ok: custom === null };

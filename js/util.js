@@ -25,7 +25,7 @@ function formatDateLabel(dateISO) {
 }
 
 function formatSegments(segments) {
-  return segments.map((s) => `${s.reps}×${s.weight}kg`).join(" + ");
+  return segments.map((s) => `${s.reps}×${fmtW(s.weight)}`).join(" + ");
 }
 
 async function getTodaySets(exerciseId, today) {
@@ -69,3 +69,33 @@ function openSheetOverlay(innerHtml) {
   return overlay;
 }
 
+
+// --- Unidad de peso (kg / lb) ---
+// Todo se guarda SIEMPRE en kg (series, peso corporal, barras); solo se
+// convierte al mostrarlo y al apuntarlo. Asi cambiar de unidad no toca datos.
+const LB_PER_KG = 2.20462;
+let weightUnit = "kg";
+function setWeightUnit(unit) {
+  weightUnit = unit === "lb" ? "lb" : "kg";
+}
+function wUnit() {
+  return weightUnit;
+}
+function kgToUnit(kg) {
+  return weightUnit === "lb" ? kg * LB_PER_KG : kg;
+}
+function unitToKg(value) {
+  return weightUnit === "lb" ? value / LB_PER_KG : value;
+}
+/** kg -> numero en la unidad elegida, redondeado a 0,1. */
+function displayW(kg) {
+  return Math.round(kgToUnit(kg) * 10) / 10;
+}
+/** Lo apuntado en la unidad elegida -> kg para guardar. */
+function storeW(value) {
+  return Math.round(unitToKg(value) * 1000) / 1000;
+}
+/** "102,5 kg" / "226 lb" (sin unidad si withUnit es false). */
+function fmtW(kg, withUnit = true) {
+  return `${displayW(kg).toLocaleString("es-ES")}${withUnit ? ` ${weightUnit}` : ""}`;
+}

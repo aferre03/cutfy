@@ -40,11 +40,17 @@ function setScore(segments, base = 0) {
   return { kind: "reps", value: segments.reduce((acc, s) => acc + s.reps, 0) };
 }
 
+/** Peso (guardado en kg) en la unidad elegida, sin la unidad. */
 function fmtKg(x) {
-  return (Math.round(x * 10) / 10).toLocaleString("es-ES");
+  return fmtW(x, false);
 }
 
+/** Cuanto subir (en kg): saltos tipicos de discos en la unidad elegida. */
 function weightIncrement(w) {
+  if (wUnit() === "lb") {
+    const lb = kgToUnit(w);
+    return unitToKg(lb < 20 ? 2.5 : lb < 175 ? 5 : 10);
+  }
   if (w < 10) return 1;
   if (w < 80) return 2.5;
   return 5;
@@ -114,7 +120,7 @@ function compareSets(newSegments, prevSegments, ctx = {}) {
 
   const scoreText =
     now.kind === "load"
-      ? `Fuerza estimada: ${fmtKg(prev.value)} → ${fmtKg(now.value)} kg`
+      ? `Fuerza estimada: ${fmtKg(prev.value)} → ${fmtKg(now.value)} ${wUnit()}`
       : `Reps: ${prev.value} → ${now.value}`;
 
   // Subir de peso sin salirse del rango de reps es progresar (es justo lo
@@ -126,7 +132,7 @@ function compareSets(newSegments, prevSegments, ctx = {}) {
     return {
       kind: "up",
       label: "⬆️ Subiste peso",
-      detail: `+${fmtKg(newTop.weight - prevTop.weight)} kg y dentro de tu rango (${newTop.reps} reps)`,
+      detail: `+${fmtKg(newTop.weight - prevTop.weight)} ${wUnit()} y dentro de tu rango (${newTop.reps} reps)`,
     };
   }
 
@@ -170,9 +176,9 @@ function suggestForToday(exercise, history, ctx = {}) {
     }
     return {
       kind: "up",
-      text: `La última vez hiciste todas las series a ${hi}+ reps con ${fmtKg(topW)} kg. ¡Toca subir! Prueba con ${fmtKg(
+      text: `La última vez hiciste todas las series a ${hi}+ reps con ${fmtKg(topW)} ${wUnit()}. ¡Toca subir! Prueba con ${fmtKg(
         topW + inc
-      )} kg y vuelve a buscar ${lo} reps.`,
+      )} ${wUnit()} y vuelve a buscar ${lo} reps.`,
       suggestedWeight: topW + inc,
     };
   }
@@ -180,9 +186,9 @@ function suggestForToday(exercise, history, ctx = {}) {
   if (topW > 0 && atTop[0] && atTop[0].reps < lo) {
     return {
       kind: "down",
-      text: `La última vez la primera serie con ${fmtKg(topW)} kg se quedó en ${atTop[0].reps} reps (mínimo ${lo}). Si hoy tampoco llegas, baja a ${fmtKg(
+      text: `La última vez la primera serie con ${fmtKg(topW)} ${wUnit()} se quedó en ${atTop[0].reps} reps (mínimo ${lo}). Si hoy tampoco llegas, baja a ${fmtKg(
         Math.max(0, topW - inc)
-      )} kg.`,
+      )} ${wUnit()}.`,
     };
   }
 
@@ -195,13 +201,13 @@ function suggestForToday(exercise, history, ctx = {}) {
       return ctx.inCut
         ? {
             kind: "plateau",
-            text: `Llevas 3 sesiones con ${fmtKg(topW)} kg. En déficit, mantener está bien; si hoy te ves fuerte, intenta 1 rep más.`,
+            text: `Llevas 3 sesiones con ${fmtKg(topW)} ${wUnit()}. En déficit, mantener está bien; si hoy te ves fuerte, intenta 1 rep más.`,
           }
         : {
             kind: "plateau",
-            text: `Llevas 3 sesiones con ${fmtKg(topW)} kg sin mejorar. Intenta 1 rep más por serie, o sube a ${fmtKg(
+            text: `Llevas 3 sesiones con ${fmtKg(topW)} ${wUnit()} sin mejorar. Intenta 1 rep más por serie, o sube a ${fmtKg(
               topW + inc
-            )} kg aunque salgan menos reps.`,
+            )} ${wUnit()} aunque salgan menos reps.`,
             suggestedWeight: topW + inc,
           };
     }
@@ -209,7 +215,7 @@ function suggestForToday(exercise, history, ctx = {}) {
 
   return {
     kind: "keep",
-    text: `Objetivo: ${topW > 0 ? `${fmtKg(topW)} kg` : "mismo ejercicio"} y 1 rep más que la última vez (${repsList}).`,
+    text: `Objetivo: ${topW > 0 ? `${fmtKg(topW)} ${wUnit()}` : "mismo ejercicio"} y 1 rep más que la última vez (${repsList}).`,
   };
 }
 

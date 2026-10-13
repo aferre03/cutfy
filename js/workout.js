@@ -607,8 +607,9 @@ async function renderLogSetScreen(container, exerciseId) {
   if (lastToday) start = lastToday.segments[0];
   else if (advice.suggestedWeight) start = { reps: exercise.repsLow, weight: advice.suggestedWeight };
   else if (lastKnown) start = lastKnown.segments[0];
-  else start = { reps: exercise.repsLow, weight: 20 };
-  const segmentsState = [{ reps: start.reps, weight: start.weight }];
+  else start = { reps: exercise.repsLow, weight: wUnit() === "lb" ? storeW(45) : 20 };
+  // En pantalla el peso va en la unidad elegida (kg o lb); se guarda en kg.
+  const segmentsState = [{ reps: start.reps, weight: displayW(start.weight) }];
 
   function renderPreviousBox() {
     if (previousSets.length === 0) {
@@ -635,7 +636,7 @@ async function renderLogSetScreen(container, exerciseId) {
     if (i === 0) return "";
     const diff = segmentsState[i].weight - segmentsState[i - 1].weight;
     if (diff === 0) return "";
-    return ` · ${diff > 0 ? "+" : ""}${diff}kg`;
+    return ` · ${diff > 0 ? "+" : ""}${Math.round(diff * 10) / 10} ${wUnit()}`;
   }
 
   function renderSegments() {
@@ -665,7 +666,7 @@ async function renderLogSetScreen(container, exerciseId) {
             </div>
           </div>
           <div class="stepper-row">
-            <span class="stepper-title">Peso (kg)</span>
+            <span class="stepper-title">Peso (${wUnit()})</span>
             <div class="stepper stepper-wide">
               <button class="stepper-btn" data-action="weight-dec5" data-i="${i}">−5</button>
               <button class="stepper-btn" data-action="weight-dec1" data-i="${i}">−1</button>
@@ -885,7 +886,7 @@ async function renderLogSetScreen(container, exerciseId) {
         exerciseId,
         date: today,
         setNumber,
-        segments: segmentsState.map((s) => ({ ...s })),
+        segments: segmentsState.map((s) => ({ ...s, weight: storeW(s.weight) })),
         note,
         timestamp: new Date().toISOString(),
         // Nombre del ejercicio hecho de verdad (puede ser un sustituto de
