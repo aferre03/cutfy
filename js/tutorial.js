@@ -65,7 +65,7 @@ const TUTORIAL_STEPS = [
     view: "charts",
     title: "📈 Progreso",
     body: `
-      <p>En <strong>Progreso → Gráficas</strong> ves cómo evolucionas: tu peso (con la media de 7 días), la fuerza de cada ejercicio, <strong>tus récords</strong>, las series por músculo y un <strong>calendario</strong> con los días que entrenas. Toca una gráfica o un día para ver el valor.</p>
+      <p>En <strong>Progreso → Gráficas</strong> ves cómo evolucionas: tu peso (con la media de 7 días), la fuerza de cada ejercicio, <strong>tus récords</strong>, las series por músculo y un <strong>calendario del año</strong> (toca un día para ver qué hiciste). Toca una gráfica o un día para ver el valor.</p>
       <p>En <strong>Historial</strong> está cada entreno (puedes corregir series o añadir un día) y en <strong>Peso</strong> apuntas tu peso corporal.</p>
     `,
   },

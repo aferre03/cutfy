@@ -5,8 +5,8 @@
 //  - Series por musculo esta semana frente a lo recomendado.
 //  - Peso corporal (con rango 1M / 3M / 6M / Todo) y su media de 7 dias.
 //  - Fuerza estimada (1RM) de un ejercicio a elegir y los records.
-//  - Series por semana (ultimas 12), cardio si hay y un calendario de los
-//    dias entrenados (ultimas 17 semanas).
+//  - Series por semana (ultimas 12), cardio si hay y un calendario del
+//    año (meses en filas, dias en columnas) con lo que se hizo cada dia.
 
 const chartsState = { range: 90, exercise: null };
 
@@ -182,61 +182,67 @@ function lastWeeks(n) {
   return out;
 }
 
-const CAL_WEEKS = 17;
 const MONTHS_SHORT = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const LONG_DATE = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
-/** Calendario de los ultimos 4 meses: una columna por semana (lunes arriba)
- * y una casilla por dia, rellena si se entreno (o mas clara si solo cardio). */
+/** Calendario del año: una fila por mes (enero arriba) y una casilla por
+ * dia del 1 al 31, rellena si se entreno (o mas clara si solo cardio). */
 function calendarHtml(setsByDate, cardioByDate, today) {
-  const weeks = lastWeeks(CAL_WEEKS);
-  let lastMonth = null;
-  const months = weeks
-    .map((ws, i) => {
-      const m = Number(ws.slice(5, 7)) - 1;
-      // Sin etiqueta si el mes cambia justo despues (se pisarian).
-      const next = weeks[i + 1] ? Number(weeks[i + 1].slice(5, 7)) - 1 : m;
-      const label = m !== lastMonth && next === m ? MONTHS_SHORT[m] : "";
-      lastMonth = m;
-      return `<span class="cal-month">${label}</span>`;
-    })
-    .join("");
-  const cells = [];
-  for (let row = 0; row < 7; row++) {
-    cells.push(`<span class="cal-wd">${["L", "", "X", "", "V", "", "D"][row]}</span>`);
-    for (const ws of weeks) {
-      const date = new Date(Date.parse(ws) + row * 86400000).toISOString().slice(0, 10);
-      if (date > today) {
-        cells.push(`<span class="cal-cell future"></span>`);
-        continue;
-      }
+  const year = Number(today.slice(0, 4));
+  const head = Array.from({ length: 31 }, (_, i) => {
+    const d = i + 1;
+    return `<span class="cal-num">${d === 1 || d % 5 === 0 ? d : ""}</span>`;
+  }).join("");
+  const rows = MONTHS_SHORT.map((label, m) => {
+    const daysInMonth = new Date(Date.UTC(year, m + 1, 0)).getUTCDate();
+    const cells = Array.from({ length: 31 }, (_, i) => {
+      if (i >= daysInMonth) return `<span></span>`;
+      const date = `${year}-${String(m + 1).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`;
+      if (date > today) return `<span class="cal-cell future"></span>`;
       const kind = setsByDate.has(date) ? "train" : cardioByDate.has(date) ? "cardio" : "";
-      cells.push(`<button class="cal-cell ${kind} ${date === today ? "today" : ""}" data-date="${date}" aria-label="${date}"></button>`);
-    }
-  }
+      return `<button class="cal-cell ${kind} ${date === today ? "today" : ""}" data-date="${date}" aria-label="${date}"></button>`;
+    }).join("");
+    return `<span class="cal-month">${label}</span>${cells}`;
+  }).join("");
   return `
-    <div class="cal" style="grid-template-columns: 1.1rem repeat(${CAL_WEEKS}, 1fr)">
-      <span></span>${months}
-      ${cells.join("")}
+    <div class="cal">
+      <span></span>${head}
+      ${rows}
     </div>
-    <p class="hint cal-tip" id="cal-tip">Toca un día para ver qué hiciste.</p>
     <div class="chart-legend"><span><i class="lg-sq train"></i>Fuerza</span><span><i class="lg-sq cardio"></i>Solo cardio</span><span><i class="lg-sq"></i>Descanso</span></div>
+    <div class="cal-tip hint" id="cal-tip">Toca un día para ver qué hiciste.</div>
   `;
 }
 
-function bindCalendar(container, setsByDate, cardioByDate) {
+/** Al tocar un dia: que dia de la rutina fue, cada ejercicio con sus series
+ * y el cardio. */
+function bindCalendar(container, setsByDate, cardioByDate, exerciseById, setName) {
   const tip = container.querySelector("#cal-tip");
   container.querySelectorAll(".cal-cell[data-date]").forEach((cell) =>
     cell.addEventListener("click", () => {
       container.querySelectorAll(".cal-cell.sel").forEach((c) => c.classList.remove("sel"));
       cell.classList.add("sel");
       const date = cell.dataset.date;
-      const parts = [];
-      const n = setsByDate.get(date) || 0;
-      if (n) parts.push(`💪 ${n} ${n === 1 ? "serie" : "series"}`);
-      const min = cardioByDate.get(date) || 0;
-      if (min) parts.push(`🏃 ${min} min de cardio`);
-      tip.innerHTML = `<strong>${LONG_DATE.format(new Date(`${date}T00:00:00Z`))}</strong> · ${parts.join(" · ") || "Descanso"}`;
+      const daySets = (setsByDate.get(date) || []).slice().sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+      const dayCount = new Map();
+      const byExercise = new Map();
+      for (const s of daySets) {
+        const dayId = exerciseById.get(s.exerciseId)?.dayId;
+        if (dayId) dayCount.set(dayId, (dayCount.get(dayId) || 0) + 1);
+        const name = setName(s);
+        if (!byExercise.has(name)) byExercise.set(name, []);
+        byExercise.get(name).push(s.segments.map((g) => (g.weight ? `${g.reps}×${fmtNum1(g.weight)} kg` : `${g.reps} reps`)).join(" + "));
+      }
+      const dayId = [...dayCount.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+      const lines = [...byExercise.entries()].map(
+        ([name, list]) => `<li><strong>${escapeHtml(name)}</strong> · ${list.length} ${list.length === 1 ? "serie" : "series"}<span class="hint"> (${list.join(" · ")})</span></li>`
+      );
+      (cardioByDate.get(date) || []).forEach((c) => lines.push(`<li>${escapeHtml(cardioSummary(c))}</li>`));
+      tip.innerHTML = `
+        <div><strong>${LONG_DATE.format(new Date(`${date}T00:00:00Z`))}</strong>${
+          daySets.length ? ` · 💪 ${escapeHtml(dayId ? dayLabel(dayId) : "Entreno")} (${daySets.length} series)` : lines.length ? "" : " · Descanso"
+        }</div>
+        ${lines.length ? `<ul class="cal-detail">${lines.join("")}</ul>` : ""}`;
     })
   );
 }
@@ -342,11 +348,14 @@ async function renderChartsView(container) {
   });
   // Calendario: series y minutos de cardio de cada dia.
   const setsByDate = new Map();
-  sets.forEach((s) => setsByDate.set(s.date, (setsByDate.get(s.date) || 0) + 1));
+  sets.forEach((s) => setsByDate.set(s.date, [...(setsByDate.get(s.date) || []), s]));
   const cardioByDate = new Map();
-  cardio.forEach((c) => cardioByDate.set(c.date, (cardioByDate.get(c.date) || 0) + (c.minutes || 0)));
-  const calFrom = lastWeeks(CAL_WEEKS)[0];
-  const calDays = [...trainedDates].filter((d) => d >= calFrom).length;
+  cardio.forEach((c) => cardioByDate.set(c.date, [...(cardioByDate.get(c.date) || []), c]));
+  const yearStart = today.slice(0, 4) + "-01-01";
+  const calDays = [...trainedDates].filter((d) => d >= yearStart).length;
+  // Media desde el primer entreno del año (no desde enero si se empezo despues).
+  const firstThisYear = [...trainedDates].filter((d) => d >= yearStart).sort()[0] || today;
+  const yearWeeks = Math.max(1, (Date.parse(today) - Date.parse(firstThisYear)) / (7 * 86400000) + 1 / 7);
   const cardioPerWeek = weeks.map((ws) => {
     const we = new Date(Date.parse(ws) + 7 * 86400000).toISOString().slice(0, 10);
     const n = cardio.filter((c) => c.date >= ws && c.date < we).reduce((acc, c) => acc + (c.minutes || 0), 0);
@@ -436,7 +445,7 @@ async function renderChartsView(container) {
 
     <section class="chart-card">
       <h3 class="chart-title">📅 Tus entrenos</h3>
-      <p class="hint">${calDays} ${calDays === 1 ? "día" : "días"} en las últimas ${CAL_WEEKS} semanas · media de ${fmtNum1(calDays / CAL_WEEKS)} por semana.</p>
+      <p class="hint">${calDays} ${calDays === 1 ? "día" : "días"} en ${today.slice(0, 4)} · media de ${fmtNum1(calDays / yearWeeks)} por semana.</p>
       ${calendarHtml(setsByDate, cardioByDate, today)}
     </section>
 
@@ -466,7 +475,7 @@ async function renderChartsView(container) {
   bindChart(container, "weight", weightPoints, "line");
   bindChart(container, "strength", strengthPoints, "line");
   bindChart(container, "sets", setsPerWeek, "bar");
-  bindCalendar(container, setsByDate, cardioByDate);
+  bindCalendar(container, setsByDate, cardioByDate, new Map(exercises.map((e) => [e.id, e])), setName);
   bindChart(container, "cardio", cardioPerWeek, "bar");
 }
 
