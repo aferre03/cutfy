@@ -33,12 +33,31 @@ function ensureSchema(db) {
       .batch(SCHEMA.map((sql) => db.prepare(sql)))
       // Apodo por liga (anadido despues): si la columna ya existe, falla y se ignora.
       .then(() => db.prepare("ALTER TABLE members ADD COLUMN nickname TEXT").run().catch(() => {}))
+      // Privacidad: el peso corporal guardado antes se cambia por la fuerza relativa.
+      .then(() => stripBodyWeights(db))
       .catch((e) => {
         schemaReady = null;
         throw e;
       });
   }
   return schemaReady;
+}
+
+/** Una vez: quita el peso corporal (bw) de los resumenes y temporadas ya
+ * guardados, dejando la fuerza relativa calculada. */
+async function stripBodyWeights(db) {
+  const stats = await db.prepare(`SELECT league_id, user_id, season_no, data FROM stats WHERE data LIKE '%"bw"%'`).all();
+  for (const r of stats.results) {
+    await db
+      .prepare("UPDATE stats SET data = ? WHERE league_id = ? AND user_id = ? AND season_no = ?")
+      .bind(JSON.stringify(cleanStats(JSON.parse(r.data))), r.league_id, r.user_id, r.season_no)
+      .run();
+  }
+  const seasons = await db.prepare(`SELECT league_id, season_no, results FROM seasons WHERE results LIKE '%"bw"%'`).all();
+  for (const s of seasons.results) {
+    const results = JSON.parse(s.results).map((r) => ({ ...r, data: cleanStats(r.data || {}) }));
+    await db.prepare("UPDATE seasons SET results = ? WHERE league_id = ? AND season_no = ?").bind(JSON.stringify(results), s.league_id, s.season_no).run();
+  }
 }
 
 class HttpError extends Error {
@@ -144,6 +163,64 @@ async function rollSeason(db, league) {
   return league;
 }
 
+/** Borra lo de un usuario en una liga: sus resumenes, sus mensajes, sus
+ * toques y su fila en las clasificaciones de temporadas pasadas. Si era quien
+ * la creo, la liga pasa al miembro mas antiguo; si no queda nadie, se borra
+ * entera. Devuelve true si la liga se ha borrado. */
+async function removeFromLeague(db, league, userId) {
+  if (userId === league.owner_id) {
+    const next = await db
+      .prepare("SELECT user_id FROM members WHERE league_id = ? AND user_id != ? ORDER BY joined_at LIMIT 1")
+      .bind(league.id, userId)
+      .first();
+    if (!next) {
+      await db.batch(
+        ["leagues WHERE id", "members WHERE league_id", "stats WHERE league_id", "messages WHERE league_id", "nudges WHERE league_id", "seasons WHERE league_id"].map(
+          (t) => db.prepare(`DELETE FROM ${t} = ?`).bind(league.id)
+        )
+      );
+      return true;
+    }
+    await db.prepare("UPDATE leagues SET owner_id = ? WHERE id = ?").bind(next.user_id, league.id).run();
+  }
+  await db.batch([
+    db.prepare("DELETE FROM members WHERE league_id = ? AND user_id = ?").bind(league.id, userId),
+    db.prepare("DELETE FROM stats WHERE league_id = ? AND user_id = ?").bind(league.id, userId),
+    db.prepare("DELETE FROM messages WHERE league_id = ? AND user_id = ?").bind(league.id, userId),
+    db.prepare("DELETE FROM nudges WHERE league_id = ? AND (from_id = ? OR to_id = ?)").bind(league.id, userId, userId),
+  ]);
+  const seasons = await db.prepare("SELECT season_no, results FROM seasons WHERE league_id = ?").bind(league.id).all();
+  for (const s of seasons.results) {
+    const results = JSON.parse(s.results);
+    const kept = results.filter((r) => r.userId !== userId);
+    if (kept.length !== results.length) {
+      await db
+        .prepare("UPDATE seasons SET results = ? WHERE league_id = ? AND season_no = ?")
+        .bind(JSON.stringify(kept), league.id, s.season_no)
+        .run();
+    }
+  }
+  return false;
+}
+
+/** Lo que se guarda de cada uno: sin peso corporal. Las apps antiguas aun
+ * mandan el peso (bw): se usa para calcular la fuerza relativa y se descarta. */
+function cleanStats(stats) {
+  const out = { ex: {} };
+  if (Number.isFinite(stats.trainedDays)) out.trainedDays = stats.trainedDays;
+  if (typeof stats.lastTrained === "string") out.lastTrained = stats.lastTrained.slice(0, 10);
+  for (const [name, e] of Object.entries(stats.ex || {}).slice(0, 8)) {
+    if (!e || !Number.isFinite(e.best)) continue;
+    const rel = Number.isFinite(e.rel) ? e.rel : stats.bw > 0 ? e.best / stats.bw : null;
+    out.ex[String(name).slice(0, 80)] = {
+      best: e.best,
+      base: Number.isFinite(e.base) ? e.base : 0,
+      ...(rel !== null ? { rel: Math.round(rel * 1000) / 1000 } : {}),
+    };
+  }
+  return out;
+}
+
 function leagueSummary(league, userId, myNickname) {
   return {
     id: league.id,
@@ -188,7 +265,40 @@ async function handleApi(request, env, path) {
 
   const user = await requireUser(request, db);
 
-  // GET /api/nudges -> toques pendientes (y los marca como vistos)
+  // DELETE /api/profile -> borrar todo lo mio del servidor (sale de todas las
+  // ligas, se borran sus datos, mensajes y toques, y el perfil).
+  if (parts[1] === "profile" && parts.length === 2 && method === "DELETE") {
+    const leagues = await db.prepare("SELECT l.* FROM leagues l JOIN members m ON m.league_id = l.id WHERE m.user_id = ?").bind(user.id).all();
+    for (const l of leagues.results) await removeFromLeague(db, l, user.id);
+    await db.batch([
+      db.prepare("DELETE FROM nudges WHERE from_id = ? OR to_id = ?").bind(user.id, user.id),
+      db.prepare("DELETE FROM stats WHERE user_id = ?").bind(user.id),
+      db.prepare("DELETE FROM messages WHERE user_id = ?").bind(user.id),
+      db.prepare("DELETE FROM users WHERE id = ?").bind(user.id),
+    ]);
+    return json({ ok: true });
+  }
+
+  // GET /api/profile/export -> todo lo que hay de mi en el servidor
+  if (parts[1] === "profile" && parts[2] === "export" && method === "GET") {
+    const [u, members, stats, messages, nudges] = await Promise.all([
+      db.prepare("SELECT id, nickname, created_at FROM users WHERE id = ?").bind(user.id).first(),
+      db.prepare("SELECT m.league_id, l.name AS league_name, m.nickname, m.joined_at FROM members m JOIN leagues l ON l.id = m.league_id WHERE m.user_id = ?").bind(user.id).all(),
+      db.prepare("SELECT league_id, season_no, data, updated_at FROM stats WHERE user_id = ?").bind(user.id).all(),
+      db.prepare("SELECT league_id, text, created_at FROM messages WHERE user_id = ?").bind(user.id).all(),
+      db.prepare("SELECT league_id, from_id, to_id, text, created_at FROM nudges WHERE from_id = ? OR to_id = ?").bind(user.id, user.id).all(),
+    ]);
+    return json({
+      exportedAt: new Date().toISOString(),
+      profile: u,
+      leagues: members.results,
+      stats: stats.results.map((s) => ({ ...s, data: JSON.parse(s.data) })),
+      messages: messages.results,
+      nudges: nudges.results,
+    });
+  }
+
+  // GET /api/nudges) -> toques pendientes (y los marca como vistos)
   if (parts[1] === "nudges" && method === "GET") {
     const rows = await db
       .prepare(
@@ -202,6 +312,8 @@ async function handleApi(request, env, path) {
     if (rows.results.length) {
       await db.prepare("UPDATE nudges SET seen = 1 WHERE to_id = ? AND seen = 0").bind(user.id).run();
     }
+    // Los toques ya vistos no se guardan para siempre: fuera a los 30 dias.
+    await db.prepare("DELETE FROM nudges WHERE seen = 1 AND created_at < ?").bind(Date.now() - 30 * 86400000).run();
     return json(rows.results.map((r) => ({ text: r.text, at: r.created_at, from: r.from_name, league: r.league_name })));
   }
 
@@ -338,30 +450,15 @@ async function handleApi(request, env, path) {
   if (sub === "members" && parts[4] && method === "DELETE") {
     const target = parts[4];
     if (target !== user.id && !isOwner) throw new HttpError(403, "Solo puedes salirte tú");
-    if (target === league.owner_id) {
-      // Si se va quien la creo, la liga pasa al miembro mas antiguo; si no queda nadie, se borra.
-      const next = await db
-        .prepare("SELECT user_id FROM members WHERE league_id = ? AND user_id != ? ORDER BY joined_at LIMIT 1")
-        .bind(league.id, target)
-        .first();
-      if (next) await db.prepare("UPDATE leagues SET owner_id = ? WHERE id = ?").bind(next.user_id, league.id).run();
-      else {
-        await db.batch(
-          ["leagues WHERE id", "members WHERE league_id", "stats WHERE league_id", "messages WHERE league_id", "nudges WHERE league_id", "seasons WHERE league_id"].map(
-            (t) => db.prepare(`DELETE FROM ${t} = ?`).bind(league.id)
-          )
-        );
-        return json({ ok: true, deleted: true });
-      }
-    }
-    await db.prepare("DELETE FROM members WHERE league_id = ? AND user_id = ?").bind(league.id, target).run();
-    return json({ ok: true });
+    // Al salir (o echar a alguien) se borra todo lo suyo de esta liga.
+    const deleted = await removeFromLeague(db, league, target);
+    return json(deleted ? { ok: true, deleted: true } : { ok: true });
   }
 
   // PUT /api/leagues/:id/stats -> mi resumen de esta temporada
   if (sub === "stats" && method === "PUT") {
     const body = await readJson(request);
-    const data = JSON.stringify(body.stats || {});
+    const data = JSON.stringify(cleanStats(body.stats || {}));
     if (data.length > 8000) throw new HttpError(400, "Demasiados datos");
     await db
       .prepare("INSERT OR REPLACE INTO stats (league_id, user_id, season_no, data, updated_at) VALUES (?, ?, ?, ?, ?)")
@@ -402,17 +499,35 @@ async function handleApi(request, env, path) {
   throw new HttpError(404, "No existe");
 }
 
+// Cabeceras de seguridad: la app solo carga codigo, estilos e imagenes de
+// su propio dominio (nada de terceros), no se puede meter en un iframe de
+// otra web y no manda la direccion de la pagina a otras webs.
+const SECURITY_HEADERS = {
+  "content-security-policy":
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "no-referrer",
+  "permissions-policy": "camera=(), microphone=(), geolocation=(), interest-cohort=()",
+  "x-frame-options": "DENY",
+};
+
+function withSecurityHeaders(response) {
+  const res = new Response(response.body, response);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.headers.set(k, v);
+  return res;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/")) {
       try {
-        return await handleApi(request, env, url.pathname);
+        return withSecurityHeaders(await handleApi(request, env, url.pathname));
       } catch (e) {
-        if (e instanceof HttpError) return json({ error: e.message }, e.status);
-        return json({ error: "Error del servidor" }, 500);
+        if (e instanceof HttpError) return withSecurityHeaders(json({ error: e.message }, e.status));
+        return withSecurityHeaders(json({ error: "Error del servidor" }, 500));
       }
     }
-    return env.ASSETS.fetch(request);
+    return withSecurityHeaders(await env.ASSETS.fetch(request));
   },
 };

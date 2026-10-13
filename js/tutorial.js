@@ -11,6 +11,7 @@ const TUTORIAL_STEPS = [
     body: `
       <p>Cutfy te dice <strong>qué entrenar cada día</strong>, apunta lo que levantas y te avisa de cuándo subir de peso. También lleva tu peso, tu dieta, tus gráficas de progreso y una liga con amigos.</p>
       <p>Con el botón <strong>☰</strong> (arriba a la derecha) vas a las 5 secciones: <strong>Entrenar, Progreso, Nutrición, Liga y Más</strong>. Debajo de la cabecera tienes las pestañas de cada sección. Las ventanas se cierran con la <strong>✕</strong>.</p>
+      <p class="hint">🩺 Cutfy da orientaciones generales, no consejo médico. Si tienes una lesión o dudas, consulta a un profesional. Tus datos se quedan en tu móvil (más en Más → Privacidad).</p>
     `,
   },
   {

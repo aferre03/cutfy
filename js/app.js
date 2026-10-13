@@ -33,6 +33,7 @@ const SECTIONS = [
     views: [
       { id: "settings", label: "Ajustes" },
       { id: "faq", label: "Preguntas" },
+      { id: "privacy", label: "Privacidad" },
     ],
   },
 ];
@@ -50,7 +51,7 @@ function sectionOf(viewId) {
 // grande = rediseno; mediano = algo nuevo; pequeno = arreglos. Tiene que
 // coincidir con CACHE_NAME en service-worker.js (se cambian los dos en cada
 // publicacion, para que los moviles descarguen la version nueva).
-const APP_VERSION = "v3.4.0";
+const APP_VERSION = "v3.5.0";
 
 const appState = { view: "workout", lastView: {} };
 
@@ -167,6 +168,7 @@ const VIEW_RENDERERS = {
   routine: renderMyRoutineView,
   routineEdit: renderRoutineEditView,
   faq: renderFaqView,
+  privacy: renderPrivacyView,
   settings: renderSettingsView,
 };
 

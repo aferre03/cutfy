@@ -162,7 +162,11 @@ const FAQ_SECTIONS = [
     items: [
       {
         q: "¿Dónde se guardan mis datos?",
-        a: "Solo en tu móvil (en el navegador). Por eso es importante hacer de vez en cuando una 📤 copia de seguridad en Ajustes. Lo único que sale del móvil es lo que compartes en las ligas (tu apodo y un resumen de tus marcas).",
+        a: "Solo en tu móvil (en el navegador). Por eso es importante hacer de vez en cuando una 📤 copia de seguridad en Ajustes. Lo único que sale del móvil es lo que compartes en las ligas, y solo si aceptas: tu apodo, tus marcas en los ejercicios de la liga y los días que entrenas. Tu peso NO se comparte. Todo lo explica Más → Privacidad.",
+      },
+      {
+        q: "¿Cómo borro mis datos?",
+        a: "En Más → Ajustes → Privacidad y datos: puedes ver y borrar lo que hay de ti en el servidor de las ligas, o borrarlo todo. Al salir de una liga también se borra todo lo tuyo de ella.",
       },
       {
         q: "¿Cómo paso mis datos a otro móvil?",

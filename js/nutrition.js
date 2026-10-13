@@ -407,6 +407,7 @@ function renderPlanForm(container, settings, latestWeight, existingPlan) {
     container.innerHTML = `
       <div class="nutrition-view">
         <h2 class="section-title">Plan de dieta</h2>
+        <p class="hint health-note">🩺 Es una orientación general, no consejo médico. Si tienes alguna enfermedad, estás embarazada o has tenido problemas con la comida, consulta antes con un profesional.</p>
 
         <label class="field-label">¿Qué quieres hacer?</label>
         <div class="choice-row">

@@ -1118,3 +1118,16 @@ body {
 .dp-day:disabled, .dp-cell:disabled { opacity: 0.2; cursor: default; }
 .dp-foot { display: flex; gap: 0.5rem; margin-top: 0.8rem; }
 .dp-foot .secondary-btn { flex: 1; margin: 0; }
+
+/* Privacidad */
+.privacy-page h3 { font-size: 1rem; margin: 1.2rem 0 0.4rem; }
+.privacy-page p, .privacy-page li { font-size: 0.9rem; line-height: 1.5; }
+.privacy-page ul { padding-left: 1.2rem; margin: 0.3rem 0; }
+.privacy-box { background: var(--panel-alt); border-radius: 12px; padding: 0.8rem 0.9rem; margin: 0.8rem 0; font-size: 0.9rem; line-height: 1.5; }
+.privacy-box .tips-list { margin: 0.3rem 0; }
+.privacy-box a { color: var(--text); }
+.consent-row { display: flex; gap: 0.6rem; align-items: flex-start; font-size: 0.88rem; margin-top: 0.6rem; cursor: pointer; }
+.consent-row input { width: 1.3rem; height: 1.3rem; flex-shrink: 0; margin: 0.05rem 0 0; accent-color: var(--accent); }
+.primary-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.danger-btn { color: #ff6b5e; border-color: color-mix(in srgb, #ff6b5e 40%, var(--border)); }
+.health-note { margin-top: 0; }

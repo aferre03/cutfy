@@ -98,13 +98,16 @@ async function buildLeagueStats(league) {
     ex[name] = { best: Math.round(best * 10) / 10, base: Math.round(start * 10) / 10 };
   }
 
+  // Privacidad: el peso corporal NO sale del movil. Solo la fuerza relativa
+  // (kg estimados / tu peso) de cada ejercicio, que es lo que se compara.
   const latestWeight = weights.slice().sort((a, b) => b.date.localeCompare(a.date))[0];
+  if (latestWeight?.weightKg) {
+    for (const e of Object.values(ex)) e.rel = Math.round((e.best / latestWeight.weightKg) * 1000) / 1000;
+  }
   const dates = [...new Set(sets.map((s) => s.date))].sort();
   return {
-    bw: latestWeight ? latestWeight.weightKg : null,
     trainedDays: dates.filter((d) => d >= seasonStart).length,
     lastTrained: dates[dates.length - 1] || null,
-    daysPerWeek: settings.training?.daysPerWeek || null,
     ex,
   };
 }
@@ -190,7 +193,11 @@ async function shareInvite(league) {
 // --- Rankings ---------------------------------------------------------------
 
 function relativeStrength(s, name) {
-  return s && s.bw && s.ex?.[name] ? s.ex[name].best / s.bw : null;
+  const e = s?.ex?.[name];
+  if (!e) return null;
+  // rel = fuerza / peso corporal (calculada en el movil); bw solo en datos antiguos.
+  if (Number.isFinite(e.rel)) return e.rel;
+  return s.bw ? e.best / s.bw : null;
 }
 
 /** Fuerza relativa. Por ejercicio: fuerza estimada / peso corporal, solo
@@ -203,14 +210,14 @@ function strengthRows(data, exerciseName) {
     return data.members
       .map((m) => {
         const s = m.stats;
-        if (!s || !s.bw) return { m, value: null, hint: s ? "sin peso corporal registrado" : "aún sin datos" };
+        if (!s) return { m, value: null, hint: "aún sin datos" };
         const value = relativeStrength(s, exerciseName);
-        if (value === null) return { m, value: null, hint: "aún sin marcas en este ejercicio" };
+        if (value === null) return { m, value: null, hint: s.ex?.[exerciseName] ? "sin peso corporal registrado" : "aún sin marcas en este ejercicio" };
         return {
           m,
           value,
           display: `${value.toFixed(2).replace(".", ",")}×`,
-          hint: `${fmtKgLeague(s.ex[exerciseName].best)} kg estimados · pesa ${fmtKgLeague(s.bw)} kg`,
+          hint: `${fmtKgLeague(s.ex[exerciseName].best)} kg estimados`,
         };
       })
       .sort(byValue);
@@ -223,9 +230,9 @@ function strengthRows(data, exerciseName) {
   return data.members
     .map((m) => {
       const s = m.stats;
-      if (!s || !s.bw) return { m, value: null, hint: s ? "sin peso corporal registrado" : "aún sin datos" };
+      if (!s) return { m, value: null, hint: "aún sin datos" };
       const done = names.filter((n) => relativeStrength(s, n) !== null);
-      if (!done.length) return { m, value: null, hint: "aún sin marcas" };
+      if (!done.length) return { m, value: null, hint: Object.keys(s.ex || {}).length ? "sin peso corporal registrado" : "aún sin marcas" };
       const value = done.reduce((acc, n) => acc + (relativeStrength(s, n) / bestByName.get(n)) * 100, 0);
       return {
         m,
@@ -244,7 +251,7 @@ const LEAGUE_RULES_HTML = `
     <li><strong>Máquinas de cargar discos</strong> (hack, prensa, perfect squat…) y <strong>barra Z</strong>: su peso <strong>cambia según el gimnasio</strong>, así que se asume uno típico (p.ej. 30 kg el carro de la hack). Si la tuya pesa otra cosa, cámbialo y se usará el tuyo.</li>
     <li><strong>Máquinas de pila y poleas</strong>: el número que marca. <strong>Mancuernas</strong>: el peso de una.</li>
     <li>Se compara por <strong>nombre exacto</strong> del ejercicio: si alguien lo renombra, deja de contar.</li>
-    <li>Registra tu <strong>peso corporal</strong> (Progreso → Peso): la fuerza se divide entre él.</li>
+    <li>Registra tu <strong>peso corporal</strong> (Progreso → Peso): la fuerza se divide entre él en tu móvil. <strong>Tu peso no se comparte</strong>: solo el resultado.</li>
   </ul>
 `;
 
@@ -254,10 +261,32 @@ function openLeagueRulesSheet(onAccept, acceptLabel = "Entendido") {
     <div class="sheet">
       <div class="sheet-title">📏 Reglas para que sea justo</div>
       ${LEAGUE_RULES_HTML}
-      <button class="primary-btn" id="rules-ok">${acceptLabel}</button>
+      <div class="privacy-box">
+        <div class="field-label">🔒 Qué verán los de la liga</div>
+        <ul class="tips-list">
+          <li>El <strong>apodo</strong> que elijas (no hace falta tu nombre real).</li>
+          <li>Tus <strong>marcas</strong> en los ejercicios de la liga (kg estimados) y tu <strong>fuerza relativa</strong> a tu peso, sin tu peso.</li>
+          <li>Cuántos <strong>días entrenas</strong> en la temporada y cuándo fue el último.</li>
+          <li>Los <strong>mensajes</strong> y toques que mandes.</li>
+        </ul>
+        <p class="hint">Se guarda en un servidor de Cloudflare. El resto (series, dieta, peso, historial) sigue solo en tu móvil. Al salir de la liga se borra todo lo tuyo de ella, y en Más → Ajustes → Privacidad puedes borrarlo todo. Más en <a href="#" id="rules-privacy">la política de privacidad</a>.</p>
+        ${
+          onAccept
+            ? `<label class="consent-row"><input type="checkbox" id="rules-consent" /> <span>Tengo 14 años o más y acepto compartir estos datos con los miembros de la liga.</span></label>`
+            : ""
+        }
+      </div>
+      <button class="primary-btn" id="rules-ok" ${onAccept ? "disabled" : ""}>${acceptLabel}</button>
       <button class="secondary-btn" id="rules-cancel">Cancelar</button>
     </div>
   `);
+  const ok = overlay.querySelector("#rules-ok");
+  overlay.querySelector("#rules-consent")?.addEventListener("change", (e) => (ok.disabled = !e.target.checked));
+  overlay.querySelector("#rules-privacy").addEventListener("click", (e) => {
+    e.preventDefault();
+    overlay.remove();
+    switchToView("privacy");
+  });
   overlay.querySelector("#rules-cancel").addEventListener("click", () => overlay.remove());
   overlay.querySelector("#rules-ok").addEventListener("click", () => {
     overlay.remove();
@@ -727,7 +756,7 @@ function renderLeagueMembers(el, data, rerender) {
   el.querySelectorAll("[data-kick]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const target = data.members.find((m) => m.id === btn.dataset.kick);
-      if (!confirm(`¿Echar a ${target.nickname} de la liga?`)) return;
+      if (!confirm(`¿Echar a ${target.nickname} de la liga?\n\nSe borrarán sus marcas, mensajes y toques de esta liga.`)) return;
       try {
         await api(`leagues/${league.id}/members/${target.id}`, { method: "DELETE" });
         rerender();
@@ -828,7 +857,7 @@ function renderLeagueSettings(el, data, container, rerender) {
     });
   }
   el.querySelector("#ls-leave").addEventListener("click", async () => {
-    if (!confirm(`¿Salir de "${league.name}"?`)) return;
+    if (!confirm(`¿Salir de "${league.name}"?\n\nSe borrarán del servidor tus marcas, mensajes y toques de esta liga.`)) return;
     try {
       await api(`leagues/${league.id}/members/${data.me}`, { method: "DELETE" });
       leagueState.openId = null;

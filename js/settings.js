@@ -91,11 +91,12 @@ async function renderSettingsView(container) {
 
     <div class="theme-section">
       <h2 class="section-title">💾 Copia de seguridad</h2>
-      <p class="hint">Guarda todos tus datos (entrenos, historial, pesos, plan de dieta y ajustes) en un archivo, para tener una copia o pasarlos a otro móvil.</p>
+      <p class="hint">Guarda todos tus datos (entrenos, historial, pesos, plan de dieta y ajustes) en un archivo, para tener una copia o pasarlos a otro móvil. Contiene datos de salud y la clave de tus ligas: guárdala en un sitio seguro y no la compartas.</p>
       <button class="secondary-btn" id="backup-export-btn">📤 Exportar copia</button>
       <button class="secondary-btn" id="backup-import-btn">📥 Importar copia</button>
       <input type="file" id="backup-file-input" accept=".json,application/json" hidden />
     </div>
+    ${privacySettingsHtml(settings)}
     <button class="secondary-btn" id="tutorial-again-btn">🎓 Ver el tutorial otra vez</button>
     <p class="hint app-version">Cutfy ${APP_VERSION}</p>
   `;
@@ -142,6 +143,7 @@ async function renderSettingsView(container) {
     )
   );
   document.getElementById("backup-export-btn").addEventListener("click", exportBackup);
+  bindPrivacySettings(container, () => renderSettingsView(container));
   const fileInput = document.getElementById("backup-file-input");
   document.getElementById("backup-import-btn").addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", () => {
