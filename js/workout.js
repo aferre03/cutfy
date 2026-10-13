@@ -853,7 +853,10 @@ async function renderLogSetScreen(container, exerciseId) {
         const fresh = await DB.get("settings", "main");
         fresh.equipmentConfirmed = { ...(fresh.equipmentConfirmed || {}), [baseKeyName]: true };
         await DB.put("settings", fresh);
-        renderLogSetScreen(container, exerciseId);
+        // En vez de quitar el aviso sin mas, se recuerda donde cambiarlo (se
+        // va solo con la siguiente serie).
+        baseOk.closest(".weight-notice").innerHTML =
+          "✅ Perfecto. Si cambias de gimnasio, recuerda que puedes cambiarlo en <strong>Más → Ajustes → Barras y máquinas</strong>.";
       });
     }
 
