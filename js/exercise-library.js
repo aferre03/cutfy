@@ -43,6 +43,7 @@ const EQUIPMENT = {
   dumbbell: { label: "mancuernas", trait: "más recorrido y cada lado trabaja por su cuenta; pide más estabilidad" },
   barbell: { label: "barra", trait: "permite mover más peso; pide más técnica" },
   bodyweight: { label: "peso corporal", trait: "sin material; se progresa con más reps o añadiendo lastre" },
+  band: { label: "goma elástica", trait: "la tensión sube al estirar; ligera, barata y para casa" },
 };
 
 const GROUP_LABELS = {
@@ -301,6 +302,63 @@ const EXERCISE_LIBRARY = {
   "Crunch en polea": lib("core", "cable", ["abs"], [],
     "De rodillas, encogerte tirando de la polea: abdomen con carga."),
 
+
+  // Casa: con tu cuerpo o con gomas elasticas
+  "Sentadilla con peso corporal": lib("squat", "bodyweight", ["quads", "glutes"], ["adductors"],
+    "Sentadilla sin peso: baja controlado y sube fuerte. Para hacerla más dura, más lenta o con pausa abajo."),
+  "Hip thrust a una pierna": lib("hip_thrust", "bodyweight", ["glutes"], ["hamstrings"],
+    "Espalda apoyada en el sofá o una silla y una pierna en el aire: mucho glúteo sin peso."),
+  "Extensión de cuádriceps con banda": lib("knee_ext", "band", ["quads"], [],
+    "Sentado, con la goma en el tobillo: estira la rodilla. Cuádriceps aislado sin máquina."),
+  "Curl femoral con banda": lib("knee_flex", "band", ["hamstrings"], [],
+    "Tumbado boca abajo con la goma en el tobillo: dobla la rodilla."),
+  "Curl femoral deslizante": lib("knee_flex", "bodyweight", ["hamstrings"], ["glutes"],
+    "Boca arriba con los talones sobre una toalla en el suelo: sube la cadera y arrastra los talones hacia ti."),
+  "Elevación de talones": lib("calves", "bodyweight", ["calves"], [],
+    "De puntillas en un escalón (a una o dos piernas): baja del todo y aguanta arriba."),
+  "Abducción con banda": lib("abductor", "band", ["glute_med"], ["glutes"],
+    "Goma por encima de las rodillas: abre las piernas (sentado, de pie o en puente)."),
+  "Abducción tumbado de lado": lib("abductor", "bodyweight", ["glute_med"], [],
+    "Tumbado de lado, sube la pierna de arriba recta sin girar la cadera."),
+  "Patada de glúteo con banda": lib("glute_iso", "band", ["glutes"], ["hamstrings"],
+    "A cuatro patas con la goma en el pie: lleva el talón hacia atrás y arriba."),
+  "Patada de glúteo en cuadrupedia": lib("glute_iso", "bodyweight", ["glutes"], ["hamstrings"],
+    "A cuatro patas, lleva un talón hacia el techo apretando el culo."),
+  "Press de suelo con mancuernas": lib("chest_press", "dumbbell", ["chest"], ["triceps", "front_delt"],
+    "Press tumbado en el suelo: sin banco, recorrido algo más corto y muy seguro."),
+  "Flexiones declinadas": lib("chest_press", "bodyweight", ["chest_upper", "chest"], ["front_delt", "triceps"],
+    "Flexiones con los pies en alto (sofá, silla): más parte alta del pecho y más difíciles."),
+  "Aperturas con banda": lib("chest_fly", "band", ["chest"], ["front_delt"],
+    "Goma anclada detrás de ti: cierra los brazos delante del pecho."),
+  "Press de hombro con banda": lib("shoulder_press", "band", ["front_delt"], ["side_delt", "triceps"],
+    "Pisando la goma, empuja por encima de la cabeza."),
+  "Flexiones pica": lib("shoulder_press", "bodyweight", ["front_delt"], ["triceps", "side_delt"],
+    "Cadera alta (V invertida) y flexión llevando la cabeza al suelo: hombro con tu propio peso."),
+  "Elevación lateral con banda": lib("lateral_raise", "band", ["side_delt"], ["traps"],
+    "Pisando la goma, sube los brazos hacia los lados hasta los hombros."),
+  "Face pull con banda": lib("rear_delt", "band", ["rear_delt", "upper_back"], ["rotator"],
+    "Goma anclada a la altura de la cara: tira abriendo las manos. Hombro trasero y salud del hombro."),
+  "Y-T en el suelo": lib("rear_delt", "bodyweight", ["rear_delt", "upper_back"], ["traps"],
+    "Boca abajo, sube los brazos en forma de Y y de T apretando los omóplatos."),
+  "Jalón con banda": lib("vertical_pull", "band", ["lats"], ["biceps"],
+    "Goma anclada arriba (en una puerta): tira hacia el pecho como en un jalón."),
+  "Remo con banda": lib("horizontal_pull", "band", ["upper_back", "lats"], ["biceps", "rear_delt"],
+    "Goma anclada delante o en los pies: tira hacia el abdomen juntando los omóplatos."),
+  "Remo invertido bajo una mesa": lib("horizontal_pull", "bodyweight", ["upper_back", "lats"], ["biceps", "rear_delt"],
+    "Tumbado bajo una mesa firme, agarra el borde y sube el pecho. Cuanto más horizontal el cuerpo, más duro."),
+  "Curl con banda": lib("biceps", "band", ["biceps"], ["brachialis"],
+    "Pisando la goma, curl de bíceps: tensión que sube al final del recorrido."),
+  "Curl con mochila cargada": lib("biceps", "bodyweight", ["biceps"], ["brachialis", "forearms"],
+    "Mochila con libros o botellas, agarrada por las asas: curl de bíceps. Apunta lo que pesa la mochila."),
+  "Curl martillo con banda": lib("biceps", "band", ["brachialis", "biceps"], ["forearms"],
+    "Curl con la goma y las palmas mirándose: braquial y antebrazo."),
+  "Extensión tríceps con banda": lib("triceps", "band", ["triceps"], [],
+    "Goma anclada arriba: estira los brazos hacia abajo (o por encima de la cabeza)."),
+  "Fondos en silla": lib("triceps", "bodyweight", ["triceps"], ["chest", "front_delt"],
+    "Manos en una silla firme por detrás: baja y sube. Con las piernas más lejos, más duro."),
+  "Flexiones diamante": lib("triceps", "bodyweight", ["triceps", "chest"], ["front_delt"],
+    "Flexiones con las manos juntas formando un rombo: mucho tríceps."),
+
   // HIIT
   "HIIT: burpees": lib("hiit", "bodyweight", ["cardio"], ["quads", "chest"],
     "Flexión + salto: sube las pulsaciones a tope sin material."),
@@ -442,9 +500,9 @@ function musclesBoxHtml(name) {
 // mancuerna). El peso de la barra o del carro de la maquina lo suma la app:
 //  - "standard": tiene un peso estandar (barra olimpica = 20 kg) que se
 //    suma solo, salvo que la persona marque que la suya pesa otra cosa.
-//  - "variable": cambia de un gimnasio a otro (carro de la hack, prensa,
-//    barra Z...). Si la persona sabe cuanto pesa la suya, lo marca y se
-//    suma; si no, cuentan solo los discos (comparacion aproximada).
+//  - "assumed": cambia de un gimnasio a otro (carro de la hack, prensa,
+//    barra Z...), asi que se asume un peso tipico; si la de tu gimnasio
+//    pesa otra cosa, se cambia.
 //  - sin entrada: no hay nada que sumar (pila, polea, mancuernas...).
 // Lo que cada uno marca se guarda en settings.equipmentBase[nombre] (kg) o,
 // solo para hoy (p.ej. otro gimnasio), en settings.equipmentBaseToday.
@@ -466,14 +524,14 @@ const BASE_WEIGHTS = {
   "Peso muerto rumano": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
   "Buenos días": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
   "Hip thrust con barra": { kind: "standard", kg: OLYMPIC_BAR_KG, label: "la barra olímpica" },
-  "Sentadilla hack": { kind: "variable", label: "el carro de la hack", typical: "suele estar entre 20 y 50 kg" },
-  "Perfect squat": { kind: "variable", label: "el carro de la perfect squat", typical: "suele estar entre 15 y 40 kg" },
-  "Prensa de piernas": { kind: "variable", label: "el carro de la prensa", typical: "suele estar entre 30 y 80 kg" },
-  "Hip thrust en máquina": { kind: "variable", label: "el brazo de la máquina", typical: "depende mucho del modelo" },
-  "Curl con barra Z": { kind: "variable", label: "la barra Z", typical: "suele estar entre 7 y 12 kg" },
-  "Press francés": { kind: "variable", label: "la barra Z", typical: "suele estar entre 7 y 12 kg" },
-  "Curl en banco Scott": { kind: "variable", label: "la barra Z", typical: "suele estar entre 7 y 12 kg" },
-  "Peso muerto con trap bar": { kind: "variable", label: "la trap bar", typical: "suele estar entre 20 y 30 kg" },
+  "Sentadilla hack": { kind: "assumed", kg: 30, label: "el carro de la hack", typical: "suele estar entre 20 y 50 kg" },
+  "Perfect squat": { kind: "assumed", kg: 25, label: "el carro de la perfect squat", typical: "suele estar entre 15 y 40 kg" },
+  "Prensa de piernas": { kind: "assumed", kg: 50, label: "el carro de la prensa", typical: "suele estar entre 30 y 80 kg" },
+  "Hip thrust en máquina": { kind: "assumed", kg: 20, label: "el brazo de la máquina", typical: "depende mucho del modelo" },
+  "Curl con barra Z": { kind: "assumed", kg: 10, label: "la barra Z", typical: "suele estar entre 7 y 12 kg" },
+  "Press francés": { kind: "assumed", kg: 10, label: "la barra Z", typical: "suele estar entre 7 y 12 kg" },
+  "Curl en banco Scott": { kind: "assumed", kg: 10, label: "la barra Z", typical: "suele estar entre 7 y 12 kg" },
+  "Peso muerto con trap bar": { kind: "assumed", kg: 25, label: "la trap bar", typical: "suele estar entre 20 y 30 kg" },
 };
 
 const BASE_BY_NAME = new Map(Object.entries(BASE_WEIGHTS).map(([n, b]) => [n.trim().toLowerCase(), b]));
@@ -496,12 +554,11 @@ function equipmentBaseFor(settings) {
 }
 
 /** Kg que se suman a lo apuntado: lo que haya marcado la persona; si no, el
- * estandar (si lo hay); si no, 0. */
+ * estandar o el que se asume; si no hay barra ni carro, 0. */
 function baseWeightFor(name, equipmentBase) {
   const key = baseKey(name);
   if (equipmentBase && typeof equipmentBase[key] === "number") return equipmentBase[key];
-  const info = baseInfo(name);
-  return info && info.kind === "standard" ? info.kg : 0;
+  return baseInfo(name)?.kg || 0;
 }
 
 const SIMPLE_WEIGHT_HINTS = {
@@ -510,6 +567,7 @@ const SIMPLE_WEIGHT_HINTS = {
   dumbbell: "Apunta el peso de una mancuerna.",
   cable: "Apunta el número que marca la polea.",
   bodyweight: "Apunta solo el peso extra (lastre); 0 si es con tu cuerpo.",
+  band: "Las gomas no tienen kg: apunta su nivel como peso (1 = la más suave).",
 };
 
 /** "del carro" / "de la barra". */
@@ -527,23 +585,22 @@ function deTuGym(label) {
   return label.startsWith("la ") ? "la de tu gimnasio" : "el de tu gimnasio";
 }
 
-/** Aviso del peso de la barra/maquina (se ensena las primeras veces que se
- * hace un ejercicio): que peso se ha tomado como estandar y boton para
- * poner el de tu gimnasio. Sin barra ni carro, solo como apuntar el peso. */
+/** Aviso del peso de la barra/maquina: que peso se asume (el estandar o uno
+ * tipico) con botones para cambiarlo o dar el OK. Sin barra ni carro, solo
+ * como apuntar el peso. */
 function weightHintInfo(name, equipmentBase) {
   const base = baseInfo(name);
   const custom = equipmentBase && typeof equipmentBase[baseKey(name)] === "number" ? equipmentBase[baseKey(name)] : null;
   const fmt = (kg) => kg.toLocaleString("es-ES");
   if (base) {
-    let text;
-    if (custom !== null) {
-      text = `Tienes marcado que ${base.label} pesa ${fmt(custom)} kg: apunta solo los discos y se suma ${sumaSolo(base.label)}.`;
-    } else if (base.kind === "standard") {
-      text = `Se toma como estándar que ${base.label} pesa ${fmt(base.kg)} kg (se suma ${sumaSolo(base.label)}; tú apunta solo los discos). Si ${deTuGym(base.label)} pesa otra cosa, toca aquí para ponerlo.`;
-    } else {
-      text = `Se toma como estándar que ${base.label} no suma peso (cuentan solo los discos que apuntes), porque cambia de un gimnasio a otro: ${base.typical}. Si sabes cuánto pesa ${deTuGym(base.label)}, toca aquí para ponerlo.`;
-    }
-    return { text, canSet: true, button: custom !== null ? "Cambiar" : "Poner cuánto pesa" };
+    const why = base.kind === "standard" ? "el estándar" : base.typical;
+    const text =
+      custom !== null
+        ? `Tienes marcado que ${base.label} pesa ${fmt(custom)} kg (se suma ${sumaSolo(base.label)} a los discos que apuntes).`
+        : `Se asume que ${base.label} pesa ${fmt(base.kg)} kg (${why}) y se suma ${sumaSolo(base.label)} a los discos que apuntes. Si ${deTuGym(
+            base.label
+          )} pesa otra cosa, cámbialo; si está bien, pulsa OK.`;
+    return { text, canSet: true, button: "Cambiar", ok: custom === null };
   }
   const info = getExerciseInfo(name);
   return {
@@ -599,7 +656,7 @@ function programBonus(e, ctx) {
   if ((FOCUS_MUSCLES[ctx.focus] || []).some((m) => e.primary.includes(m))) bonus += 8;
   if ((ctx.goal === "strength" || ctx.goal === "powerbuilding") && e.equipment === "barbell") bonus += 8;
   if (ctx.goal === "conditioning" && e.primary.includes("cardio")) bonus += 8;
-  if (ctx.place === "home") bonus += ["dumbbell", "bodyweight"].includes(e.equipment) ? 15 : -25;
+  if (ctx.place === "home") bonus += ["dumbbell", "bodyweight", "band"].includes(e.equipment) ? 15 : -25;
   return bonus;
 }
 

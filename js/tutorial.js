@@ -17,7 +17,7 @@ const TUTORIAL_STEPS = [
     view: "routineEdit",
     title: "🛠️ Primero, elige tu rutina",
     body: `
-      <p>En <strong>Entrenar → Rutina → 🛠️ Editar rutina</strong> eliges tu objetivo (músculo, fuerza, definirte…), si quieres priorizar una zona, tu nivel y dónde entrenas.</p>
+      <p>En <strong>Entrenar → Rutina → 🛠️ Editar rutina</strong> eliges tu objetivo (músculo, fuerza, definirte…), si quieres priorizar una zona, tu nivel y dónde entrenas. Si entrenas <strong>en casa</strong>, marca el material que tienes (o nada) y los ejercicios se adaptan.</p>
       <p>No cambia nada hasta que le das a <strong>💾 Guardar cambios</strong>. ¿No sabes qué poner? <strong>Atlético + Principiante</strong> es un buen comienzo. En la pestaña <strong>Ejercicios</strong> puedes cambiar los ejercicios de cada día.</p>
     `,
   },
@@ -34,7 +34,7 @@ const TUTORIAL_STEPS = [
     title: "🏋️ Entrenar → Hoy",
     body: `
       <p>La tarjeta te dice <strong>qué toca hoy</strong>, qué zonas trabajas y cuánto dura. Se pone <strong>naranja</strong> cuando empiezas y <strong>verde</strong> al terminar.</p>
-      <p>En el botón <strong>⋯</strong> tienes lo demás: <strong>cambiar de día</strong>, <strong>¿tienes menos tiempo?</strong> (te propone una versión más corta) y <strong>🏃 he hecho cardio</strong>. Toca un ejercicio para apuntar tus series.</p>
+      <p>En el botón <strong>⋯</strong> tienes lo demás: <strong>cambiar de día</strong>, <strong>¿tienes menos tiempo?</strong> (te propone una versión más corta) , <strong>🏃 he hecho cardio</strong> y <strong>😕 voy a faltar un día</strong> (quitar el día que menos falta, juntar dos en uno exprés o rehacer la semana). Toca un ejercicio para apuntar tus series.</p>
     `,
   },
   {
@@ -65,7 +65,7 @@ const TUTORIAL_STEPS = [
     view: "charts",
     title: "📈 Progreso",
     body: `
-      <p>En <strong>Progreso → Gráficas</strong> ves cómo evolucionas: tu peso, la fuerza de cada ejercicio, las series por músculo de la semana y los días que entrenas. Toca una gráfica para ver el valor.</p>
+      <p>En <strong>Progreso → Gráficas</strong> ves cómo evolucionas: tu peso (con la media de 7 días), la fuerza de cada ejercicio, <strong>tus récords</strong>, las series por músculo y un <strong>calendario</strong> con los días que entrenas. Toca una gráfica o un día para ver el valor.</p>
       <p>En <strong>Historial</strong> está cada entreno (puedes corregir series o añadir un día) y en <strong>Peso</strong> apuntas tu peso corporal.</p>
     `,
   },

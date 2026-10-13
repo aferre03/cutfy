@@ -3,9 +3,10 @@
 // cuadricula discreta y el valor al tocar un punto o una barra.
 //  - Numeros destacados: peso, entrenos del mes, series de la semana, racha.
 //  - Series por musculo esta semana frente a lo recomendado.
-//  - Peso corporal (con rango 1M / 3M / 6M / Todo).
-//  - Fuerza estimada (1RM) de un ejercicio a elegir.
-//  - Series y dias entrenados por semana (ultimas 12), y cardio si hay.
+//  - Peso corporal (con rango 1M / 3M / 6M / Todo) y su media de 7 dias.
+//  - Fuerza estimada (1RM) de un ejercicio a elegir y los records.
+//  - Series por semana (ultimas 12), cardio si hay y un calendario de los
+//    dias entrenados (ultimas 17 semanas).
 
 const chartsState = { range: 90, exercise: null };
 
@@ -38,12 +39,13 @@ function niceTicks(min, max, count = 4) {
   return ticks;
 }
 
-/** Grafica de linea. points = [{ x: fechaISO, y, tip }]. */
-function lineChartHtml(id, points, unit) {
+/** Grafica de linea. points = [{ x: fechaISO, y, tip }]. Con avg (mismas
+ * fechas), la linea fuerte es la media y los puntos sueltos van en gris. */
+function lineChartHtml(id, points, unit, avg = null) {
   if (points.length < 2) return `<p class="hint chart-empty">Hacen falta al menos 2 registros para dibujar la gráfica.</p>`;
   const W = 340;
   const xs = points.map((p) => Date.parse(p.x));
-  const ys = points.map((p) => p.y);
+  const ys = points.map((p) => p.y).concat(avg ? avg.map((p) => p.y) : []);
   const ticks = niceTicks(Math.min(...ys), Math.max(...ys));
   const yMin = ticks[0];
   const yMax = ticks[ticks.length - 1];
@@ -64,11 +66,21 @@ function lineChartHtml(id, points, unit) {
           .join("")}
         <text class="axis" x="${CHART_PAD.left}" y="${CHART_H - 6}">${shortDate(points[0].x)}</text>
         <text class="axis" x="${W - CHART_PAD.right}" y="${CHART_H - 6}" text-anchor="end">${shortDate(last.x)}</text>
-        <path class="line" d="${path}" />
-        ${points.map((p, i) => `<circle class="dot" cx="${px(xs[i])}" cy="${py(p.y)}" r="${points.length > 40 ? 2 : 3.5}" />`).join("")}
+        <path class="line ${avg ? "raw" : ""}" d="${path}" />
+        ${
+          avg
+            ? `<path class="line" d="${avg.map((p, i) => `${i ? "L" : "M"}${px(xs[i]).toFixed(1)},${py(p.y).toFixed(1)}`).join(" ")}" />`
+            : ""
+        }
+        ${points.map((p, i) => `<circle class="dot ${avg ? "raw" : ""}" cx="${px(xs[i])}" cy="${py(p.y)}" r="${points.length > 40 || avg ? 2.5 : 3.5}" />`).join("")}
         <line class="crosshair" x1="0" x2="0" y1="${CHART_PAD.top}" y2="${CHART_H - CHART_PAD.bottom}" />
         <circle class="focus" r="5" cx="-10" cy="-10" />
       </svg>
+      ${
+        avg
+          ? `<div class="chart-legend"><span><i class="lg-dot"></i>Cada pesaje</span><span><i class="lg-line"></i>Media de 7 días</span></div>`
+          : ""
+      }
       <div class="chart-tip" hidden></div>
     </div>
   `;
@@ -170,6 +182,65 @@ function lastWeeks(n) {
   return out;
 }
 
+const CAL_WEEKS = 17;
+const MONTHS_SHORT = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const LONG_DATE = new Intl.DateTimeFormat("es-ES", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+
+/** Calendario de los ultimos 4 meses: una columna por semana (lunes arriba)
+ * y una casilla por dia, rellena si se entreno (o mas clara si solo cardio). */
+function calendarHtml(setsByDate, cardioByDate, today) {
+  const weeks = lastWeeks(CAL_WEEKS);
+  let lastMonth = null;
+  const months = weeks
+    .map((ws, i) => {
+      const m = Number(ws.slice(5, 7)) - 1;
+      // Sin etiqueta si el mes cambia justo despues (se pisarian).
+      const next = weeks[i + 1] ? Number(weeks[i + 1].slice(5, 7)) - 1 : m;
+      const label = m !== lastMonth && next === m ? MONTHS_SHORT[m] : "";
+      lastMonth = m;
+      return `<span class="cal-month">${label}</span>`;
+    })
+    .join("");
+  const cells = [];
+  for (let row = 0; row < 7; row++) {
+    cells.push(`<span class="cal-wd">${["L", "", "X", "", "V", "", "D"][row]}</span>`);
+    for (const ws of weeks) {
+      const date = new Date(Date.parse(ws) + row * 86400000).toISOString().slice(0, 10);
+      if (date > today) {
+        cells.push(`<span class="cal-cell future"></span>`);
+        continue;
+      }
+      const kind = setsByDate.has(date) ? "train" : cardioByDate.has(date) ? "cardio" : "";
+      cells.push(`<button class="cal-cell ${kind} ${date === today ? "today" : ""}" data-date="${date}" aria-label="${date}"></button>`);
+    }
+  }
+  return `
+    <div class="cal" style="grid-template-columns: 1.1rem repeat(${CAL_WEEKS}, 1fr)">
+      <span></span>${months}
+      ${cells.join("")}
+    </div>
+    <p class="hint cal-tip" id="cal-tip">Toca un día para ver qué hiciste.</p>
+    <div class="chart-legend"><span><i class="lg-sq train"></i>Fuerza</span><span><i class="lg-sq cardio"></i>Solo cardio</span><span><i class="lg-sq"></i>Descanso</span></div>
+  `;
+}
+
+function bindCalendar(container, setsByDate, cardioByDate) {
+  const tip = container.querySelector("#cal-tip");
+  container.querySelectorAll(".cal-cell[data-date]").forEach((cell) =>
+    cell.addEventListener("click", () => {
+      container.querySelectorAll(".cal-cell.sel").forEach((c) => c.classList.remove("sel"));
+      cell.classList.add("sel");
+      const date = cell.dataset.date;
+      const parts = [];
+      const n = setsByDate.get(date) || 0;
+      if (n) parts.push(`💪 ${n} ${n === 1 ? "serie" : "series"}`);
+      const min = cardioByDate.get(date) || 0;
+      if (min) parts.push(`🏃 ${min} min de cardio`);
+      tip.innerHTML = `<strong>${LONG_DATE.format(new Date(`${date}T00:00:00Z`))}</strong> · ${parts.join(" · ") || "Descanso"}`;
+    })
+  );
+}
+
 async function renderChartsView(container) {
   const [sets, exercises, weights, settings, cardio] = await Promise.all([
     DB.getAll("sets"),
@@ -209,12 +280,24 @@ async function renderChartsView(container) {
 
   // --- Peso corporal ---
   const rangeStart = chartsState.range ? new Date(Date.now() - chartsState.range * 86400000).toISOString().slice(0, 10) : "";
-  const weightPoints = sortedW
-    .filter((x) => x.date >= rangeStart)
-    .map((x) => ({ x: x.date, y: x.weightKg, tip: `<strong>${fmtNum1(x.weightKg)} kg</strong> · ${shortDate(x.date)}` }));
+  // Media de 7 dias: el peso sube y baja a diario (agua, sal, comida); la
+  // media de los pesajes de la ultima semana muestra la tendencia real.
+  const avgOf = (x) => {
+    const from = new Date(Date.parse(x.date) - 6 * 86400000).toISOString().slice(0, 10);
+    const win = sortedW.filter((y) => y.date >= from && y.date <= x.date);
+    return win.reduce((acc, y) => acc + y.weightKg, 0) / win.length;
+  };
+  const inRange = sortedW.filter((x) => x.date >= rangeStart);
+  const weightAvg = inRange.map((x) => ({ x: x.date, y: Math.round(avgOf(x) * 10) / 10 }));
+  const weightPoints = inRange.map((x, i) => ({
+    x: x.date,
+    y: x.weightKg,
+    tip: `<strong>${fmtNum1(x.weightKg)} kg</strong> · ${shortDate(x.date)}<br>Media 7 días: ${fmtNum1(weightAvg[i].y)} kg`,
+  }));
 
   // --- Fuerza estimada por ejercicio ---
   const loadByName = new Map();
+  const records = new Map();
   for (const s of sets) {
     const name = setName(s);
     if (!name) continue;
@@ -224,7 +307,22 @@ async function renderChartsView(container) {
     if (!loadByName.has(name)) loadByName.set(name, new Map());
     const byDate = loadByName.get(name);
     byDate.set(s.date, Math.max(byDate.get(s.date) || 0, sc.value));
+    const rec = records.get(name);
+    if (!rec || sc.value > rec.value) records.set(name, { name, value: sc.value, date: s.date, seg: s.segments[0], first: rec && rec.first < s.date ? rec.first : s.date });
+    else if (s.date < rec.first) rec.first = s.date;
   }
+  // Records: mejor serie (1RM estimado) de cada ejercicio, los mas recientes
+  // primero. "Nuevo" si es de las 2 ultimas semanas y supera algo anterior.
+  const twoWeeksAgo = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
+  const recordList = [...records.values()].sort((a, b) => b.date.localeCompare(a.date) || b.value - a.value);
+  const recordRowHtml = (r) => `
+    <li class="record-row">
+      <div class="record-main">
+        <div class="record-name">${escapeHtml(r.name)}${r.date >= twoWeeksAgo && r.first < r.date ? ' <span class="record-new">nuevo</span>' : ""}</div>
+        <div class="hint">${r.seg ? `${fmtNum1(r.seg.weight)} kg × ${r.seg.reps}` : ""} · ${shortDate(r.date)}</div>
+      </div>
+      <div class="record-value">${fmtNum1(r.value)} kg<span class="hint">1RM est.</span></div>
+    </li>`;
   const exerciseNames = [...loadByName.keys()].sort((a, b) => loadByName.get(b).size - loadByName.get(a).size || a.localeCompare(b, "es"));
   if (!chartsState.exercise || !loadByName.has(chartsState.exercise)) chartsState.exercise = exerciseNames[0] || null;
   const strengthPoints = chartsState.exercise
@@ -242,11 +340,13 @@ async function renderChartsView(container) {
     const n = sets.filter((s) => s.date >= ws && s.date < we).length;
     return { label: weekLabel(ws), value: n, tip: `<strong>${n} series</strong> · semana del ${weekLabel(ws)}` };
   });
-  const daysPerWeek = weeks.map((ws) => {
-    const we = new Date(Date.parse(ws) + 7 * 86400000).toISOString().slice(0, 10);
-    const n = [...trainedDates].filter((d) => d >= ws && d < we).length;
-    return { label: weekLabel(ws), value: n, tip: `<strong>${n} ${n === 1 ? "día" : "días"}</strong> · semana del ${weekLabel(ws)}` };
-  });
+  // Calendario: series y minutos de cardio de cada dia.
+  const setsByDate = new Map();
+  sets.forEach((s) => setsByDate.set(s.date, (setsByDate.get(s.date) || 0) + 1));
+  const cardioByDate = new Map();
+  cardio.forEach((c) => cardioByDate.set(c.date, (cardioByDate.get(c.date) || 0) + (c.minutes || 0)));
+  const calFrom = lastWeeks(CAL_WEEKS)[0];
+  const calDays = [...trainedDates].filter((d) => d >= calFrom).length;
   const cardioPerWeek = weeks.map((ws) => {
     const we = new Date(Date.parse(ws) + 7 * 86400000).toISOString().slice(0, 10);
     const n = cardio.filter((c) => c.date >= ws && c.date < we).reduce((acc, c) => acc + (c.minutes || 0), 0);
@@ -295,7 +395,7 @@ async function renderChartsView(container) {
       <div class="choice-row chart-filters">
         ${ranges.map(([d, l]) => `<button class="choice-chip ${chartsState.range === d ? "active" : ""}" data-range="${d}">${l}</button>`).join("")}
       </div>
-      ${weightPoints.length ? lineChartHtml("weight", weightPoints, "peso") : `<p class="hint chart-empty">Registra tu peso en Progreso → Peso.</p>`}
+      ${weightPoints.length ? lineChartHtml("weight", weightPoints, "peso", weightPoints.length > 2 ? weightAvg : null) : `<p class="hint chart-empty">Registra tu peso en Progreso → Peso.</p>`}
     </section>
 
     <section class="chart-card">
@@ -311,14 +411,33 @@ async function renderChartsView(container) {
       }
     </section>
 
+    ${
+      recordList.length
+        ? `<section class="chart-card">
+             <h3 class="chart-title">🏅 Tus récords</h3>
+             <p class="hint">Tu mejor serie de cada ejercicio (por fuerza estimada), los más recientes primero.</p>
+             <ul class="record-list">${recordList.slice(0, 5).map(recordRowHtml).join("")}</ul>
+             ${
+               recordList.length > 5
+                 ? `<details class="record-more"><summary>Ver todos (${recordList.length})</summary><ul class="record-list">${recordList
+                     .slice(5)
+                     .map(recordRowHtml)
+                     .join("")}</ul></details>`
+                 : ""
+             }
+           </section>`
+        : ""
+    }
+
     <section class="chart-card">
       <h3 class="chart-title">🗓️ Series por semana</h3>
       ${barChartHtml("sets", setsPerWeek, "series por semana")}
     </section>
 
     <section class="chart-card">
-      <h3 class="chart-title">📅 Días entrenados por semana</h3>
-      ${barChartHtml("days", daysPerWeek, "días por semana")}
+      <h3 class="chart-title">📅 Tus entrenos</h3>
+      <p class="hint">${calDays} ${calDays === 1 ? "día" : "días"} en las últimas ${CAL_WEEKS} semanas · media de ${fmtNum1(calDays / CAL_WEEKS)} por semana.</p>
+      ${calendarHtml(setsByDate, cardioByDate, today)}
     </section>
 
     ${
@@ -347,7 +466,7 @@ async function renderChartsView(container) {
   bindChart(container, "weight", weightPoints, "line");
   bindChart(container, "strength", strengthPoints, "line");
   bindChart(container, "sets", setsPerWeek, "bar");
-  bindChart(container, "days", daysPerWeek, "bar");
+  bindCalendar(container, setsByDate, cardioByDate);
   bindChart(container, "cardio", cardioPerWeek, "bar");
 }
 

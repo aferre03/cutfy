@@ -1012,6 +1012,31 @@ body {
 .hbar-fill.ok { background: var(--done); }
 .hbar-target { position: absolute; top: -3px; width: 2px; height: 16px; background: var(--text); border-radius: 1px; }
 .hbar-value { width: 3.6rem; text-align: right; color: var(--muted); flex-shrink: 0; }
+.chart .line.raw { stroke: var(--muted); stroke-width: 1; opacity: 0.6; }
+.chart .dot.raw { fill: var(--muted); }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; margin-top: 0.4rem; font-size: 0.75rem; color: var(--muted); }
+.chart-legend span { display: inline-flex; align-items: center; gap: 0.35rem; }
+.lg-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
+.lg-line { width: 16px; height: 2px; border-radius: 1px; background: var(--accent); display: inline-block; }
+.lg-sq { width: 10px; height: 10px; border-radius: 3px; background: var(--panel-alt); display: inline-block; }
+.lg-sq.train, .cal-cell.train { background: var(--accent); }
+.lg-sq.cardio, .cal-cell.cardio { background: color-mix(in srgb, var(--accent) 35%, var(--panel-alt)); }
+.cal { display: grid; gap: 3px; align-items: center; }
+.cal-month { font-size: 0.62rem; color: var(--muted); white-space: nowrap; overflow: visible; height: 0.9rem; }
+.cal-wd { font-size: 0.6rem; color: var(--muted); }
+.cal-cell { aspect-ratio: 1; border: 0; padding: 0; border-radius: 3px; background: var(--panel-alt); min-width: 0; }
+.cal-cell.future { background: transparent; }
+.cal-cell.today { outline: 1.5px solid var(--text); outline-offset: -1.5px; }
+.cal-cell.sel { outline: 2px solid var(--text); outline-offset: 0; }
+.cal-tip { margin: 0.5rem 0 0; min-height: 1.2em; }
+.record-list { list-style: none; margin: 0.3rem 0 0; padding: 0; }
+.record-row { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.45rem 0; border-top: 1px solid var(--border); }
+.record-row:first-child { border-top: 0; }
+.record-name { font-weight: 600; font-size: 0.88rem; }
+.record-value { text-align: right; font-weight: 800; white-space: nowrap; }
+.record-value .hint { display: block; font-weight: 400; font-size: 0.68rem; }
+.record-new { background: var(--accent); color: #fff; font-size: 0.65rem; font-weight: 700; padding: 0.05rem 0.35rem; border-radius: 6px; vertical-align: middle; }
+.record-more summary { cursor: pointer; color: var(--muted); font-size: 0.82rem; padding: 0.4rem 0 0.1rem; }
 
 /* --- Tarjeta de hoy compacta --- */
 .today-top { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }

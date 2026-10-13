@@ -187,7 +187,7 @@ const TRAINING_LEVELS = {
 
 const TRAINING_PLACES = {
   gym: { label: "Gimnasio", emoji: "🏢", desc: "Con máquinas, poleas y barras." },
-  home: { label: "Casa", emoji: "🏠", desc: "Con mancuernas, un banco y una barra de dominadas." },
+  home: { label: "Casa", emoji: "🏠", desc: "Con lo que tengas: elige abajo tu material (o nada)." },
 };
 
 const COMEBACK_DAYS = 21;
@@ -273,10 +273,60 @@ function focusRules(focus, slot) {
   }
 }
 
-function pickExercise(pattern, { place, level, main, barbellMains }) {
+/** Material que se puede tener en casa (se elige en Editar rutina). */
+const HOME_EQUIPMENT = {
+  bands: { label: "Gomas elásticas", emoji: "🟢" },
+  dumbbells: { label: "Mancuernas", emoji: "🏋️" },
+  bench: { label: "Banco", emoji: "🪑" },
+  pullup_bar: { label: "Barra de dominadas", emoji: "🚪" },
+  kettlebell: { label: "Kettlebell", emoji: "🔔" },
+  barbell: { label: "Barra y discos", emoji: "🏗️" },
+};
+/** Lo que se suponia antes de poder elegir (para no cambiar a quien ya
+ * entrenaba en casa). */
+const LEGACY_HOME_EQUIPMENT = ["bench", "dumbbells", "pullup_bar"];
+
+function homeEquipmentOf(t) {
+  return Array.isArray(t.homeEquipment) ? t.homeEquipment : LEGACY_HOME_EQUIPMENT;
+}
+
+/** En casa, para cada patron, ejercicios de mejor a peor con lo que
+ * necesitan (todo lo de la lista); el ultimo suele ser sin material. */
+const HOME_PATTERNS = {
+  squat: [["Sentadilla con barra", ["barbell"]], ["Sentadilla goblet", ["dumbbells"]], ["Sentadilla goblet", ["kettlebell"]], ["Sentadilla con peso corporal", []]],
+  hinge: [["Peso muerto rumano", ["barbell"]], ["Peso muerto rumano con mancuernas", ["dumbbells"]], ["Peso muerto rumano a una pierna", []]],
+  hip_thrust: [["Hip thrust con barra", ["barbell"]], ["Puente de glúteo con mancuerna", ["dumbbells"]], ["Puente de glúteo con banda", ["bands"]], ["Hip thrust a una pierna", []]],
+  lunge: [["Sentadilla búlgara", []]],
+  knee_ext: [["Extensión de cuádriceps con banda", ["bands"]]],
+  knee_flex: [["Curl femoral con banda", ["bands"]], ["Curl femoral deslizante", []]],
+  calves: [["Gemelo a una pierna con mancuerna", ["dumbbells"]], ["Elevación de talones", []]],
+  abductor: [["Abducción con banda", ["bands"]], ["Abducción tumbado de lado", []]],
+  glute_iso: [["Patada de glúteo con banda", ["bands"]], ["Patada de glúteo en cuadrupedia", []]],
+  chest_press: [["Press banca con barra", ["barbell", "bench"]], ["Press banca con mancuernas", ["dumbbells", "bench"]], ["Press de suelo con mancuernas", ["dumbbells"]], ["Flexiones", []]],
+  chest_upper: [["Press inclinado con mancuernas", ["dumbbells", "bench"]], ["Flexiones declinadas", []]],
+  chest_fly: [["Aperturas con mancuernas", ["dumbbells", "bench"]], ["Aperturas con banda", ["bands"]]],
+  shoulder_press: [["Press militar con barra", ["barbell"]], ["Press militar con mancuernas", ["dumbbells"]], ["Press de hombro con banda", ["bands"]], ["Flexiones pica", []]],
+  lateral_raise: [["Elevación lateral con mancuernas", ["dumbbells"]], ["Elevación lateral con banda", ["bands"]]],
+  rear_delt: [["Pájaros con mancuernas", ["dumbbells"]], ["Face pull con banda", ["bands"]], ["Y-T en el suelo", []]],
+  vertical_pull: [["Dominadas", ["pullup_bar"]], ["Jalón con banda", ["bands"]], ["Remo invertido bajo una mesa", []]],
+  vertical_pull_wide: [["Dominadas asistidas", ["pullup_bar", "bands"]]],
+  horizontal_pull: [["Remo con barra", ["barbell"]], ["Remo con mancuerna a una mano", ["dumbbells"]], ["Remo con banda", ["bands"]], ["Remo invertido bajo una mesa", []]],
+  horizontal_pull_cable: [["Remo con banda", ["bands"]], ["Remo con mancuerna a una mano", ["dumbbells"]], ["Remo invertido bajo una mesa", []]],
+  biceps: [["Curl con mancuernas", ["dumbbells"]], ["Curl con banda", ["bands"]], ["Curl con mochila cargada", []]],
+  biceps_hammer: [["Curl martillo", ["dumbbells"]], ["Curl martillo con banda", ["bands"]]],
+  triceps: [["Extensión tríceps con mancuerna", ["dumbbells"]], ["Extensión tríceps con banda", ["bands"]], ["Fondos en silla", []]],
+  triceps_2: [["Fondos en banco", ["bench"]], ["Flexiones diamante", []]],
+  core: [["Plancha", []]],
+};
+
+function pickExercise(pattern, { place, level, main, barbellMains, equipment }) {
+  if (place === "home") {
+    const options = HOME_PATTERNS[pattern] || [];
+    const found = options.find(([, needs]) => needs.every((n) => equipment.includes(n)));
+    return found ? found[0] : null;
+  }
   const p = PATTERNS[pattern];
   if (!p) return null;
-  if (place === "home") return p.home;
   if (main && barbellMains && p.barbell && level !== "beginner") return p.barbell;
   if (level === "beginner" && p.beginner) return p.beginner;
   return p.gym;
@@ -301,7 +351,7 @@ function buildDayTemplate(slot, t) {
   const seen = new Set();
   for (const entry of [...front, ...mains, ...added, ...accs]) {
     if (out.length >= maxExercises) break;
-    const name = pickExercise(entry.pattern, { place: t.place, level: t.level, main: entry.main, barbellMains: goal.barbellMains });
+    const name = pickExercise(entry.pattern, { place: t.place, level: t.level, main: entry.main, barbellMains: goal.barbellMains, equipment: homeEquipmentOf(t) });
     if (!name || seen.has(name)) continue;
     seen.add(name);
 
@@ -321,6 +371,12 @@ function buildDayTemplate(slot, t) {
       else note = "Última serie al fallo";
     }
     if ((rules.boost || []).includes(entry.pattern)) sets += 1;
+    // Con el propio cuerpo (sin peso que subir) se progresa con mas reps.
+    const exInfo = getExerciseInfo(name);
+    if (exInfo?.equipment === "bodyweight" && !["Dominadas", "Plancha"].includes(name) && exInfo.group !== "hiit") {
+      lo = Math.max(lo, 10);
+      hi = Math.max(hi, lo + 10);
+    }
     // Prioridad al recortar (ver mas abajo): 0 accesorio, 1 del enfoque, 2 principal.
     const priority = entry.main ? 2 : (rules.add || []).includes(entry.pattern) || (rules.boost || []).includes(entry.pattern) ? 1 : 0;
     out.push({ name, plannedSets: sets, repsLow: lo, repsHigh: hi, defaultRestSeconds: scheme.rest, note, priority });
@@ -348,7 +404,9 @@ function buildDayTemplate(slot, t) {
   if (goal.finisher) {
     const hiit =
       t.place === "home"
-        ? "HIIT: burpees"
+        ? homeEquipmentOf(t).includes("kettlebell") && slot !== "push"
+          ? "HIIT: kettlebell swing"
+          : "HIIT: burpees"
         : { push: "HIIT: burpees", pull: "HIIT: kettlebell swing", full_a: "HIIT: kettlebell swing" }[slot] || "HIIT: bici sprints";
     out.push({
       name: hiit,
@@ -380,7 +438,12 @@ const DEFAULT_TRAINING = { goal: "athletic", focus: "none", level: "intermediate
 
 /** Clave del programa (combinacion elegida): es el `program` de sus dias. */
 function programKey(t) {
-  return [t.goal, t.focus, t.level, t.place].join("|");
+  const key = [t.goal, t.focus, t.level, t.place].join("|");
+  if (t.place !== "home") return key;
+  // En casa, cada combinacion de material tiene sus propios dias (la de
+  // antes de poder elegirlo conserva la clave de siempre).
+  const eq = [...homeEquipmentOf(t)].sort().join("+");
+  return eq === [...LEGACY_HOME_EQUIPMENT].sort().join("+") ? key : `${key}|${eq || "nada"}`;
 }
 
 const DEFAULT_PROGRAM = programKey(DEFAULT_TRAINING);
@@ -390,7 +453,14 @@ function programLabel(t) {
   const parts = [`${TRAINING_GOALS[t.goal].emoji} ${TRAINING_GOALS[t.goal].label}`];
   if (t.focus !== "none") parts.push(`${TRAINING_FOCUSES[t.focus].emoji} ${TRAINING_FOCUSES[t.focus].label}`);
   parts.push(TRAINING_LEVELS[t.level].label);
-  if (t.place !== "gym") parts.push(`${TRAINING_PLACES[t.place].emoji} ${TRAINING_PLACES[t.place].label}`);
+  if (t.place !== "gym") {
+    const eq = homeEquipmentOf(t);
+    parts.push(
+      `${TRAINING_PLACES[t.place].emoji} ${TRAINING_PLACES[t.place].label} (${
+        eq.length ? eq.map((e) => HOME_EQUIPMENT[e].label.toLowerCase()).join(", ") : "sin material"
+      })`
+    );
+  }
   return parts.join(" · ");
 }
 
@@ -597,6 +667,49 @@ function trainedDayIdForDate(date, dateSets, exerciseDay, sessions, latestWins) 
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
 }
 
+/** Huecos del reparto que quedan quitando los dias ya hechos (por su tipo;
+ * un dia que no esta en el reparto cuenta igual como un dia de la semana). */
+function remainingAfter(split, doneSlots) {
+  const remaining = split.slice();
+  for (const slot of doneSlots) {
+    const idx = remaining.indexOf(slot);
+    if (idx !== -1) remaining.splice(idx, 1);
+    else remaining.pop();
+  }
+  return remaining;
+}
+
+/** Dia "exprés" que junta dos dias (para cuando vas a faltar uno): los
+ * ejercicios grandes de cada uno primero y un accesorio de cada, hasta 7.
+ * Solo vale para esta semana; las fusiones viejas se borran al crear otra. */
+async function createFusionDay(t, slots) {
+  const key = programKey(t);
+  for (const old of getDays().filter((d) => d.program === key && d.slot === "fusion")) {
+    for (const ex of await getDayExercises(old.id)) await DB.delete("exercises", ex.id);
+    await DB.delete("days", old.id);
+  }
+  const parts = await Promise.all(slots.map((s) => getDayExercises(dayIdForSlot(key, s))));
+  const isCompound = (ex) => COMPOUND_GROUPS.includes(getExerciseInfo(ex.name)?.group);
+  const picked = [];
+  const seen = new Set();
+  const add = (ex) => {
+    if (picked.length >= 7 || seen.has(ex.name)) return;
+    seen.add(ex.name);
+    picked.push(ex);
+  };
+  parts.forEach((p) => p.filter(isCompound).slice(0, 3).forEach(add));
+  parts.forEach((p) => p.filter((ex) => !isCompound(ex)).slice(0, 1).forEach(add));
+
+  const dayId = `${key}|fusion`;
+  const names = slots.map((s) => dayLabel(dayIdForSlot(key, s)));
+  await DB.put("days", { id: dayId, name: `${names.join(" + ")} exprés`, order: 98, program: key, slot: "fusion" });
+  for (let i = 0; i < picked.length; i++) {
+    const { id, ...copy } = picked[i];
+    await DB.add("exercises", { ...copy, dayId, order: i, swapToday: null });
+  }
+  await loadDays();
+}
+
 /** Plan de hoy dentro de la semana: que dia toca, cuantos van, si la semana
  * ya esta completa y cual seria el siguiente. */
 async function computeTodayPlan() {
@@ -624,14 +737,28 @@ async function computeTodayPlan() {
   const trainedToday = byDate.has(today);
   const todayDayId = trainedToday ? trainedDayIdForDate(today, byDate.get(today), exerciseDay, sessions, true) : null;
 
+  // Cambio solo para esta semana ("voy a faltar un dia"): ver weekOverride.
+  const weekOverride = settings.weekOverride?.weekStart === weekStart && training.schedule !== "cycle" ? settings.weekOverride : null;
+  const weekSplit = weekOverride?.type === "replan" ? splitFor(training, weekOverride.days) : split;
+
   // Huecos del reparto que quedan esta semana, quitando los ya hechos.
-  const remaining = split.slice();
+  const doneSlots = [];
   for (const date of trainedDates) {
     const dayId = date === today ? todayDayId : trainedDayIdForDate(date, byDate.get(date), exerciseDay, sessions, false);
-    const slot = getDays().find((d) => d.id === dayId)?.slot;
-    const idx = remaining.indexOf(slot);
+    doneSlots.push(getDays().find((d) => d.id === dayId)?.slot || null);
+  }
+  // Con dos dias juntados, el exprés hecho no gasta otro hueco del reparto.
+  const merged = weekOverride?.type === "merge";
+  const remaining = remainingAfter(weekSplit, merged ? doneSlots.filter((s) => s !== "fusion") : doneSlots);
+  if (weekOverride?.type === "skip") {
+    const idx = remaining.indexOf(weekOverride.slot);
     if (idx !== -1) remaining.splice(idx, 1);
-    else remaining.pop(); // otro dia cualquiera tambien cuenta como un dia de la semana
+  } else if (merged) {
+    for (const slot of weekOverride.slots) {
+      const idx = remaining.indexOf(slot);
+      if (idx !== -1) remaining.splice(idx, 1);
+    }
+    if (!doneSlots.includes("fusion")) remaining.push("fusion");
   }
   const nextAvailable = (slots) => slots.map((s) => dayIdForSlot(program, s)).find(Boolean) || null;
   const override =
@@ -759,7 +886,11 @@ async function computeTodayPlan() {
     settings,
     training,
     program,
-    daysPerWeek,
+    // Con un cambio de esta semana, los dias son los hechos + los que quedan.
+    daysPerWeek: weekOverride ? trainedDates.length + remaining.length : daysPerWeek,
+    remaining,
+    doneSlots,
+    weekOverride,
     split,
     weekStart,
     dayId,
@@ -774,7 +905,7 @@ async function computeTodayPlan() {
     dayNumber: trainedToday ? doneCount : doneCount + 1,
     nextDayId: nextAvailable(trainedToday || status === "override" ? remaining : remaining.slice(1)),
     weekQuestionPending: training.weekAsked !== weekStart,
-    routineDayIds: routineDayIds(training, daysPerWeek),
+    routineDayIds: merged && dayIdForSlot(program, "fusion") ? [...routineDayIds(training, daysPerWeek), dayIdForSlot(program, "fusion")] : routineDayIds(training, daysPerWeek),
   };
 }
 
@@ -812,6 +943,10 @@ window.RECOMMENDED_DAYS = RECOMMENDED_DAYS;
 window.weekStartISO = weekStartISO;
 window.programKey = programKey;
 window.programLabel = programLabel;
+window.createFusionDay = createFusionDay;
+window.remainingAfter = remainingAfter;
+window.HOME_EQUIPMENT = HOME_EQUIPMENT;
+window.homeEquipmentOf = homeEquipmentOf;
 window.comebackActive = comebackActive;
 window.weeklySetBoosts = weeklySetBoosts;
 window.effectivePlannedSets = effectivePlannedSets;

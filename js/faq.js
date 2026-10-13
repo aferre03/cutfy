@@ -29,7 +29,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: "¿Cómo apunto el peso?",
-        a: "Siempre solo los discos que pones. El peso de la barra (20 kg la olímpica) o de la máquina lo suma la app; si la de tu gimnasio pesa otra cosa, márcalo al registrar ese ejercicio. En máquinas de pila y poleas, el número que marca; en mancuernas, el peso de una.",
+        a: "Siempre solo los discos que pones. El peso de la barra (20 kg la olímpica) o del carro de la máquina lo suma la app: se asume uno típico y, si el de tu gimnasio es otro, lo cambias al registrar ese ejercicio o en Más → Ajustes → Barras y máquinas. En máquinas de pila y poleas, el número que marca; en mancuernas, el peso de una.",
       },
       {
         q: "Me duele algo, ¿qué hago?",
@@ -58,7 +58,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: "¿Qué pasa si me salto un día?",
-        a: "Nada grave. Por semanas, la app reorganiza lo que queda de la semana con lo que ya has hecho. En ciclo seguido, simplemente sigue por donde lo dejaste.",
+        a: "Nada grave. Por semanas, la app reorganiza lo que queda de la semana con lo que ya has hecho. Si ya sabes que vas a faltar, en Hoy → ⋯ → 😕 Voy a faltar un día puedes quitar el día que menos falta hace, juntar dos días en uno exprés o rehacer la semana con un día menos (solo esa semana). En ciclo seguido, simplemente sigue por donde lo dejaste.",
       },
       {
         q: "¿Por semanas o en ciclo seguido?",
@@ -71,6 +71,10 @@ const FAQ_SECTIONS = [
       {
         q: "¿Cada cuánto cambio de rutina?",
         a: "No hace falta cambiarla a menudo: mientras sigas subiendo pesos o repeticiones, funciona. Cambia un ejercicio si te molesta, te aburre o no tienes la máquina (🔄), y la rutina entera si llevas varias semanas estancado o cambia tu objetivo.",
+      },
+      {
+        q: "¿Puedo entrenar en casa?",
+        a: "Sí. En Rutina → Editar rutina elige Casa y marca el material que tienes: nada, gomas, mancuernas, banco, barra de dominadas, kettlebell o barra con discos. Los ejercicios se eligen solo con eso (sin material: flexiones, sentadillas, remo bajo una mesa…).",
       },
       {
         q: "¿Mi peso o mi sexo cambian la rutina?",
@@ -141,7 +145,7 @@ const FAQ_SECTIONS = [
     items: [
       {
         q: "¿Por qué mi peso sube y baja cada día?",
-        a: "Agua, sal, carbohidratos, la comida que aún estás digiriendo… El peso puede variar 1-2 kg de un día a otro sin que cambie tu grasa. Fíjate en la tendencia de varias semanas, no en un día suelto.",
+        a: "Agua, sal, carbohidratos, la comida que aún estás digiriendo… El peso puede variar 1-2 kg de un día a otro sin que cambie tu grasa. Fíjate en la tendencia de varias semanas, no en un día suelto. Por eso en Gráficas ves la media de 7 días: es la línea que de verdad importa.",
       },
       {
         q: "¿Cuándo me peso?",

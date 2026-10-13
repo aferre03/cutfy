@@ -233,7 +233,7 @@ async function openBaseWeightSheet(name, onSaved, { allowToday = false } = {}) {
       <p class="hint">${
         isStandard
           ? `Lo estándar son ${info.kg} kg y ya se suma solo. Cámbialo solo si en tu gimnasio pesa otra cosa (p.ej. una barra de 15 kg).`
-          : `Cambia según el gimnasio (${info.typical}). A veces viene escrito en la propia máquina; si no, pregunta en tu gym.`
+          : `Se asume que pesa ${info.kg} kg, pero cambia según el gimnasio (${info.typical}). A veces viene escrito en la propia máquina; si no, pregunta en tu gym.`
       } Tú sigue apuntando solo los discos: este peso se suma solo.</p>
       <label class="field-label" for="base-kg">Peso (kg)</label>
       <input type="text" inputmode="decimal" id="base-kg" class="note-input" value="${kg}" placeholder="${isStandard ? info.kg : "ej. 30"}" />
@@ -251,7 +251,7 @@ async function openBaseWeightSheet(name, onSaved, { allowToday = false } = {}) {
           : `<p class="hint">Si algún día vas a otro gimnasio, puedes reajustar el peso de la máquina en Más → Ajustes.</p>`
       }
       <button class="primary-btn" id="base-save">Guardar</button>
-      <button class="secondary-btn" id="base-reset">${isStandard ? `Usar el estándar (${info.kg} kg)` : "No lo sé (contar solo los discos)"}</button>
+      <button class="secondary-btn" id="base-reset">${isStandard ? `Usar el estándar (${info.kg} kg)` : `Usar el asumido (${info.kg} kg)`}</button>
       <button class="secondary-btn" id="base-cancel">Cancelar</button>
     `;
     sheetEl.querySelectorAll("[data-scope]").forEach((btn) =>
@@ -271,6 +271,8 @@ async function openBaseWeightSheet(name, onSaved, { allowToday = false } = {}) {
 
   async function save(value) {
     const fresh = await DB.get("settings", "main");
+    // Cambiarlo (o volver al asumido) cuenta como revisado: no se vuelve a avisar.
+    fresh.equipmentConfirmed = { ...(fresh.equipmentConfirmed || {}), [key]: true };
     if (scope === "today") {
       const t = fresh.equipmentBaseToday?.date === today ? fresh.equipmentBaseToday : { date: today, values: {} };
       if (value === null) delete t.values[key];

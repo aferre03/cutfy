@@ -16,6 +16,7 @@ function trainingDraftFrom(training) {
   for (const f of TRAINING_FIELDS) draft[f] = training[f];
   draft.comeback = comebackActive(training);
   draft.autoVolume = training.autoVolume !== false;
+  draft.homeEquipment = [...homeEquipmentOf(training)];
   return draft;
 }
 
@@ -24,7 +25,9 @@ let savedTrainingSnapshot = null;
 function isRoutineEditDirty() {
   const { draft } = routineEditState;
   if (!draft || !savedTrainingSnapshot) return false;
-  return [...TRAINING_FIELDS, "comeback", "autoVolume"].some((f) => draft[f] !== savedTrainingSnapshot[f]);
+  const sameEquipment =
+    [...draft.homeEquipment].sort().join() === [...savedTrainingSnapshot.homeEquipment].sort().join();
+  return [...TRAINING_FIELDS, "comeback", "autoVolume"].some((f) => draft[f] !== savedTrainingSnapshot[f]) || !sameEquipment;
 }
 
 function resetRoutineEdit() {
@@ -315,6 +318,18 @@ function renderRoutineProgramTab(el, training) {
 
     <h2 class="section-title">📍 Dónde entrenas</h2>
     ${trainingChipsHtml("place", TRAINING_PLACES, draft.place)}
+    ${
+      draft.place === "home"
+        ? `<h3 class="section-subtitle">🧰 ¿Qué tienes en casa?</h3>
+           <div class="choice-row">
+             <button class="choice-chip ${draft.homeEquipment.length ? "" : "active"}" data-home-eq="none">🙌 Nada (solo mi cuerpo)</button>
+             ${Object.entries(HOME_EQUIPMENT)
+               .map(([id, e]) => `<button class="choice-chip ${draft.homeEquipment.includes(id) ? "active" : ""}" data-home-eq="${id}">${e.emoji} ${e.label}</button>`)
+               .join("")}
+           </div>
+           <p class="hint">Los ejercicios se eligen con lo que marques: sin nada, flexiones, sentadillas, remo bajo una mesa…</p>`
+        : ""
+    }
 
     <div class="program-summary routine-preview ${dirty ? "dirty" : ""}">
       <div class="today-kicker">${dirty ? "Así quedaría tu rutina" : "Tu rutina ahora"}</div>
@@ -341,6 +356,15 @@ function renderRoutineProgramTab(el, training) {
       rerender();
     });
   });
+  el.querySelectorAll("[data-home-eq]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.homeEq;
+      if (id === "none") draft.homeEquipment = [];
+      else if (draft.homeEquipment.includes(id)) draft.homeEquipment = draft.homeEquipment.filter((x) => x !== id);
+      else draft.homeEquipment = [...draft.homeEquipment, id];
+      rerender();
+    })
+  );
   el.querySelector("#comeback-toggle").addEventListener("change", (e) => {
     draft.comeback = e.target.checked;
     rerender();
@@ -363,6 +387,7 @@ function renderRoutineProgramTab(el, training) {
     e.currentTarget.disabled = true;
     const next = { ...training };
     for (const f of TRAINING_FIELDS) next[f] = draft[f];
+    next.homeEquipment = draft.homeEquipment;
     await ensureProgramDays(next);
     const fresh = await DB.get("settings", "main");
     for (const f of TRAINING_FIELDS) fresh.training[f] = draft[f];
@@ -372,6 +397,7 @@ function renderRoutineProgramTab(el, training) {
         : null;
     }
     fresh.training.autoVolume = draft.autoVolume;
+    fresh.training.homeEquipment = draft.homeEquipment;
     fresh.suggestedDayOverride = null;
     await DB.put("settings", fresh);
     await loadDays();

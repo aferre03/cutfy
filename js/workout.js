@@ -179,6 +179,7 @@ function todayHeroHtml(plan, zones = [], showFinish = false, time = null, cardio
 
   const notes = [];
   if (plan.restSuggested) notes.push(`😮‍💨 Llevas ${plan.streak} días seguidos: hoy mejor descanso o cardio suave.`);
+  if (plan.weekOverride) notes.push(`✂️ Semana cambiada: te quedan ${slotNames(plan, plan.remaining) || "0 días"}.`);
   if (plan.comeback) notes.push(`🔁 Modo vuelta hasta el ${formatDateLabel(plan.training.comebackUntil)}.`);
   cardioToday.forEach((c) => notes.push(escapeHtml(cardioSummary(c))));
 
@@ -201,6 +202,109 @@ function todayHeroHtml(plan, zones = [], showFinish = false, time = null, cardio
   `;
 }
 
+/** Nombres de los huecos del reparto ("fusion" = el dia exprés). */
+function slotNames(plan, slots) {
+  return slots.map((s) => escapeHtml(dayLabel(dayIdForSlot(plan.program, s)) || s)).join(" · ");
+}
+
+/** Cuanto le falta a la semana para llegar al volumen recomendado (los
+ * grupos de tu enfoque pesan el doble) con estos dias. */
+async function weekDeficit(plan, slots) {
+  const days = [];
+  for (const slot of slots) {
+    const dayId = dayIdForSlot(plan.program, slot);
+    if (dayId) days.push({ exercises: await getDayExercises(dayId) });
+  }
+  const vol = weeklyVolume(days, (ex) => ex.plannedSets || 0);
+  const focus = FOCUS_VOLUME_GROUPS[plan.training.focus] || [];
+  return VOLUME_GROUPS.reduce(
+    (sum, g) => sum + Math.max(0, weeklySetTarget(plan.training, g) - vol[g]) * (focus.includes(g) ? 2 : 1),
+    0
+  );
+}
+
+/** "Voy a faltar un dia" (solo semana): quitar un dia, juntar dos en uno
+ * exprés o rehacer la semana con un dia menos. Solo cambia esta semana. */
+async function openSkipDaySheet(plan, onChanged) {
+  const remaining = plan.remaining || [];
+  const done = (plan.doneSlots || []).filter(Boolean);
+  const unique = [...new Set(remaining.filter((s) => s !== "fusion"))];
+
+  // Que dia quitar: el que, sin el, deja la semana con menos deficit.
+  const scored = [];
+  for (const slot of unique) {
+    const rest = remaining.slice();
+    rest.splice(rest.indexOf(slot), 1);
+    scored.push({ slot, rest, deficit: await weekDeficit(plan, [...done, ...rest]) });
+  }
+  scored.sort((a, b) => a.deficit - b.deficit);
+
+  const mergeSlots = remaining.filter((s) => s !== "fusion").slice(-2);
+  const canMerge = mergeSlots.length === 2 && !plan.weekOverride;
+  const mergeRest = remaining.slice();
+  mergeSlots.forEach((s) => mergeRest.splice(mergeRest.indexOf(s), 1));
+  const fewer = plan.daysPerWeek - 1;
+  const replanRest = fewer >= Math.max(1, (plan.doneSlots || []).length) ? remainingAfter(splitFor(plan.training, fewer), plan.doneSlots || []) : null;
+
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">😕 Voy a faltar un día</div>
+      ${
+        plan.weekOverride
+          ? `<p class="hint">Ya has cambiado esta semana. Te quedan: ${slotNames(plan, remaining) || "ninguno"}.</p>
+             <div class="sheet-options">
+               <button class="secondary-btn burger-item" data-skip="undo">↩️ Deshacer el cambio de esta semana<span class="hint burger-sub">Vuelves a tu reparto normal</span></button>
+             </div>`
+          : remaining.length < 2
+          ? `<p class="hint">Solo te queda ${remaining.length ? "un día" : "ningún día"} esta semana: no hace falta reorganizar nada.</p>`
+          : `<p class="hint">Te quedan: ${slotNames(plan, remaining)}. Elige cómo quedaría la semana (solo esta; la que viene vuelve a la normal).</p>
+             <div class="field-label">✂️ Quitar un día</div>
+             <div class="sheet-options">
+               ${scored
+                 .map(
+                   (s, i) => `<button class="secondary-btn burger-item" data-skip="skip" data-slot="${s.slot}">Quitar ${slotNames(plan, [s.slot])}${
+                     i === 0 ? " ★" : ""
+                   }<span class="hint burger-sub">${i === 0 ? "El que menos falta hace esta semana. " : ""}Quedarían: ${slotNames(plan, s.rest)}</span></button>`
+                 )
+                 .join("")}
+             </div>
+             ${
+               canMerge
+                 ? `<div class="field-label">🔗 Juntar dos días en uno</div>
+             <div class="sheet-options">
+               <button class="secondary-btn burger-item" data-skip="merge">${slotNames(plan, mergeSlots).replace(" · ", " + ")} exprés<span class="hint burger-sub">Los ejercicios grandes de los dos y un accesorio de cada (máx. 7). Quedarían: ${slotNames(plan, mergeRest)}${mergeRest.length ? " · " : ""}exprés</span></button>
+             </div>`
+                 : ""
+             }
+             ${
+               replanRest
+                 ? `<div class="field-label">📅 Rehacer la semana</div>
+             <div class="sheet-options">
+               <button class="secondary-btn burger-item" data-skip="replan">Repartir como si fueran ${fewer} días<span class="hint burger-sub">Quedarían: ${slotNames(plan, replanRest) || "ninguno"}</span></button>
+             </div>`
+                 : ""
+             }`
+      }
+      <button class="secondary-btn" id="skip-close">Cerrar</button>
+    </div>
+  `);
+  overlay.querySelector("#skip-close").addEventListener("click", () => overlay.remove());
+  overlay.querySelectorAll("[data-skip]").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      const type = btn.dataset.skip;
+      if (type === "merge") await createFusionDay(plan.training, mergeSlots);
+      const settings = await DB.get("settings", "main");
+      if (type === "undo") delete settings.weekOverride;
+      else if (type === "skip") settings.weekOverride = { weekStart: plan.weekStart, type, slot: btn.dataset.slot };
+      else if (type === "merge") settings.weekOverride = { weekStart: plan.weekStart, type, slots: mergeSlots };
+      else settings.weekOverride = { weekStart: plan.weekStart, type, days: fewer };
+      await DB.put("settings", settings);
+      overlay.remove();
+      onChanged();
+    })
+  );
+}
+
 /** "⋯" de la tarjeta de hoy: todo lo secundario en una hoja. */
 function openTodayOptions(plan, { time, onTime, onChanged }) {
   const overlay = openSheetOverlay(`
@@ -214,6 +318,13 @@ function openTodayOptions(plan, { time, onTime, onChanged }) {
                 time.version ? ` (versión de ${time.version} min)` : ""
               }</span></button>`
             : ""
+        }
+        ${
+          plan.cycle
+            ? ""
+            : `<button class="secondary-btn burger-item" data-opt="skip">😕 Voy a faltar un día<span class="hint burger-sub">${
+                plan.weekOverride ? "Semana cambiada · deshacer" : "Quitar uno, juntar dos o rehacer la semana"
+              }</span></button>`
         }
         <button class="secondary-btn burger-item" data-opt="cardio">🏃 He hecho cardio<span class="hint burger-sub">No cuenta como día de entreno</span></button>
         <button class="secondary-btn burger-item" data-opt="days">${
@@ -232,6 +343,7 @@ function openTodayOptions(plan, { time, onTime, onChanged }) {
       if (opt === "day") openChangeDaySheet(plan, onChanged);
       else if (opt === "time") onTime();
       else if (opt === "cardio") openCardioSheet(onChanged);
+      else if (opt === "skip") openSkipDaySheet(plan, onChanged);
       else if (opt === "days") plan.cycle ? switchToView("routine") : openWeekDaysSheet(plan, onChanged);
       else if (opt === "routine") switchToView("routine");
     })
@@ -464,9 +576,12 @@ async function renderLogSetScreen(container, exerciseId) {
   const history = await loadExerciseHistory(exercise.name, today);
   const lastSession = history.sessions[0] || null;
   const previousSets = lastSession ? lastSession.sets : [];
-  // El aviso del peso de la barra/maquina solo sale las primeras veces (aun
-  // sin nada registrado de este ejercicio); luego se cambia en Ajustes.
-  const firstTime = !history.sessions.length && !todaySets.length;
+  // Aviso del peso: en ejercicios con barra o carro sale hasta que se da el OK
+  // (o se pone el peso propio); en el resto, solo la primera vez.
+  const baseKeyName = canonicalExerciseName(exercise.name).toLowerCase();
+  const showWeightNotice = hintInfo.ok
+    ? !settings.equipmentConfirmed?.[baseKeyName]
+    : !hintInfo.canSet && !history.sessions.length && !todaySets.length;
   const advice = suggestForToday(exercise, history, { inCut, base });
   const posNote = positionNote(history);
   const laterBy = lastSession && lastSession.position ? history.todayPosition - lastSession.position : 0;
@@ -618,9 +733,13 @@ async function renderLogSetScreen(container, exerciseId) {
               }</div>
                <div id="segments-container">${renderSegments()}</div>
                ${
-                 firstTime
-                   ? `<div class="weight-notice">⚖️ ${hintInfo.text}${
-                       hintInfo.canSet ? ` <button class="link-btn" id="base-weight-btn">${hintInfo.button}</button>` : ""
+                 showWeightNotice
+                   ? `<div class="weight-notice"><div>⚖️ ${hintInfo.text}</div>${
+                       hintInfo.canSet
+                         ? `<div class="notice-actions"><button class="secondary-btn" id="base-weight-btn">${hintInfo.button}</button>${
+                             hintInfo.ok ? `<button class="primary-btn" id="base-weight-ok">OK</button>` : ""
+                           }</div>`
+                         : ""
                      }</div>`
                    : ""
                }
@@ -727,6 +846,15 @@ async function renderLogSetScreen(container, exerciseId) {
       baseBtn.addEventListener("click", () =>
         openBaseWeightSheet(exercise.name, () => renderLogSetScreen(container, exerciseId))
       );
+    }
+    const baseOk = document.getElementById("base-weight-ok");
+    if (baseOk) {
+      baseOk.addEventListener("click", async () => {
+        const fresh = await DB.get("settings", "main");
+        fresh.equipmentConfirmed = { ...(fresh.equipmentConfirmed || {}), [baseKeyName]: true };
+        await DB.put("settings", fresh);
+        renderLogSetScreen(container, exerciseId);
+      });
     }
 
     const noteInput = document.getElementById("set-note");

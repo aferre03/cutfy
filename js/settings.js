@@ -43,7 +43,7 @@ async function equipmentSettingsRows(settings) {
     if (typeof todayKg === "number") value = `Hoy: ${fmt(todayKg)} kg (solo esta sesión)`;
     else if (typeof mine === "number") value = `${fmt(mine)} kg (el tuyo)`;
     else if (info.kind === "standard") value = `${fmt(info.kg)} kg (estándar)`;
-    else value = "Solo cuentan los discos (no sabemos lo que pesa)";
+    else value = `${fmt(info.kg)} kg (se asume)`;
     return { name, value };
   });
 }
