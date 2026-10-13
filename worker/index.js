@@ -13,6 +13,8 @@
 const SEASON_DAYS = 30;
 const MAX_TEXT = 300;
 const MAX_LEAGUE_NAME = 60;
+const MAX_LEAGUE_EXERCISES = 12;
+const APP_URL = "https://cutfy.aferre2003.workers.dev";
 const NUDGES_PER_MINUTE = 10;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sin 0/O/1/I para no confundir
 
@@ -26,6 +28,12 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS seasons (league_id TEXT NOT NULL, season_no INTEGER NOT NULL, season_start INTEGER NOT NULL, season_end INTEGER NOT NULL, results TEXT NOT NULL, PRIMARY KEY (league_id, season_no))`,
   `CREATE INDEX IF NOT EXISTS idx_messages_league ON messages (league_id, id)`,
   `CREATE INDEX IF NOT EXISTS idx_nudges_to ON nudges (to_id, seen)`,
+  // Notificaciones push: a que moviles avisar y que les toca mostrar.
+  `CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS push_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, url TEXT, created_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS idx_push_subs_user ON push_subs (user_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_push_queue_user ON push_queue (user_id, id)`,
 ];
 
 let schemaReady = null;
@@ -35,6 +43,9 @@ function ensureSchema(db) {
       .batch(SCHEMA.map((sql) => db.prepare(sql)))
       // Apodo por liga (anadido despues): si la columna ya existe, falla y se ignora.
       .then(() => db.prepare("ALTER TABLE members ADD COLUMN nickname TEXT").run().catch(() => {}))
+      // Admins (role = "admin") y en que ejercicios compite cada uno (JSON; null = todos).
+      .then(() => db.prepare("ALTER TABLE members ADD COLUMN role TEXT").run().catch(() => {}))
+      .then(() => db.prepare("ALTER TABLE members ADD COLUMN exercises TEXT").run().catch(() => {}))
       // Privacidad: el peso corporal guardado antes se cambia por la fuerza relativa.
       .then(() => stripBodyWeights(db))
       .catch((e) => {
@@ -99,7 +110,7 @@ function cleanText(value, max = MAX_TEXT) {
 
 function cleanExercises(list) {
   if (!Array.isArray(list)) throw new HttpError(400, "Ejercicios no válidos");
-  const names = [...new Set(list.map((n) => String(n).trim().slice(0, 80)).filter(Boolean))].slice(0, 8);
+  const names = [...new Set(list.map((n) => String(n).trim().slice(0, 80)).filter(Boolean))].slice(0, MAX_LEAGUE_EXERCISES);
   if (!names.length) throw new HttpError(400, "Elige al menos un ejercicio");
   return names;
 }
@@ -125,10 +136,11 @@ async function requireMember(db, leagueId, userId) {
   const league = await db.prepare("SELECT * FROM leagues WHERE id = ?").bind(leagueId).first();
   if (!league) throw new HttpError(404, "Liga no encontrada");
   const member = await db
-    .prepare("SELECT 1 FROM members WHERE league_id = ? AND user_id = ?")
+    .prepare("SELECT user_id, role, exercises, nickname FROM members WHERE league_id = ? AND user_id = ?")
     .bind(leagueId, userId)
     .first();
   if (!member) throw new HttpError(403, "No estás en esta liga");
+  league.me = member;
   return league;
 }
 
@@ -211,7 +223,7 @@ function cleanStats(stats) {
   const out = { ex: {} };
   if (Number.isFinite(stats.trainedDays)) out.trainedDays = stats.trainedDays;
   if (typeof stats.lastTrained === "string") out.lastTrained = stats.lastTrained.slice(0, 10);
-  for (const [name, e] of Object.entries(stats.ex || {}).slice(0, 8)) {
+  for (const [name, e] of Object.entries(stats.ex || {}).slice(0, MAX_LEAGUE_EXERCISES)) {
     if (!e || !Number.isFinite(e.best)) continue;
     const rel = Number.isFinite(e.rel) ? e.rel : stats.bw > 0 ? e.best / stats.bw : null;
     out.ex[String(name).slice(0, 80)] = {
@@ -223,12 +235,89 @@ function cleanStats(stats) {
   return out;
 }
 
-function leagueSummary(league, userId, myNickname) {
+// --- Notificaciones push (Web Push con VAPID) --------------------------------
+// El servidor avisa al movil aunque la app este cerrada (en iPhone, si esta
+// anadida a la pantalla de inicio). El aviso va vacio, sin datos: al llegar,
+// el service worker pide al servidor el texto (GET /api/push/pending) con su
+// clave. Asi no hace falta cifrar nada y ningun dato pasa por Apple o Google.
+// Las claves VAPID se crean solas la primera vez y se guardan en la tabla meta.
+
+function b64url(bytes) {
+  let s = "";
+  for (const b of new Uint8Array(bytes)) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+let vapidCache = null;
+async function vapidKeys(db) {
+  if (vapidCache) return vapidCache;
+  let row = await db.prepare("SELECT value FROM meta WHERE key = 'vapid'").first();
+  if (!row) {
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const value = JSON.stringify({
+      publicKey: b64url(await crypto.subtle.exportKey("raw", pair.publicKey)),
+      privateJwk: await crypto.subtle.exportKey("jwk", pair.privateKey),
+    });
+    await db.prepare("INSERT OR IGNORE INTO meta (key, value) VALUES ('vapid', ?)").bind(value).run();
+    row = await db.prepare("SELECT value FROM meta WHERE key = 'vapid'").first();
+  }
+  const { publicKey, privateJwk } = JSON.parse(row.value);
+  const privateKey = await crypto.subtle.importKey("jwk", privateJwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  vapidCache = { publicKey, privateKey };
+  return vapidCache;
+}
+
+async function vapidHeader(db, endpoint) {
+  const { publicKey, privateKey } = await vapidKeys(db);
+  const enc = (obj) => b64url(new TextEncoder().encode(JSON.stringify(obj)));
+  const unsigned = `${enc({ typ: "JWT", alg: "ES256" })}.${enc({
+    aud: new URL(endpoint).origin,
+    exp: Math.floor(Date.now() / 1000) + 12 * 3600,
+    sub: APP_URL,
+  })}`;
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privateKey, new TextEncoder().encode(unsigned));
+  return `vapid t=${unsigned}.${b64url(sig)}, k=${publicKey}`;
+}
+
+/** Deja el aviso en la cola de cada usuario y despierta sus moviles. */
+async function notifyUsers(db, userIds, title, body, url = "./") {
+  const ids = [...new Set(userIds)];
+  if (!ids.length) return;
+  const now = Date.now();
+  await db.batch(ids.map((id) => db.prepare("INSERT INTO push_queue (user_id, title, body, url, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, title, body, url, now)));
+  const subs = await db
+    .prepare(`SELECT endpoint FROM push_subs WHERE user_id IN (${ids.map(() => "?").join(",")})`)
+    .bind(...ids)
+    .all();
+  await Promise.all(
+    subs.results.map(async ({ endpoint }) => {
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { authorization: await vapidHeader(db, endpoint), ttl: "86400", urgency: "high", "content-length": "0" },
+        });
+        // Suscripcion caducada o anulada: fuera.
+        if (res.status === 404 || res.status === 410) await db.prepare("DELETE FROM push_subs WHERE endpoint = ?").bind(endpoint).run();
+      } catch (e) {
+        // el servicio de avisos no responde: se reintentara con el siguiente
+      }
+    })
+  );
+}
+
+function isAdmin(league, member) {
+  return league.owner_id === member?.user_id || member?.role === "admin";
+}
+
+function leagueSummary(league, userId, myNickname, me = league.me) {
+  const admin = league.owner_id === userId || me?.role === "admin";
   return {
     id: league.id,
     name: league.name,
-    code: league.owner_id === userId ? league.code : undefined,
+    code: admin ? league.code : undefined,
     isOwner: league.owner_id === userId,
+    isAdmin: admin,
+    myExercises: me?.exercises ? JSON.parse(me.exercises) : null,
     exercises: JSON.parse(league.exercises),
     seasonNo: league.season_no,
     seasonStart: league.season_start,
@@ -237,8 +326,10 @@ function leagueSummary(league, userId, myNickname) {
   };
 }
 
-async function handleApi(request, env, path) {
+async function handleApi(request, env, path, ctx) {
   const db = env.DB;
+  // Los avisos push se mandan despues de responder (no hacen esperar a nadie).
+  const later = (promise) => (ctx ? ctx.waitUntil(promise.catch(() => {})) : promise.catch(() => {}));
   await ensureSchema(db);
   const method = request.method;
   const parts = path.split("/").filter(Boolean); // ["api", ...]
@@ -276,9 +367,39 @@ async function handleApi(request, env, path) {
       db.prepare("DELETE FROM nudges WHERE from_id = ? OR to_id = ?").bind(user.id, user.id),
       db.prepare("DELETE FROM stats WHERE user_id = ?").bind(user.id),
       db.prepare("DELETE FROM messages WHERE user_id = ?").bind(user.id),
+      db.prepare("DELETE FROM push_subs WHERE user_id = ?").bind(user.id),
+      db.prepare("DELETE FROM push_queue WHERE user_id = ?").bind(user.id),
       db.prepare("DELETE FROM users WHERE id = ?").bind(user.id),
     ]);
     return json({ ok: true });
+  }
+
+  // --- Avisos push ---
+  // GET /api/push/key -> clave publica para suscribirse
+  if (parts[1] === "push" && parts[2] === "key" && method === "GET") {
+    return json({ publicKey: (await vapidKeys(db)).publicKey });
+  }
+  // POST /api/push/subscribe {endpoint} -> este movil quiere avisos
+  if (parts[1] === "push" && parts[2] === "subscribe" && method === "POST") {
+    const body = await readJson(request);
+    const endpoint = String(body.endpoint || "");
+    if (!/^https:\/\//.test(endpoint) || endpoint.length > 1000) throw new HttpError(400, "Suscripción no válida");
+    await db.prepare("INSERT OR REPLACE INTO push_subs (endpoint, user_id, created_at) VALUES (?, ?, ?)").bind(endpoint, user.id, Date.now()).run();
+    return json({ ok: true });
+  }
+  // POST /api/push/unsubscribe {endpoint}
+  if (parts[1] === "push" && parts[2] === "unsubscribe" && method === "POST") {
+    const body = await readJson(request);
+    await db.prepare("DELETE FROM push_subs WHERE endpoint = ? AND user_id = ?").bind(String(body.endpoint || ""), user.id).run();
+    return json({ ok: true });
+  }
+  // GET /api/push/pending -> el aviso mas antiguo por mostrar (y se borra).
+  // Uno por cada push: asi cada aviso que llega al movil tiene su texto.
+  if (parts[1] === "push" && parts[2] === "pending" && method === "GET") {
+    await db.prepare("DELETE FROM push_queue WHERE created_at < ?").bind(Date.now() - 86400000).run();
+    const item = await db.prepare("SELECT id, title, body, url FROM push_queue WHERE user_id = ? ORDER BY id LIMIT 1").bind(user.id).first();
+    if (item) await db.prepare("DELETE FROM push_queue WHERE id = ?").bind(item.id).run();
+    return json(item ? { title: item.title, body: item.body, url: item.url } : null);
   }
 
   // GET /api/profile/export -> todo lo que hay de mi en el servidor
@@ -324,11 +445,15 @@ async function handleApi(request, env, path) {
   // GET /api/leagues -> mis ligas
   if (parts.length === 2 && method === "GET") {
     const rows = await db
-      .prepare("SELECT l.*, m.nickname AS my_nickname FROM leagues l JOIN members m ON m.league_id = l.id WHERE m.user_id = ? ORDER BY l.created_at")
+      .prepare(
+        "SELECT l.*, m.nickname AS my_nickname, m.role AS my_role, m.exercises AS my_exercises FROM leagues l JOIN members m ON m.league_id = l.id WHERE m.user_id = ? ORDER BY l.created_at"
+      )
       .bind(user.id)
       .all();
     const leagues = [];
-    for (const l of rows.results) leagues.push(leagueSummary(await rollSeason(db, l), user.id, l.my_nickname));
+    for (const l of rows.results) {
+      leagues.push(leagueSummary(await rollSeason(db, l), user.id, l.my_nickname, { role: l.my_role, exercises: l.my_exercises }));
+    }
     return json(leagues);
   }
 
@@ -377,29 +502,46 @@ async function handleApi(request, env, path) {
     const league = await db.prepare("SELECT * FROM leagues WHERE code = ?").bind(code).first();
     if (!league) throw new HttpError(404, "Código no válido (puede que lo hayan cambiado)");
     const nickname = body.nickname ? cleanText(body.nickname, 24) : user.nickname;
+    const already = await db.prepare("SELECT role FROM members WHERE league_id = ? AND user_id = ?").bind(league.id, user.id).first();
+    // Ejercicios suyos que comparte con la liga (se anaden a los de la liga).
+    let pool = JSON.parse(league.exercises);
+    if (Array.isArray(body.share) && body.share.length) {
+      pool = cleanExercises([...pool, ...body.share]);
+      league.exercises = JSON.stringify(pool);
+      await db.prepare("UPDATE leagues SET exercises = ? WHERE id = ?").bind(league.exercises, league.id).run();
+    }
+    // En que compite (de los de la liga); null = en todos.
+    const mine = Array.isArray(body.exercises) ? JSON.stringify(body.exercises.filter((n) => pool.includes(n))) : null;
     await db
       .prepare("INSERT OR IGNORE INTO members (league_id, user_id, joined_at, nickname) VALUES (?, ?, ?, ?)")
       .bind(league.id, user.id, Date.now(), nickname)
       .run();
     // Si ya estaba dentro (p.ej. vuelve a abrir el enlace), se actualiza el apodo.
     await db
-      .prepare("UPDATE members SET nickname = ? WHERE league_id = ? AND user_id = ?")
-      .bind(nickname, league.id, user.id)
+      .prepare("UPDATE members SET nickname = ?, exercises = ? WHERE league_id = ? AND user_id = ?")
+      .bind(nickname, mine, league.id, user.id)
       .run();
-    return json(leagueSummary(await rollSeason(db, league), user.id, nickname));
+    if (!already) {
+      const others = await db.prepare("SELECT user_id FROM members WHERE league_id = ? AND user_id != ?").bind(league.id, user.id).all();
+      const shared = Array.isArray(body.share) && body.share.length ? ` y comparte: ${body.share.slice(0, 3).join(", ")}` : "";
+      later(notifyUsers(db, others.results.map((r) => r.user_id), `🏆 ${league.name}`, `${nickname} se ha unido a la liga${shared}.`));
+    }
+    return json(leagueSummary(await rollSeason(db, league), user.id, nickname, { role: already?.role, exercises: mine }));
   }
 
   const leagueId = parts[2];
   let league = await requireMember(db, leagueId, user.id);
   league = await rollSeason(db, league);
-  const isOwner = league.owner_id === user.id;
+  const iAmAdmin = isAdmin(league, league.me);
   const sub = parts[3];
 
   // GET /api/leagues/:id -> todo lo de la liga
   if (!sub && method === "GET") {
     const [members, stats, messages, seasons] = await Promise.all([
       db
-        .prepare("SELECT u.id, COALESCE(m.nickname, u.nickname) AS nickname, m.joined_at FROM members m JOIN users u ON u.id = m.user_id WHERE m.league_id = ?")
+        .prepare(
+          "SELECT u.id, COALESCE(m.nickname, u.nickname) AS nickname, m.joined_at, m.role, m.exercises FROM members m JOIN users u ON u.id = m.user_id WHERE m.league_id = ?"
+        )
         .bind(league.id)
         .all(),
       db.prepare("SELECT user_id, data, updated_at FROM stats WHERE league_id = ? AND season_no = ?").bind(league.id, league.season_no).all(),
@@ -421,6 +563,8 @@ async function handleApi(request, env, path) {
         id: m.id,
         nickname: m.nickname,
         isOwner: m.id === league.owner_id,
+        isAdmin: m.id === league.owner_id || m.role === "admin",
+        exercises: m.exercises ? JSON.parse(m.exercises) : null,
         stats: statsByUser.get(m.id) || null,
       })),
       messages: messages.results.reverse().map((m) => ({ id: m.id, text: m.text, at: m.created_at, userId: m.user_id, nickname: m.nickname })),
@@ -443,9 +587,9 @@ async function handleApi(request, env, path) {
     return json(rows.results.map((m) => ({ id: m.id, text: m.text, at: m.created_at, userId: m.user_id, nickname: m.nickname })));
   }
 
-  // PATCH /api/leagues/:id {name, exercises} (solo quien la creo; vale a mitad de temporada)
+  // PATCH /api/leagues/:id {name, exercises} (admins; vale a mitad de temporada)
   if (!sub && method === "PATCH") {
-    if (!isOwner) throw new HttpError(403, "Solo quien creó la liga puede cambiarla");
+    if (!iAmAdmin) throw new HttpError(403, "Solo los admins pueden cambiar la liga");
     const body = await readJson(request);
     const name = body.name !== undefined ? cleanText(body.name, MAX_LEAGUE_NAME) : league.name;
     const exercises = body.exercises !== undefined ? JSON.stringify(cleanExercises(body.exercises)) : league.exercises;
@@ -453,20 +597,61 @@ async function handleApi(request, env, path) {
     return json(leagueSummary({ ...league, name, exercises }, user.id));
   }
 
-  // PATCH /api/leagues/:id/me {nickname} -> mi apodo en esta liga
+  // PATCH /api/leagues/:id/me {nickname?, exercises?} -> mi apodo y en que
+  // ejercicios compito (de los de la liga; null = en todos)
   if (sub === "me" && method === "PATCH") {
     const body = await readJson(request);
-    const nickname = cleanText(body.nickname, 24);
+    const nickname = body.nickname !== undefined ? cleanText(body.nickname, 24) : league.me.nickname;
+    const pool = JSON.parse(league.exercises);
+    const exercises =
+      body.exercises === undefined ? league.me.exercises : Array.isArray(body.exercises) ? JSON.stringify(body.exercises.filter((n) => pool.includes(n))) : null;
     await db
-      .prepare("UPDATE members SET nickname = ? WHERE league_id = ? AND user_id = ?")
-      .bind(nickname, league.id, user.id)
+      .prepare("UPDATE members SET nickname = ?, exercises = ? WHERE league_id = ? AND user_id = ?")
+      .bind(nickname, exercises, league.id, user.id)
       .run();
-    return json({ ok: true, nickname });
+    return json({ ok: true, nickname, exercises: exercises ? JSON.parse(exercises) : null });
+  }
+
+  // POST /api/leagues/:id/exercises {names} -> compartir ejercicios mios con
+  // la liga (se anaden a la lista y yo compito en ellos); se avisa a todos.
+  if (sub === "exercises" && method === "POST") {
+    const body = await readJson(request);
+    const pool = JSON.parse(league.exercises);
+    const added = cleanExercises(body.names).filter((n) => !pool.includes(n));
+    if (!added.length) return json({ ok: true, exercises: pool });
+    if (pool.length + added.length > MAX_LEAGUE_EXERCISES) throw new HttpError(400, `Máximo ${MAX_LEAGUE_EXERCISES} ejercicios por liga`);
+    const next = [...pool, ...added];
+    const mine = league.me.exercises ? [...JSON.parse(league.me.exercises), ...added] : null;
+    await db.batch([
+      db.prepare("UPDATE leagues SET exercises = ? WHERE id = ?").bind(JSON.stringify(next), league.id),
+      db.prepare("UPDATE members SET exercises = ? WHERE league_id = ? AND user_id = ?").bind(mine ? JSON.stringify(mine) : null, league.id, user.id),
+    ]);
+    const others = await db.prepare("SELECT user_id FROM members WHERE league_id = ? AND user_id != ?").bind(league.id, user.id).all();
+    later(
+      notifyUsers(db, others.results.map((r) => r.user_id), `🏆 ${league.name}`, `${league.me.nickname || "Alguien"} compite también en: ${added.join(", ")}. ¿Te apuntas?`)
+    );
+    return json({ ok: true, exercises: next });
+  }
+
+  // PATCH /api/leagues/:id/members/:userId {admin: true|false} -> hacer o
+  // quitar admin (solo un admin; a quien la creo no se le puede quitar)
+  if (sub === "members" && parts[4] && method === "PATCH") {
+    if (!iAmAdmin) throw new HttpError(403, "Solo los admins pueden nombrar admins");
+    const target = parts[4];
+    if (target === league.owner_id) throw new HttpError(400, "Quien creó la liga siempre es admin");
+    const body = await readJson(request);
+    await requireMember(db, league.id, target);
+    await db
+      .prepare("UPDATE members SET role = ? WHERE league_id = ? AND user_id = ?")
+      .bind(body.admin ? "admin" : null, league.id, target)
+      .run();
+    if (body.admin) later(notifyUsers(db, [target], `🏆 ${league.name}`, "Te han hecho admin de la liga 👑"));
+    return json({ ok: true });
   }
 
   // POST /api/leagues/:id/code -> nuevo codigo (el viejo deja de valer)
   if (sub === "code" && method === "POST") {
-    if (!isOwner) throw new HttpError(403, "Solo quien creó la liga puede cambiar el código");
+    if (!iAmAdmin) throw new HttpError(403, "Solo los admins pueden cambiar el código");
     const code = randomCode();
     await db.prepare("UPDATE leagues SET code = ? WHERE id = ?").bind(code, league.id).run();
     return json({ code });
@@ -475,7 +660,8 @@ async function handleApi(request, env, path) {
   // DELETE /api/leagues/:id/members/:userId -> echar a alguien o salirse
   if (sub === "members" && parts[4] && method === "DELETE") {
     const target = parts[4];
-    if (target !== user.id && !isOwner) throw new HttpError(403, "Solo puedes salirte tú");
+    if (target !== user.id && !iAmAdmin) throw new HttpError(403, "Solo puedes salirte tú");
+    if (target !== user.id && target === league.owner_id) throw new HttpError(403, "A quien creó la liga no se le puede echar");
     // Al salir (o echar a alguien) se borra todo lo suyo de esta liga.
     const deleted = await removeFromLeague(db, league, target);
     return json(deleted ? { ok: true, deleted: true } : { ok: true });
@@ -520,6 +706,7 @@ async function handleApi(request, env, path) {
       .prepare("INSERT INTO nudges (league_id, from_id, to_id, text, created_at) VALUES (?, ?, ?, ?, ?)")
       .bind(league.id, user.id, to, cleanText(body.text, 140), Date.now())
       .run();
+    later(notifyUsers(db, [to], `🔔 ${league.me.nickname || "Alguien"} te ha dado un toque`, cleanText(body.text, 140)));
     return json({ ok: true });
   }
 
@@ -545,11 +732,11 @@ function withSecurityHeaders(response) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/")) {
       try {
-        return withSecurityHeaders(await handleApi(request, env, url.pathname));
+        return withSecurityHeaders(await handleApi(request, env, url.pathname, ctx));
       } catch (e) {
         if (e instanceof HttpError) return withSecurityHeaders(json({ error: e.message }, e.status));
         return withSecurityHeaders(json({ error: "Error del servidor" }, 500));

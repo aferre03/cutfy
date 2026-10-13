@@ -178,7 +178,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: "¿Cómo funciona la Liga?",
-        a: "Creas una liga, eliges qué ejercicios cuentan y pasas el enlace a tus amigos. Cada mes se compite en fuerza para tu peso, en progreso y en días entrenados. Hay chat y puedes dar un 🔔 toque a quien no va al gym. Los ejercicios que cuentan salen de la rutina de quien crea la liga; al unirte, la app cambia o añade en tu rutina los que te falten (el historial de los antiguos se conserva). Los mensajes del chat aparecen solos y los toques le llegan al momento a quien tenga la app abierta (o en cuanto la abra).",
+        a: "Creas una liga, eliges qué ejercicios cuentan y pasas el enlace a tus amigos. Cada mes se compite en fuerza para tu peso, en progreso y en días entrenados. Hay chat y puedes dar un 🔔 toque a quien no va al gym. Los ejercicios salen de la rutina de quien crea la liga. Al unirte eliges: adaptar toda tu rutina, solo una parte, o competir solo en los que ya haces; y puedes compartir ejercicios tuyos (a los demás les llega un aviso). Basta con apuntar tus series en el día: se suben solas. Puede haber varios admins (⭐), que cambian el nombre y los ejercicios. Con los avisos activados (Liga → Activar avisos) los toques y quién entra te llegan al momento, aunque tengas la app cerrada.",
       },
       {
         q: "¿Puedo volver a ver el tutorial?",

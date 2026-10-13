@@ -3,7 +3,7 @@
 // Cutfy siga funcionando en el gym sin señal. Los datos reales viven en
 // IndexedDB, no aqui.
 
-const CACHE_NAME = "cutfy-cache-v3.6.0";
+const CACHE_NAME = "cutfy-cache-v3.7.0";
 const ASSETS = [
   "./",
   "./index.html",
@@ -31,6 +31,7 @@ const ASSETS = [
   "./js/charts.js",
   "./js/nutrition.js",
   "./js/league.js",
+  "./js/push.js",
   "./js/privacy.js",
   "./js/tutorial.js",
   "./js/back-nav.js",
@@ -57,8 +58,55 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// Tocar la notificacion de "descanso terminado" vuelve a la app en vez de
-// simplemente cerrarla.
+// --- Avisos de la liga (push) ---
+// El servidor manda un aviso vacio; aqui se pide el texto con la clave de la
+// liga (guardada en IndexedDB) y se muestra la notificacion.
+function leagueToken() {
+  return new Promise((resolve) => {
+    const req = indexedDB.open("cutfy-db");
+    req.onerror = () => resolve(null);
+    req.onsuccess = () => {
+      const db = req.result;
+      try {
+        const get = db.transaction("settings").objectStore("settings").get("main");
+        get.onsuccess = () => resolve(get.result?.league?.token || null);
+        get.onerror = () => resolve(null);
+      } catch (e) {
+        resolve(null);
+      }
+    };
+  });
+}
+
+self.addEventListener("push", (event) => {
+  event.waitUntil(
+    (async () => {
+      let item = null;
+      try {
+        const token = await leagueToken();
+        if (token) {
+          const res = await fetch("/api/push/pending", { headers: { authorization: `Bearer ${token}` } });
+          if (res.ok) item = await res.json();
+        }
+      } catch (e) {
+        // sin conexion: aviso generico
+      }
+      const n = item || { title: "Cutfy", body: "Tienes novedades en tu liga 🏆" };
+      await self.registration.showNotification(n.title, {
+        body: n.body,
+        icon: "icons/icon-192.png",
+        badge: "icons/icon-192.png",
+        data: { url: n.url || "./", league: true },
+      });
+      // Avisa a la app abierta (si lo esta) para que mire los toques ya.
+      const open = await clients.matchAll({ type: "window", includeUncontrolled: true });
+      open.forEach((c) => c.postMessage({ type: "league-push" }));
+    })()
+  );
+});
+
+// Tocar una notificacion (descanso terminado o aviso de la liga) vuelve a la
+// app en vez de simplemente cerrarla.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil(

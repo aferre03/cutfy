@@ -1131,3 +1131,14 @@ body {
 .primary-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .danger-btn { color: #ff6b5e; border-color: color-mix(in srgb, #ff6b5e 40%, var(--border)); }
 .health-note { margin-top: 0; }
+
+/* Liga: miembros, desplegable de ejercicio, compartir */
+.member-open { flex: 1; min-width: 0; text-align: left; background: none; border: 0; color: inherit; padding: 0; cursor: pointer; font: inherit; }
+.ex-picker { margin: 0.4rem 0; background: var(--panel-alt); border-radius: 12px; padding: 0.6rem 0.8rem; }
+.ex-picker summary { cursor: pointer; font-weight: 600; list-style: none; }
+.ex-picker summary::-webkit-details-marker { display: none; }
+.ex-picker .sheet-options { margin-top: 0.6rem; }
+.burger-item.active { border-color: var(--accent); }
+.share-box { margin: 0.6rem 0; }
+.share-box summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; padding: 0.3rem 0; }
+.push-card .primary-btn { margin-top: 0.6rem; }

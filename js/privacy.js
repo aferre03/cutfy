@@ -30,6 +30,7 @@ function renderPrivacyView(container) {
         <li>Tus <strong>marcas</strong> en los ejercicios de la liga (kg estimados) y tu <strong>fuerza relativa a tu peso</strong>. Tu peso corporal <strong>no</strong> se envía: se calcula en el móvil.</li>
         <li>Cuántos <strong>días entrenas</strong> en la temporada y cuándo fue el último.</li>
         <li>Los <strong>mensajes</strong> del chat y los <strong>toques</strong> que mandes.</li>
+        <li>Si activas los <strong>avisos</strong>: la dirección de avisos de tu móvil (la crea Apple o Google). Los avisos llegan vacíos y el texto se lo pide tu móvil a Cutfy, así que Apple y Google no ven lo que pone. Se borra al desactivarlos o al borrar tus datos de las ligas.</li>
         <li>Una <strong>clave secreta</strong> aleatoria que identifica tu móvil (no hace falta email ni nombre). El servidor solo guarda una huella de ella, no la clave.</li>
       </ul>
       <p>Lo ven los miembros de esa liga. Se guarda en un servidor de <strong>Cloudflare</strong>, que aloja la app. Cloudflare, como cualquier servidor, registra datos técnicos (dirección IP, navegador, hora) durante un tiempo limitado por seguridad.</p>
@@ -41,7 +42,7 @@ function renderPrivacyView(container) {
       <ul>
         <li>En el móvil: hasta que tú lo borres.</li>
         <li>En una liga: hasta que salgas de ella (o te echen). Al salir se borran tus marcas, mensajes y toques de esa liga y tu fila en las temporadas pasadas.</li>
-        <li>Los toques ya vistos se borran a los 30 días.</li>
+        <li>Los toques ya vistos se borran a los 30 días, y los avisos pendientes a las 24 horas.</li>
       </ul>
 
       <h3>✋ Tus derechos</h3>
@@ -97,6 +98,7 @@ function downloadJson(obj, fileName) {
 
 /** Borra el perfil del servidor (sale de todas las ligas) y la clave local. */
 async function deleteServerProfile() {
+  await disablePush();
   await api("profile", { method: "DELETE" });
   const settings = await DB.get("settings", "main");
   delete settings.league;

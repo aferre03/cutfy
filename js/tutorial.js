@@ -81,7 +81,7 @@ const TUTORIAL_STEPS = [
     view: "league",
     title: "🏆 Liga con amigos",
     body: `
-      <p>Crea una liga y pásale el enlace a tus amigos. Cada mes compiten <strong>quién levanta más para su peso</strong>, <strong>quién progresa más</strong> y <strong>quién va más al gym</strong>. Hay chat y puedes darle un <strong>🔔 toque</strong> al que no está yendo. Los ejercicios de la liga salen de la rutina de quien la crea, y al unirte la app <strong>adapta tu rutina</strong> para que los tengas.</p>
+      <p>Crea una liga y pásale el enlace a tus amigos. Cada mes compiten <strong>quién levanta más para su peso</strong>, <strong>quién progresa más</strong> y <strong>quién va más al gym</strong>. Hay chat y puedes darle un <strong>🔔 toque</strong> al que no está yendo. Al unirte eliges cómo participar: <strong>adaptar tu rutina</strong> (toda o una parte) o competir <strong>solo en lo que ya haces</strong>, y puedes compartir tus ejercicios. Activa los <strong>avisos</strong> para enterarte de los toques al momento.</p>
     `,
   },
   {

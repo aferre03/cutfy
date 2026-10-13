@@ -894,6 +894,7 @@ async function renderLogSetScreen(container, exerciseId) {
         name: exercise.name,
       };
       await DB.add("sets", newSet);
+      scheduleLeagueSync();
       await updateDayCycleBookkeeping(exercise.dayId, today);
 
       const comparison = compareSets(newSet.segments, previousForThisSet?.segments, {

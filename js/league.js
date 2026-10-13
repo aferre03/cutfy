@@ -165,11 +165,20 @@ async function checkNudges() {
   }
 }
 
+/** Con avisos push activos, el servidor avisa al momento (y la app abierta
+ * mira los toques al llegar el aviso). Sin ellos, se miran al volver a la
+ * app y cada minuto mientras esta abierta. */
 function startNudgeWatch() {
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) checkNudges();
   });
-  setInterval(checkNudges, 30000);
+  navigator.serviceWorker?.addEventListener("message", (e) => {
+    if (e.data?.type === "league-push") checkNudges();
+  });
+  setInterval(async () => {
+    if ((await pushState()) !== "on") checkNudges();
+  }, 60000);
+  refreshPushSubscription();
 }
 
 /** Enlace de invitacion: #liga=CODIGO. Si se abre la app con el, va
@@ -207,6 +216,12 @@ async function shareInvite(league) {
 
 // --- Rankings ---------------------------------------------------------------
 
+/** Si un miembro compite en ese ejercicio (los datos antiguos sin lista,
+ * en todos). */
+function competes(member, league, name) {
+  return memberExercises(member, league).includes(name);
+}
+
 function relativeStrength(s, name) {
   const e = s?.ex?.[name];
   if (!e) return null;
@@ -223,6 +238,7 @@ function relativeStrength(s, name) {
 function strengthRows(data, exerciseName) {
   if (exerciseName) {
     return data.members
+      .filter((m) => competes(m, data.league, exerciseName))
       .map((m) => {
         const s = m.stats;
         if (!s) return { m, value: null, hint: "aún sin datos" };
@@ -240,20 +256,21 @@ function strengthRows(data, exerciseName) {
 
   const names = data.league.exercises;
   const bestByName = new Map(
-    names.map((n) => [n, Math.max(0, ...data.members.map((m) => relativeStrength(m.stats, n) || 0))])
+    names.map((n) => [n, Math.max(0, ...data.members.filter((m) => competes(m, data.league, n)).map((m) => relativeStrength(m.stats, n) || 0))])
   );
   return data.members
     .map((m) => {
       const s = m.stats;
       if (!s) return { m, value: null, hint: "aún sin datos" };
-      const done = names.filter((n) => relativeStrength(s, n) !== null);
+      const theirs = names.filter((n) => competes(m, data.league, n));
+      const done = theirs.filter((n) => relativeStrength(s, n) !== null);
       if (!done.length) return { m, value: null, hint: Object.keys(s.ex || {}).length ? "sin peso corporal registrado" : "aún sin marcas" };
       const value = done.reduce((acc, n) => acc + (relativeStrength(s, n) / bestByName.get(n)) * 100, 0);
       return {
         m,
         value,
         display: `${Math.round(value)} pts`,
-        hint: `${done.length} de ${names.length} ejercicios · máx. ${names.length * 100} pts`,
+        hint: `${done.length} de ${theirs.length} ejercicios · máx. ${theirs.length * 100} pts`,
       };
     })
     .sort(byValue);
@@ -313,8 +330,9 @@ function progressRows(data) {
   return data.members
     .map((m) => {
       const s = m.stats;
-      const pcts = Object.values(s?.ex || {})
-        .filter((e) => e.base > 0)
+      const pcts = Object.entries(s?.ex || {})
+        .filter(([n, e]) => e.base > 0 && (!data.league || competes(m, data.league, n)))
+        .map(([, e]) => e)
         .map((e) => (e.best - e.base) / e.base);
       if (!pcts.length) return { m, value: null, hint: "aún sin marcas" };
       const value = (pcts.reduce((a, b) => a + b, 0) / pcts.length) * 100;
@@ -380,17 +398,19 @@ async function renderLeagueView(container) {
       return;
     }
   }
+  const pushCard = profile ? await pushCardHtml() : "";
 
   container.innerHTML = `
     <h2 class="section-title">🏆 Tus ligas</h2>
     <p class="hint">Compite con tus amigos en temporadas de un mes: quién levanta más para su peso, quién progresa más y quién va más al gym. En cada liga eliges tu apodo.</p>
+    ${profile ? pushCard : ""}
     ${
       leagues.length
         ? `<div class="sheet-options">${leagues
             .map(
               (l) => `
           <button class="secondary-btn burger-item" data-league-id="${l.id}">
-            ${escapeHtml(l.name)}${l.isOwner ? " 👑" : ""}
+            ${escapeHtml(l.name)}${l.isOwner ? " 👑" : l.isAdmin ? " ⭐" : ""}
             <span class="hint">· temporada ${l.seasonNo}${l.myNickname ? ` · eres ${escapeHtml(l.myNickname)}` : ""}</span>
           </button>`
             )
@@ -413,6 +433,7 @@ async function renderLeagueView(container) {
       renderLeagueView(container);
     });
   });
+  bindPushCard(container, () => renderLeagueView(container));
   document.getElementById("league-create").addEventListener("click", () =>
     openLeagueRulesSheet(() => openLeagueEditor(container, null), "Entendido, crear liga")
   );
@@ -474,19 +495,17 @@ async function openNicknameSheet({ title, current, button }, onSave) {
 function askNicknameAndJoin(container, code) {
   openNicknameSheet({ title: "¿Cómo te llamas en esta liga?", button: "Unirme" }, async (nickname) => {
     await ensureLeagueProfile();
-    // Antes de entrar: la rutina tiene que tener los ejercicios de la liga.
+    // Antes de entrar: elegir como participar (adaptar la rutina o no).
     const preview = await api(`leagues/preview?code=${encodeURIComponent(code)}`);
-    const plan = await planLeagueAdaptation(preview.exercises);
-    const join = async () => {
-      const league = await api("leagues/join", { method: "POST", body: { code, nickname } });
+    const join = async ({ exercises, share }) => {
+      const league = await api("leagues/join", { method: "POST", body: { code, nickname, exercises, share } });
       await rememberNickname(nickname);
       await uploadLeagueStats(league);
       leagueState.openId = league.id;
       leagueState.tab = "ranking";
       renderLeagueView(container);
     };
-    if (!plan.steps.length) return join();
-    openAdaptRoutineSheet(preview, plan, { joining: true }, join);
+    await openParticipationSheet(preview, { joining: true }, join);
   });
 }
 
@@ -572,40 +591,143 @@ async function applyLeagueAdaptation(steps) {
   await markRoutineCustomized();
 }
 
-/** Hoja "adapta tu rutina a la liga". Al unirse es obligatorio (sin
- * adaptarla no se entra); dentro de la liga, si el creador cambia los
- * ejercicios, se ofrece igual. onDone tras aplicar los cambios. */
-function openAdaptRoutineSheet(league, plan, { joining }, onDone) {
-  const stepHtml = (s) =>
+/** Hoja "¿Como quieres participar?" (al unirse y al cambiarlo despues):
+ *  - Adaptar toda la rutina: se hacen todos los cambios y compites en todo.
+ *  - Adaptar una parte: eliges que cambios hacer.
+ *  - Solo en lo que ya hago: sin tocar la rutina, eliges en cuales compites.
+ * Y aparte, compartir ejercicios de tu rutina con la liga (por si otros
+ * tambien los hacen). onDone({ exercises, share }) tras aplicar los cambios
+ * de rutina; exercises = null es "en todos". */
+async function openParticipationSheet(league, { joining, current = null }, onDone) {
+  const pool = league.exercises;
+  const plan = await planLeagueAdaptation(pool);
+  const { exercises: mine } = await myRoutineExercises();
+  const poolKeys = new Set(pool.map(normExerciseName));
+  const shareable = [...new Set(mine.map((e) => canonicalExerciseName(e.name)))].filter((n) => !poolKeys.has(normExerciseName(n)));
+  const state = {
+    mode: current === null ? "all" : "mine",
+    steps: new Set(plan.steps.map((_, i) => i)),
+    kept: new Set(current === null ? plan.kept : plan.kept.filter((n) => current.includes(n))),
+    share: new Set(),
+  };
+
+  const overlay = openSheetOverlay(`<div class="sheet" id="part-sheet"></div>`);
+  const sheet = overlay.querySelector("#part-sheet");
+  const stepText = (s) =>
     s.type === "swap"
-      ? `<li>🔁 <strong>${escapeHtml(s.exercise.name)}</strong> → <strong>${escapeHtml(s.name)}</strong> <span class="hint">(${escapeHtml(dayLabel(s.dayId))})</span></li>`
-      : `<li>➕ Añadir <strong>${escapeHtml(s.name)}</strong> <span class="hint">(${escapeHtml(dayLabel(s.dayId))})</span></li>`;
-  const overlay = openSheetOverlay(`
-    <div class="sheet">
-      <div class="sheet-title">🔗 Adapta tu rutina a «${escapeHtml(league.name)}»</div>
-      <p class="hint">En esta liga se compite en: ${league.exercises.map(escapeHtml).join(", ")}. Para que sumen tus marcas tienen que estar en tu rutina${
-        joining ? ", así que para unirte hay que hacer estos cambios" : ""
-      }:</p>
-      <ul class="tips-list">${plan.steps.map(stepHtml).join("")}</ul>
-      ${plan.kept.length ? `<p class="hint">✅ Ya tienes: ${plan.kept.map(escapeHtml).join(", ")}.</p>` : ""}
-      <p class="hint">Los cambiados empiezan su propio historial; el de los antiguos se conserva y puedes volver a ellos en Rutina.</p>
-      <button class="primary-btn" id="adapt-ok">${joining ? "Adaptar mi rutina y unirme" : "Adaptar mi rutina"}</button>
-      <button class="secondary-btn" id="adapt-cancel">${joining ? "No unirme" : "Ahora no"}</button>
-    </div>
-  `);
-  overlay.querySelector("#adapt-cancel").addEventListener("click", () => overlay.remove());
-  overlay.querySelector("#adapt-ok").addEventListener("click", async (e) => {
-    const btn = e.currentTarget;
-    btn.disabled = true;
-    try {
-      await applyLeagueAdaptation(plan.steps);
-      overlay.remove();
-      await onDone();
-    } catch (err) {
-      alert(err.message);
-      btn.disabled = false;
+      ? `🔁 <strong>${escapeHtml(s.exercise.name)}</strong> → <strong>${escapeHtml(s.name)}</strong> <span class="hint">(${escapeHtml(dayLabel(s.dayId))})</span>`
+      : `➕ Añadir <strong>${escapeHtml(s.name)}</strong> <span class="hint">(${escapeHtml(dayLabel(s.dayId))})</span>`;
+  const check = (attr, i, checked, html) =>
+    `<label class="check-row"><input type="checkbox" ${attr}="${i}" ${checked ? "checked" : ""} /> <span>${html}</span></label>`;
+
+  function paint() {
+    const modes = [
+      ["all", plan.steps.length ? "Adaptar toda mi rutina" : "En todos"],
+      ["part", "Adaptar una parte"],
+      ["mine", plan.steps.length ? "Solo en lo que ya hago" : "Solo en algunos"],
+    ].filter(([id]) => id !== "part" || plan.steps.length);
+    let body = "";
+    if (state.mode === "all") {
+      body = plan.steps.length
+        ? `<p class="hint">Se hacen estos cambios y compites en todos los ejercicios de la liga (también en los que se añadan después):</p>
+        <ul class="tips-list">${plan.steps.map((s) => `<li>${stepText(s)}</li>`).join("")}</ul>`
+        : `<p class="hint">Ya tienes todos en tu rutina: compites en todos (también en los que se añadan después).</p>`;
+      body += `
+        ${plan.kept.length ? `<p class="hint">✅ Ya tienes: ${plan.kept.map(escapeHtml).join(", ")}.</p>` : ""}`;
+    } else if (state.mode === "part") {
+      body = `<p class="hint">Marca los cambios que quieres hacer. Compites en los que ya tienes y en los que añadas.</p>
+        <div class="sheet-options">${plan.steps.map((s, i) => check("data-step", i, state.steps.has(i), stepText(s))).join("")}</div>
+        ${plan.kept.length ? `<p class="hint">✅ Ya tienes: ${plan.kept.map(escapeHtml).join(", ")}.</p>` : ""}`;
+    } else {
+      body = plan.kept.length
+        ? `<p class="hint">Tu rutina no se toca. Marca en cuáles de los que ya haces quieres competir:</p>
+           <div class="sheet-options">${plan.kept.map((n, i) => check("data-kept", i, state.kept.has(n), escapeHtml(n))).join("")}</div>`
+        : `<p class="hint">No tienes ninguno de los ejercicios de esta liga en tu rutina. Adapta tu rutina o comparte abajo los tuyos.</p>`;
     }
-  });
+    sheet.innerHTML = `
+      <div class="sheet-title">🏆 ¿Cómo quieres participar en «${escapeHtml(league.name)}»?</div>
+      <p class="hint">Ejercicios de la liga: ${pool.map(escapeHtml).join(", ")}.</p>
+      <div class="choice-row">${modes.map(([id, label]) => `<button class="choice-chip ${state.mode === id ? "active" : ""}" data-mode="${id}">${label}</button>`).join("")}</div>
+      ${body}
+      ${
+        shareable.length && pool.length < 12
+          ? `<details class="share-box" ${state.share.size ? "open" : ""}>
+               <summary>➕ Compartir ejercicios tuyos con la liga</summary>
+               <p class="hint">Se añaden a la liga (máx. 12 en total) y compites en ellos; a los demás les llega un aviso por si también los hacen.</p>
+               <div class="sheet-options">${shareable.map((n, i) => check("data-share", i, state.share.has(n), escapeHtml(n))).join("")}</div>
+             </details>`
+          : ""
+      }
+      ${plan.steps.length && state.mode !== "mine" ? `<p class="hint">Los ejercicios cambiados empiezan su propio historial; el de los antiguos se conserva.</p>` : ""}
+      <button class="primary-btn" id="part-ok">${joining ? "Unirme" : "Guardar"}</button>
+      <button class="secondary-btn" id="part-cancel">${joining ? "No unirme" : "Cancelar"}</button>
+    `;
+    sheet.querySelectorAll("[data-mode]").forEach((b) =>
+      b.addEventListener("click", () => {
+        state.mode = b.dataset.mode;
+        paint();
+      })
+    );
+    sheet.querySelectorAll("[data-step]").forEach((cb) =>
+      cb.addEventListener("change", () => (cb.checked ? state.steps.add(Number(cb.dataset.step)) : state.steps.delete(Number(cb.dataset.step))))
+    );
+    sheet.querySelectorAll("[data-kept]").forEach((cb) =>
+      cb.addEventListener("change", () => {
+        const n = plan.kept[Number(cb.dataset.kept)];
+        cb.checked ? state.kept.add(n) : state.kept.delete(n);
+      })
+    );
+    sheet.querySelectorAll("[data-share]").forEach((cb) =>
+      cb.addEventListener("change", () => {
+        const n = shareable[Number(cb.dataset.share)];
+        if (cb.checked && pool.length + state.share.size >= 12) {
+          cb.checked = false;
+          return alert("Una liga puede tener como mucho 12 ejercicios.");
+        }
+        cb.checked ? state.share.add(n) : state.share.delete(n);
+      })
+    );
+    sheet.querySelector("#part-cancel").addEventListener("click", () => overlay.remove());
+    sheet.querySelector("#part-ok").addEventListener("click", async (e) => {
+      const share = [...state.share];
+      let apply = [];
+      let exercises;
+      if (state.mode === "all") {
+        apply = plan.steps;
+        exercises = null;
+      } else if (state.mode === "part") {
+        apply = plan.steps.filter((_, i) => state.steps.has(i));
+        exercises = [...plan.kept, ...apply.map((s) => s.name), ...share];
+      } else {
+        exercises = [...state.kept, ...share];
+      }
+      if (exercises !== null && !exercises.length) return alert("Elige al menos un ejercicio en el que competir.");
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      try {
+        if (apply.length) await applyLeagueAdaptation(apply);
+        await onDone({ exercises, share });
+        overlay.remove();
+      } catch (err) {
+        alert(err.message);
+        btn.disabled = false;
+      }
+    });
+  }
+  paint();
+}
+
+/** Ejercicios en los que compite un miembro (null = en todos los de la liga). */
+function memberExercises(member, league) {
+  return member.exercises || league.exercises;
+}
+
+/** Tras guardar series: se sube el resumen a las ligas (agrupado, para no
+ * mandar una peticion por serie). */
+let leagueSyncTimer = null;
+function scheduleLeagueSync() {
+  clearTimeout(leagueSyncTimer);
+  leagueSyncTimer = setTimeout(syncAllLeagues, 15000);
 }
 
 async function openLeagueEditor(container, league) {
@@ -624,8 +746,8 @@ async function openLeagueEditor(container, league) {
              <input type="text" id="le-nick" class="note-input" maxlength="24" placeholder="ej. Adri" value="${escapeHtml(profile?.lastNickname || profile?.nickname || "")}" />`
           : ""
       }
-      <label class="field-label">Ejercicios que cuentan (hasta 8)</label>
-      <p class="hint">Salen los de tu rutina. Quien se una tendrá que adaptar la suya para tenerlos. ${
+      <label class="field-label">Ejercicios de la liga (hasta 12)</label>
+      <p class="hint">Salen los de tu rutina. Quien se una elige si adapta la suya o compite solo en algunos, y puede compartir los suyos. ${
         isNew ? "" : "Puedes cambiarlos a mitad de temporada."
       }</p>
       <div class="sheet-options le-choices">
@@ -651,7 +773,7 @@ async function openLeagueEditor(container, league) {
     const nickname = isNew ? overlay.querySelector("#le-nick").value.trim() : null;
     if (isNew && !nickname) return alert("Pon tu apodo en esta liga.");
     if (!exercises.length) return alert("Elige al menos un ejercicio.");
-    if (exercises.length > 8) return alert("Máximo 8 ejercicios.");
+    if (exercises.length > 12) return alert("Máximo 12 ejercicios.");
     const btn = e.currentTarget;
     btn.disabled = true;
     try {
@@ -691,9 +813,10 @@ async function renderLeagueDetail(container, leagueId) {
     return;
   }
 
-  // Si la liga tiene ejercicios que no estan en tu rutina (p.ej. el creador
-  // los ha cambiado), se avisa con un boton para adaptarla.
-  const adaptPlan = await planLeagueAdaptation(data.league.exercises);
+  // Si compites en ejercicios que no estan en tu rutina (p.ej. un admin ha
+  // cambiado los de la liga), se avisa con un boton para elegir que hacer.
+  const meMember = data.members.find((m) => m.id === data.me);
+  const adaptPlan = await planLeagueAdaptation(meMember ? memberExercises(meMember, data.league) : []);
   const { league, me } = data;
   const daysLeft = Math.max(0, Math.ceil((league.seasonEnd - Date.now()) / 86400000));
   const tabs = [
@@ -710,7 +833,7 @@ async function renderLeagueDetail(container, leagueId) {
     ${
       adaptPlan.steps.length
         ? `<div class="privacy-box">⚠️ Tu rutina no tiene: <strong>${adaptPlan.steps.map((s) => escapeHtml(s.name)).join(", ")}</strong>. Sin ellos no sumas en esos ejercicios.
-             <button class="primary-btn" id="league-adapt">Adaptar mi rutina</button></div>`
+             <button class="primary-btn" id="league-adapt">Elegir cómo participar</button></div>`
         : ""
     }
     <div class="choice-row league-tabs">
@@ -721,11 +844,7 @@ async function renderLeagueDetail(container, leagueId) {
 
   const rerender = () => renderLeagueDetail(container, leagueId);
   document.getElementById("league-adapt")?.addEventListener("click", () =>
-    openAdaptRoutineSheet(league, adaptPlan, { joining: false }, async () => {
-      const summary = (await api("leagues")).find((l) => l.id === leagueId);
-      if (summary) await uploadLeagueStats(summary);
-      rerender();
-    })
+    openMyParticipation(league, meMember, rerender)
   );
   document.getElementById("league-back").addEventListener("click", () => {
     leagueState.openId = null;
@@ -775,12 +894,20 @@ function renderLeagueRanking(el, data) {
     </div>
     ${
       leagueState.metric === "strength"
-        ? `<div class="choice-row">
-            <button class="choice-chip ${!leagueState.exercise ? "active" : ""}" data-exercise="">General</button>
-            ${league.exercises
-              .map((n) => `<button class="choice-chip ${leagueState.exercise === n ? "active" : ""}" data-exercise="${escapeHtml(n)}">${escapeHtml(n)}</button>`)
-              .join("")}
-          </div>`
+        ? `<details class="ex-picker">
+            <summary>🏋️ ${leagueState.exercise ? escapeHtml(leagueState.exercise) : "General (todos los ejercicios)"} <span class="hint">▾ cambiar</span></summary>
+            <div class="sheet-options">
+              <button class="secondary-btn burger-item ${!leagueState.exercise ? "active" : ""}" data-exercise="">General<span class="hint burger-sub">Puntos sumando todos tus ejercicios</span></button>
+              ${league.exercises
+                .map((n) => {
+                  const count = data.members.filter((m) => competes(m, league, n)).length;
+                  return `<button class="secondary-btn burger-item ${leagueState.exercise === n ? "active" : ""}" data-exercise="${escapeHtml(n)}">${escapeHtml(
+                    n
+                  )}<span class="hint burger-sub">${count} ${count === 1 ? "compite" : "compiten"}</span></button>`;
+                })
+                .join("")}
+            </div>
+          </details>`
         : ""
     }
     <p class="hint">${explain}</p>
@@ -816,7 +943,7 @@ function pastSeasonWinners(season, league) {
   return `💪 ${top(strengthRows(fake, null))} · 📈 ${top(progressRows(fake))} · 📅 ${top(consistencyRows(fake))}`;
 }
 
-const CHAT_POLL_MS = 4000;
+const CHAT_POLL_MS = 2000;
 
 function chatMsgHtml(m, me) {
   const when = new Date(m.at).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -893,22 +1020,24 @@ function renderLeagueChat(el, data) {
   });
 }
 
+function memberBadges(m) {
+  return `${m.isOwner ? " 👑" : m.isAdmin ? " ⭐" : ""}`;
+}
+
 function renderLeagueMembers(el, data, rerender) {
   const { league, me } = data;
   el.innerHTML = `
+    <p class="hint">Toca a alguien para ver en qué compite. 👑 creó la liga · ⭐ admin.</p>
     <div class="sheet-options">
       ${data.members
         .map(
           (m) => `
         <div class="alt-option">
-          <div>
-            <div class="alt-name">${escapeHtml(m.nickname)}${m.isOwner ? " 👑" : ""}${m.id === me ? " (tú)" : ""}</div>
-            <div class="hint">${m.stats ? daysAgoText(m.stats.lastTrained) : "aún sin datos"}</div>
-          </div>
-          <div class="alt-actions">
-            ${m.id !== me ? `<button class="secondary-btn" data-nudge="${m.id}">🔔 Toque</button>` : ""}
-            ${league.isOwner && m.id !== me ? `<button class="row-icon-btn" data-kick="${m.id}" title="Echar de la liga">🚫</button>` : ""}
-          </div>
+          <button class="member-open" data-member="${m.id}">
+            <div class="alt-name">${escapeHtml(m.nickname)}${memberBadges(m)}${m.id === me ? " (tú)" : ""}</div>
+            <div class="hint">${memberExercises(m, league).length} ejercicios · ${m.stats ? daysAgoText(m.stats.lastTrained) : "aún sin datos"} ›</div>
+          </button>
+          ${m.id !== me ? `<div class="alt-actions"><button class="secondary-btn" data-nudge="${m.id}">🔔 Toque</button></div>` : ""}
         </div>`
         )
         .join("")}
@@ -916,30 +1045,77 @@ function renderLeagueMembers(el, data, rerender) {
     <button class="secondary-btn" id="league-invite">📨 Invitar amigos</button>
   `;
 
-  const inviteBtn = el.querySelector("#league-invite");
-  inviteBtn.addEventListener("click", () => {
+  el.querySelector("#league-invite").addEventListener("click", () => {
     if (league.code) shareInvite(league);
-    else alert("Pídele el enlace de invitación a quien creó la liga (👑).");
+    else alert("Pídele el enlace de invitación a un admin (👑 o ⭐).");
   });
+  el.querySelectorAll("[data-nudge]").forEach((btn) =>
+    btn.addEventListener("click", () => openNudgeSheet(league, data.members.find((m) => m.id === btn.dataset.nudge)))
+  );
+  el.querySelectorAll("[data-member]").forEach((btn) =>
+    btn.addEventListener("click", () => openMemberSheet(data, data.members.find((m) => m.id === btn.dataset.member), rerender))
+  );
+}
 
-  el.querySelectorAll("[data-nudge]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const target = data.members.find((m) => m.id === btn.dataset.nudge);
-      openNudgeSheet(league, target);
-    });
+/** Ficha de un miembro: en que compite y sus marcas; los admins pueden
+ * nombrarle admin o echarle. */
+function openMemberSheet(data, m, rerender) {
+  const { league, me } = data;
+  const isMe = m.id === me;
+  const canManage = league.isAdmin && !isMe && !m.isOwner;
+  const rows = memberExercises(m, league)
+    .map((n) => {
+      const e = m.stats?.ex?.[n];
+      const rel = relativeStrength(m.stats, n);
+      return `<li><strong>${escapeHtml(n)}</strong>${
+        e ? ` · <span class="hint">${fmtW(e.best)} estimados${rel !== null ? ` · ${rel.toFixed(2).replace(".", ",")}× su peso` : ""}</span>` : ` · <span class="hint">aún sin marca</span>`
+      }</li>`;
+    })
+    .join("");
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">${escapeHtml(m.nickname)}${memberBadges(m)}${isMe ? " (tú)" : ""}</div>
+      <p class="hint">${m.stats ? `${daysAgoText(m.stats.lastTrained)} · ${m.stats.trainedDays} días esta temporada` : "Aún sin datos esta temporada"}</p>
+      <div class="field-label">🎯 Compite en${m.exercises ? "" : " todos"}</div>
+      <ul class="tips-list">${rows}</ul>
+      <div class="sheet-options">
+        ${isMe ? `<button class="primary-btn" id="mem-mine">Cambiar en qué compito</button>` : `<button class="secondary-btn" id="mem-nudge">🔔 Darle un toque</button>`}
+        ${canManage ? `<button class="secondary-btn" id="mem-admin">${m.isAdmin ? "Quitar de admin" : "⭐ Hacer admin"}</button>` : ""}
+        ${canManage ? `<button class="secondary-btn danger-btn" id="mem-kick">🚫 Echar de la liga</button>` : ""}
+      </div>
+      <button class="secondary-btn" id="mem-close">Cerrar</button>
+    </div>
+  `);
+  const close = () => overlay.remove();
+  overlay.querySelector("#mem-close").addEventListener("click", close);
+  overlay.querySelector("#mem-nudge")?.addEventListener("click", () => {
+    close();
+    openNudgeSheet(league, m);
   });
-
-  el.querySelectorAll("[data-kick]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const target = data.members.find((m) => m.id === btn.dataset.kick);
-      if (!confirm(`¿Echar a ${target.nickname} de la liga?\n\nSe borrarán sus marcas, mensajes y toques de esta liga.`)) return;
-      try {
-        await api(`leagues/${league.id}/members/${target.id}`, { method: "DELETE" });
-        rerender();
-      } catch (e) {
-        alert(e.message);
-      }
-    });
+  overlay.querySelector("#mem-mine")?.addEventListener("click", () => {
+    close();
+    openMyParticipation(league, m, rerender);
+  });
+  overlay.querySelector("#mem-admin")?.addEventListener("click", async () => {
+    const make = !m.isAdmin;
+    if (make && !confirm(`¿Hacer admin a ${m.nickname}? Podrá cambiar el nombre y los ejercicios de la liga, invitar, echar a gente y nombrar más admins.`)) return;
+    try {
+      await api(`leagues/${league.id}/members/${m.id}`, { method: "PATCH", body: { admin: make } });
+      close();
+      rerender();
+    } catch (e) {
+      alert(e.message);
+    }
+  });
+  overlay.querySelector("#mem-kick")?.addEventListener("click", async () => {
+    if (!confirm(`¿Echar a ${m.nickname} de la liga?\n\nSe borrarán sus marcas, mensajes y toques de esta liga.`)) return;
+    try {
+      await api(`leagues/${league.id}/members/${m.id}`, { method: "DELETE" });
+      close();
+      rerender();
+    } catch (e) {
+      alert(e.message);
+    }
   });
 }
 
@@ -975,7 +1151,10 @@ function openNudgeSheet(league, target) {
 
 function renderLeagueSettings(el, data, container, rerender) {
   const { league } = data;
-  const myNickname = data.members.find((m) => m.id === data.me)?.nickname || "";
+  const meMember = data.members.find((m) => m.id === data.me);
+  const myNickname = meMember?.nickname || "";
+  const myExercises = meMember ? memberExercises(meMember, league) : [];
+  const admins = data.members.filter((m) => m.isAdmin);
   el.innerHTML = `
     <div class="theme-section">
       <h3 class="section-subtitle">🏷️ Tu apodo en esta liga</h3>
@@ -984,10 +1163,23 @@ function renderLeagueSettings(el, data, container, rerender) {
         <button class="secondary-btn" id="ls-nick">Cambiar</button>
       </div>
     </div>
+    <div class="theme-section">
+      <h3 class="section-subtitle">🎯 En qué compites</h3>
+      <p class="hint">${meMember?.exercises ? myExercises.map(escapeHtml).join(", ") : "En todos los ejercicios de la liga."} Basta con apuntar tus series en el día: se suben solas a la liga.</p>
+      <button class="secondary-btn" id="ls-mine">Cambiar o compartir ejercicios</button>
+    </div>
+    <div class="theme-section">
+      <h3 class="section-subtitle">🏋️ Ejercicios de la liga (${league.exercises.length}/12)</h3>
+      <ul class="split-list">${league.exercises.map((n) => `<li>${escapeHtml(n)}</li>`).join("")}</ul>
+      ${
+        league.isAdmin
+          ? `<button class="secondary-btn" id="ls-edit">✏️ Cambiar nombre o ejercicios</button>`
+          : `<p class="hint">Solo los admins pueden cambiarlos: ${admins.map((m) => escapeHtml(m.nickname)).join(", ")}. Tú puedes compartir los tuyos arriba.</p>`
+      }
+    </div>
     ${
-      league.isOwner
-        ? `
-      <div class="theme-section">
+      league.isAdmin
+        ? `<div class="theme-section">
         <h3 class="section-subtitle">📨 Invitar</h3>
         <p class="hint">Código: <strong class="league-code">${escapeHtml(league.code)}</strong></p>
         <button class="primary-btn" id="ls-share">Compartir enlace de invitación</button>
@@ -995,22 +1187,17 @@ function renderLeagueSettings(el, data, container, rerender) {
         <p class="hint">Si el enlace llega a quien no debe, cambia el código: el anterior deja de valer y los que ya están siguen dentro.</p>
       </div>
       <div class="theme-section">
-        <h3 class="section-subtitle">Ejercicios que cuentan</h3>
-        <ul class="split-list">${league.exercises.map((n) => `<li>${escapeHtml(n)}</li>`).join("")}</ul>
-        <button class="secondary-btn" id="ls-edit">✏️ Cambiar nombre o ejercicios</button>
+        <h3 class="section-subtitle">⭐ Admins</h3>
+        <p class="hint">${admins.map((m) => `${escapeHtml(m.nickname)}${memberBadges(m)}`).join(", ")}. Para nombrar a otro, tócale en Miembros.</p>
       </div>`
-        : `
-      <div class="theme-section">
-        <h3 class="section-subtitle">Ejercicios que cuentan</h3>
-        <ul class="split-list">${league.exercises.map((n) => `<li>${escapeHtml(n)}</li>`).join("")}</ul>
-        <p class="hint">Solo quien creó la liga (👑) puede cambiarlos.</p>
-      </div>`
+        : ""
     }
     <button class="secondary-btn" id="ls-rules">📏 Reglas de la liga</button>
     <button class="secondary-btn" id="ls-leave">🚪 Salir de la liga</button>
   `;
 
   el.querySelector("#ls-rules").addEventListener("click", () => openLeagueRulesSheet(null));
+  el.querySelector("#ls-mine").addEventListener("click", () => openMyParticipation(league, meMember, rerender));
   el.querySelector("#ls-nick").addEventListener("click", () =>
     openNicknameSheet({ title: "Tu apodo en esta liga", current: myNickname, button: "Guardar" }, async (nickname) => {
       await api(`leagues/${league.id}/me`, { method: "PATCH", body: { nickname } });
@@ -1019,7 +1206,7 @@ function renderLeagueSettings(el, data, container, rerender) {
     })
   );
 
-  if (league.isOwner) {
+  if (league.isAdmin) {
     el.querySelector("#ls-share").addEventListener("click", () => shareInvite(league));
     el.querySelector("#ls-edit").addEventListener("click", () => openLeagueEditor(container, league));
     el.querySelector("#ls-code").addEventListener("click", async () => {
@@ -1049,3 +1236,15 @@ window.syncAllLeagues = syncAllLeagues;
 window.checkNudges = checkNudges;
 window.startNudgeWatch = startNudgeWatch;
 window.consumeJoinLinkFromUrl = consumeJoinLinkFromUrl;
+
+/** Cambiar en que compito en una liga (y compartir ejercicios mios). */
+function openMyParticipation(league, meMember, rerender) {
+  openParticipationSheet(league, { joining: false, current: meMember?.exercises ?? null }, async ({ exercises, share }) => {
+    if (share.length) await api(`leagues/${league.id}/exercises`, { method: "POST", body: { names: share } });
+    await api(`leagues/${league.id}/me`, { method: "PATCH", body: { exercises } });
+    const summary = (await api("leagues")).find((l) => l.id === league.id);
+    if (summary) await uploadLeagueStats(summary);
+    rerender();
+  });
+}
+window.scheduleLeagueSync = scheduleLeagueSync;
