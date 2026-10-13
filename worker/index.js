@@ -503,8 +503,6 @@ async function handleApi(request, env, path) {
 // su propio dominio (nada de terceros), no se puede meter en un iframe de
 // otra web y no manda la direccion de la pagina a otras webs.
 const SECURITY_HEADERS = {
-  "content-security-policy":
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
   "x-content-type-options": "nosniff",
   "referrer-policy": "no-referrer",
   "permissions-policy": "camera=(), microphone=(), geolocation=(), interest-cohort=()",
