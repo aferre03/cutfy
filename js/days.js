@@ -72,14 +72,41 @@ async function moveDay(dayId, direction) {
   await DB.put("days", a);
   await DB.put("days", b);
   await loadDays();
+  // El orden de los dias del programa decide el de la semana (ver applySlotOrder).
+  const settings = await DB.get("settings", "main");
+  settings.training.slotOrder = {
+    ...(settings.training.slotOrder || {}),
+    [activeProgram]: getActiveDays().filter((d) => d.slot).map((d) => d.slot),
+  };
+  await DB.put("settings", settings);
 }
 
 /** Hoja para crear, borrar, renombrar y reordenar los dias de la rutina.
  * onChanged se llama una vez al cerrar, para que quien la abrio refresque
  * su vista con los dias ya actualizados. */
+/** Pone los dias del programa en el orden en que salen en tu semana (para que
+ * la lista de esta hoja y las flechas coincidan con lo que ves). */
+async function syncDayOrderWithWeek() {
+  const settings = await DB.get("settings", "main");
+  const week = [...new Set(splitFor(settings.training, settings.training.daysPerWeek))];
+  const days = getActiveDays();
+  if (!days.length) return;
+  const pos = (d) => (d.slot && week.includes(d.slot) ? week.indexOf(d.slot) : week.length + days.indexOf(d));
+  const sorted = days.slice().sort((a, b) => pos(a) - pos(b));
+  const base = Math.min(...days.map((d) => d.order));
+  for (let i = 0; i < sorted.length; i++) {
+    if (sorted[i].order !== base + i) {
+      sorted[i].order = base + i;
+      await DB.put("days", sorted[i]);
+    }
+  }
+  await loadDays();
+}
+
 function openManageDaysSheet(onChanged) {
   const overlay = openSheetOverlay(`<div class="sheet" id="manage-days-sheet"></div>`);
   const sheetEl = overlay.querySelector("#manage-days-sheet");
+  syncDayOrderWithWeek().then(() => paint());
 
   function paint() {
     sheetEl.innerHTML = `

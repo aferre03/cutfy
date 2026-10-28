@@ -99,3 +99,47 @@ function storeW(value) {
 function fmtW(kg, withUnit = true) {
   return `${displayW(kg).toLocaleString("es-ES")}${withUnit ? ` ${weightUnit}` : ""}`;
 }
+
+// --- Cronometros del entreno ---
+// Se guarda la HORA de inicio (no un contador): asi siguen contando aunque
+// cierres la app, bloquees el movil o te pongas a hablar en el gym.
+
+/** "1:16:37" o "4:05". */
+function fmtClock(totalSec) {
+  const s = Math.max(0, Math.floor(totalSec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}
+
+/** "1 h 12 min" o "35 min". */
+function fmtDuration(totalSec) {
+  const min = Math.round(totalSec / 60);
+  if (min < 60) return `${min} min`;
+  return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min`;
+}
+
+/** Cronometro del entreno de hoy (o null si no ha empezado). */
+function workoutClockOf(settings) {
+  const c = settings.workoutClock;
+  return c && c.date === todayISO() ? c : null;
+}
+
+/** Actualiza cada segundo los elementos [data-clock-from] (ms de inicio)
+ * mientras esten en pantalla. */
+let clockTicker = null;
+function startClockTicker() {
+  if (clockTicker) return;
+  const tick = () => {
+    const els = document.querySelectorAll("[data-clock-from]");
+    if (!els.length) {
+      clearInterval(clockTicker);
+      clockTicker = null;
+      return;
+    }
+    els.forEach((el) => (el.textContent = fmtClock((Date.now() - Number(el.dataset.clockFrom)) / 1000)));
+  };
+  tick();
+  clockTicker = setInterval(tick, 1000);
+}

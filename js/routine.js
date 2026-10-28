@@ -6,7 +6,7 @@
 //    programa son un borrador hasta darle a Guardar; si se sale sin
 //    guardar, se pregunta (ver isRoutineEditDirty en switchToView).
 
-const routineEditState = { tab: "program", draft: null, selectedDayId: null, showAllDays: false };
+const routineEditState = { tab: "exercises", draft: null, selectedDayId: null, showAllDays: false };
 
 const TRAINING_FIELDS = ["goal", "focus", "level", "place"];
 
@@ -177,6 +177,7 @@ async function renderMyRoutineView(container) {
 
   document.getElementById("go-edit-routine").addEventListener("click", () => {
     armBackTrap(); // el gesto de atras de Android vuelve aqui
+    routineEditState.tab = "exercises";
     switchToView("routineEdit");
   });
   document.getElementById("go-faq").addEventListener("click", () => switchToView("faq"));
@@ -229,8 +230,8 @@ async function renderRoutineEditView(container) {
   }
 
   const tabs = [
-    ["program", "🎯 Programa"],
     ["exercises", "🏋️ Ejercicios"],
+    ["program", "🎯 Programa"],
   ];
   container.innerHTML = `
     <button class="back-btn" id="edit-back">← Volver a tu rutina</button>
@@ -419,7 +420,7 @@ async function renderRoutineExercisesTab(el, training) {
 
   const rows = exercises
     .map(
-      (ex) => `
+      (ex, i) => `
       <li class="exercise-row" data-exercise-id="${ex.id}">
         <div class="exercise-row-main">
           <div class="exercise-name">${escapeHtml(ex.name)}</div>
@@ -428,7 +429,9 @@ async function renderRoutineExercisesTab(el, training) {
       )}${ex.note ? " · " + escapeHtml(ex.note) : ""}</div>
         </div>
         <div class="exercise-row-actions">
-          <button class="row-icon-btn" data-edit-id="${ex.id}" title="Editar">✏️</button>
+          <button class="row-icon-btn" data-move-ex="-1" data-ex-id="${ex.id}" title="Subir" ${i === 0 ? "disabled" : ""}>↑</button>
+          <button class="row-icon-btn" data-move-ex="1" data-ex-id="${ex.id}" title="Bajar" ${i === exercises.length - 1 ? "disabled" : ""}>↓</button>
+          <button class="row-icon-btn" data-edit-id="${ex.id}" title="Editar series, reps y descanso">✏️</button>
           <button class="row-icon-btn" data-delete-id="${ex.id}" title="Borrar">🗑️</button>
         </div>
       </li>
@@ -437,7 +440,7 @@ async function renderRoutineExercisesTab(el, training) {
     .join("");
 
   el.innerHTML = `
-    <p class="hint">Los días de tu semana (${training.daysPerWeek} ${training.daysPerWeek === 1 ? "día" : "días"}). Los cambios en los ejercicios se guardan al momento.</p>
+    <p class="hint">Los días de tu semana (${training.daysPerWeek} ${training.daysPerWeek === 1 ? "día" : "días"}). Toca ✏️ para cambiar series, reps y descanso, y ↑↓ para el orden. Se guarda al momento.</p>
     <div class="day-tabs-row">
       <div class="day-tabs day-tabs-scroll">
         ${dayIds
@@ -474,6 +477,25 @@ async function renderRoutineExercisesTab(el, training) {
     btn.addEventListener("click", () => {
       const ex = exercises.find((e) => e.id === Number(btn.dataset.editId));
       openExerciseEditSheet(ex, dayId, rerender);
+    });
+  });
+
+  // Orden de los ejercicios del dia (el mismo en que salen en Hoy).
+  el.querySelectorAll("[data-move-ex]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const i = exercises.findIndex((e) => e.id === Number(btn.dataset.exId));
+      const j = i + Number(btn.dataset.moveEx);
+      if (i < 0 || j < 0 || j >= exercises.length) return;
+      const list = exercises.slice();
+      [list[i], list[j]] = [list[j], list[i]];
+      for (let k = 0; k < list.length; k++) {
+        if (list[k].order !== k) {
+          list[k].order = k;
+          await DB.put("exercises", list[k]);
+        }
+      }
+      await markRoutineCustomized();
+      rerender();
     });
   });
 

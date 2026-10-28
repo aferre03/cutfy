@@ -60,13 +60,31 @@ const GOAL_SPLITS = {
 
 /** Reparto de la semana para un programa y unos dias. */
 function splitFor(t, n) {
-  return (
+  const split =
     (t.level === "beginner" && BEGINNER_SPLITS[n]) ||
     FOCUS_SPLITS[t.focus]?.[n] ||
     GOAL_SPLITS[t.goal]?.[n] ||
     SPLITS[n] ||
-    SPLITS[3]
-  );
+    SPLITS[3];
+  return applySlotOrder(split, t.slotOrder?.[programKey(t)]);
+}
+
+/** El orden de los dias que cada uno elige (Dias de la rutina, ↑↓). Solo se
+ * intercambian dias que salen las mismas veces en la semana, para no cambiar
+ * cuanto se entrena cada uno: p.ej. en Upper · Lower · Upper · Lower, poner
+ * Lower primero da Lower · Upper · Lower · Upper. */
+function applySlotOrder(split, order) {
+  if (!order?.length) return split;
+  const rank = (s) => (order.includes(s) ? order.indexOf(s) : 99);
+  const count = (s) => split.filter((x) => x === s).length;
+  const seen = [...new Set(split)];
+  const map = new Map();
+  for (const times of new Set(seen.map(count))) {
+    const group = seen.filter((s) => count(s) === times);
+    const sorted = group.slice().sort((a, b) => rank(a) - rank(b));
+    group.forEach((s, i) => map.set(s, sorted[i]));
+  }
+  return split.map((s) => map.get(s));
 }
 
 /** Por que ese reparto (o null si es el general). */

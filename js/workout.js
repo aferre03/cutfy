@@ -177,6 +177,14 @@ function todayHeroHtml(plan, zones = [], showFinish = false, time = null, cardio
     meta = "Toca descansar o algo de cardio suave.";
   }
 
+  // Cronometro del entreno: lo empiezas tu y sigue aunque salgas de la app.
+  const clock = workoutClockOf(plan.settings);
+  const canStart = plan.dayId && ["planned", "inProgress", "override"].includes(plan.status);
+  const clockHtml = clock
+    ? `<div class="hero-clock">⏱️ Entreno <strong data-clock-from="${clock.startedAt}">${fmtClock((Date.now() - clock.startedAt) / 1000)}</strong></div>`
+    : canStart
+    ? `<button class="secondary-btn start-workout-btn" id="start-workout-btn">▶️ Empezar entreno</button>`
+    : "";
   const notes = [];
   if (plan.restSuggested) notes.push(`😮‍💨 Llevas ${plan.streak} días seguidos: hoy mejor descanso o cardio suave.`);
   if (plan.weekOverride) notes.push(`✂️ Semana cambiada: te quedan ${slotNames(plan, plan.remaining) || "0 días"}.`);
@@ -192,6 +200,7 @@ function todayHeroHtml(plan, zones = [], showFinish = false, time = null, cardio
       <div class="today-title">${title}</div>
       ${meta ? `<div class="today-meta">${meta}</div>` : ""}
       ${notes.length ? `<div class="today-notes">${notes.map((n) => `<div>${n}</div>`).join("")}</div>` : ""}
+      ${clockHtml}
       ${showFinish ? `<button class="primary-btn finish-day-btn" id="finish-day-btn">✅ Hemos terminado</button>` : ""}
       ${
         plan.status === "restDay" && plan.scheduledDayId
@@ -313,6 +322,11 @@ function openTodayOptions(plan, { time, onTime, onChanged }) {
       <div class="sheet-options">
         <button class="secondary-btn burger-item" data-opt="day">🔀 Cambiar día<span class="hint burger-sub">Hacer hoy otro día de tu rutina</span></button>
         ${
+          plan.dayId
+            ? `<button class="secondary-btn burger-item" data-opt="edit">✏️ Editar los ejercicios de hoy<span class="hint burger-sub">Series, reps, descanso, orden, añadir o quitar</span></button>`
+            : ""
+        }
+        ${
           time
             ? `<button class="secondary-btn burger-item" data-opt="time">⏱️ ¿Tienes menos tiempo?<span class="hint burger-sub">Ahora ~${time.minutes} min${
                 time.version ? ` (versión de ${time.version} min)` : ""
@@ -346,6 +360,12 @@ function openTodayOptions(plan, { time, onTime, onChanged }) {
       else if (opt === "skip") openSkipDaySheet(plan, onChanged);
       else if (opt === "days") plan.cycle ? switchToView("routine") : openWeekDaysSheet(plan, onChanged);
       else if (opt === "routine") switchToView("routine");
+      else if (opt === "edit") {
+        armBackTrap();
+        routineEditState.tab = "exercises";
+        routineEditState.selectedDayId = plan.dayId;
+        switchToView("routineEdit");
+      }
     })
   );
 }
@@ -456,6 +476,11 @@ async function renderWorkoutView(container) {
   const rerender = () => renderWorkoutView(container);
 
   const heroTime = exercises.length && plan.status !== "finished" ? { minutes, version: session?.sets ? session.minutes : null } : null;
+  startClockTicker();
+  document.getElementById("start-workout-btn")?.addEventListener("click", async () => {
+    await startWorkoutClock();
+    renderWorkoutView(container);
+  });
   document.getElementById("hero-more").addEventListener("click", () =>
     openTodayOptions(plan, {
       time: heroTime,
@@ -512,6 +537,22 @@ async function renderWorkoutView(container) {
   }
 }
 
+/** Empieza el cronometro del entreno de hoy (si no estaba ya). */
+async function startWorkoutClock(at = Date.now()) {
+  const settings = await DB.get("settings", "main");
+  if (workoutClockOf(settings)) return;
+  settings.workoutClock = { date: todayISO(), startedAt: at };
+  window.workoutStartedAt = at;
+  await DB.put("settings", settings);
+}
+
+/** Cronometro de la serie en curso (lo empiezas tu con "Empezar serie"). */
+async function setSetClock(exerciseId) {
+  const settings = await DB.get("settings", "main");
+  settings.setClock = exerciseId ? { date: todayISO(), exerciseId, startedAt: Date.now() } : null;
+  await DB.put("settings", settings);
+}
+
 /** Cierra la sesion de hoy: la guarda en `sessions` (para que salga marcada
  * como completada en el Historial) y muestra un resumen. Las series ya
  * estaban guardadas desde que se registro cada una; esto solo anade el
@@ -520,6 +561,12 @@ async function finishDay(dayId, date, onDone) {
   const allSets = await DB.getAll("sets");
   const todaySets = allSets.filter((s) => s.date === date);
   const exerciseIds = new Set(todaySets.map((s) => s.exerciseId));
+  // Duracion: desde que se pulso Empezar (o la primera serie) hasta ahora.
+  const startSettings = await DB.get("settings", "main");
+  const clock = startSettings.workoutClock?.date === date ? startSettings.workoutClock : null;
+  const firstTs = todaySets.map((s) => Date.parse(s.startedAt || s.timestamp)).sort((a, b) => a - b)[0];
+  const startedAt = clock?.startedAt ?? firstTs ?? Date.now();
+  const durationSec = Math.round((Date.now() - startedAt) / 1000);
 
   await DB.put("sessions", {
     id: `${dayId}_${date}`,
@@ -528,17 +575,22 @@ async function finishDay(dayId, date, onDone) {
     finishedAt: new Date().toISOString(),
     setCount: todaySets.length,
     exerciseCount: exerciseIds.size,
+    startedAt: new Date(startedAt).toISOString(),
+    durationSec,
   });
 
   const settings = await DB.get("settings", "main");
   settings.dayFinished = true;
+  delete settings.workoutClock;
+  window.workoutStartedAt = null;
+  delete settings.setClock;
   await DB.put("settings", settings);
   syncAllLeagues(); // sube las marcas nuevas a las ligas (si hay conexion)
 
   const overlay = openSheetOverlay(`
     <div class="sheet">
       <div class="sheet-title">¡Sesión guardada! 💪</div>
-      <p class="hint">${todaySets.length} series en ${exerciseIds.size} ejercicios (${escapeHtml(dayLabel(dayId))}).</p>
+      <p class="hint">${todaySets.length} series en ${exerciseIds.size} ejercicios (${escapeHtml(dayLabel(dayId))}) · ⏱️ ${fmtDuration(durationSec)}.</p>
       <button class="primary-btn" id="finish-view-history">Ver historial</button>
       <button class="secondary-btn" id="finish-close">Cerrar</button>
     </div>
@@ -560,6 +612,9 @@ async function renderLogSetScreen(container, exerciseId) {
   const todaySets = await getTodaySets(exerciseId, today);
   const settings = await DB.get("settings", "main");
   const inCut = isInCut(settings);
+  // Serie en marcha (si pulsaste "Empezar serie" en este ejercicio).
+  let setClock = settings.setClock?.date === today && settings.setClock.exerciseId === exerciseId ? settings.setClock : null;
+  window.workoutStartedAt = workoutClockOf(settings)?.startedAt || null;
   // Series de hoy: las del ejercicio + el ajuste al volumen de la semana,
   // y una menos en modo "vuelvo tras un paron".
   const boosts = await weeklySetBoosts(settings.training);
@@ -711,7 +766,7 @@ async function renderLogSetScreen(container, exerciseId) {
             : ""
         }
         <div class="exercise-meta">
-          Objetivo: ${exercise.plannedSets}×${exercise.repsLow}-${exercise.repsHigh}${
+          <button class="link-btn objective-btn" id="edit-objective-btn" title="Cambiar series, reps y descanso">Objetivo: ${exercise.plannedSets}×${exercise.repsLow}-${exercise.repsHigh} ✏️</button>${
             boostExtra ? ` <span class="boost-tag">+${boostExtra} por tus días</span>` : ""
           }${
       exercise.note ? " · " + escapeHtml(exercise.note) : ""
@@ -743,6 +798,11 @@ async function renderLogSetScreen(container, exerciseId) {
                          : ""
                      }</div>`
                    : ""
+               }
+               ${
+                 setClock
+                   ? `<div class="set-clock-row"><span>⏱️ Serie en marcha <strong data-clock-from="${setClock.startedAt}">${fmtClock((Date.now() - setClock.startedAt) / 1000)}</strong></span><button class="link-btn" id="set-clock-cancel">Cancelar</button></div>`
+                   : `<button class="secondary-btn" id="set-clock-start">▶️ Empezar serie</button>`
                }
                <button class="primary-btn" id="save-set-btn">Guardar serie</button>
                <div class="row-btn-pair small-pair">
@@ -782,6 +842,11 @@ async function renderLogSetScreen(container, exerciseId) {
         dayExercises: dayExercises.map((e) => effectiveExercise(e)),
         slot: getDays().find((d) => d.id === rawExercise.dayId)?.slot,
       })
+    );
+
+    // Cambiar series, reps y descanso desde aqui mismo (para siempre).
+    document.getElementById("edit-objective-btn").addEventListener("click", () =>
+      openExerciseEditSheet(rawExercise, rawExercise.dayId, () => renderLogSetScreen(container, exerciseId))
     );
 
     document.getElementById("machine-gear-btn").addEventListener("click", () => {
@@ -876,6 +941,19 @@ async function renderLogSetScreen(container, exerciseId) {
       paint();
     });
 
+    startClockTicker();
+    document.getElementById("set-clock-start")?.addEventListener("click", async () => {
+      await setSetClock(exerciseId);
+      await startWorkoutClock();
+      setClock = (await DB.get("settings", "main")).setClock;
+      paint();
+    });
+    document.getElementById("set-clock-cancel")?.addEventListener("click", async () => {
+      await setSetClock(null);
+      setClock = null;
+      paint();
+    });
+
     document.getElementById("save-set-btn").addEventListener("click", async (e) => {
       const btn = e.currentTarget;
       if (btn.disabled) return;
@@ -893,6 +971,15 @@ async function renderLogSetScreen(container, exerciseId) {
         // hoy): el progreso y el historial van por nombre.
         name: exercise.name,
       };
+      // Cuanto ha durado la serie (si la empezaste con el boton).
+      if (setClock) {
+        newSet.startedAt = new Date(setClock.startedAt).toISOString();
+        newSet.durationSec = Math.round((Date.now() - setClock.startedAt) / 1000);
+        await setSetClock(null);
+        setClock = null;
+      }
+      // El cronometro del entreno arranca solo con la primera serie si no se pulso Empezar.
+      await startWorkoutClock(newSet.startedAt ? Date.parse(newSet.startedAt) : Date.now());
       await DB.add("sets", newSet);
       scheduleLeagueSync();
       await updateDayCycleBookkeeping(exercise.dayId, today);

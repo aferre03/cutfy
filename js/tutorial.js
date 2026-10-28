@@ -35,7 +35,7 @@ const TUTORIAL_STEPS = [
     title: "🏋️ Entrenar → Hoy",
     body: `
       <p>La tarjeta te dice <strong>qué toca hoy</strong>, qué zonas trabajas y cuánto dura. Se pone <strong>naranja</strong> cuando empiezas y <strong>verde</strong> al terminar.</p>
-      <p>En el botón <strong>⋯</strong> tienes lo demás: <strong>cambiar de día</strong>, <strong>¿tienes menos tiempo?</strong> (te propone una versión más corta) , <strong>🏃 he hecho cardio</strong> y <strong>😕 voy a faltar un día</strong> (quitar el día que menos falta, juntar dos en uno exprés o rehacer la semana). Toca un ejercicio para apuntar tus series.</p>
+      <p>En el botón <strong>⋯</strong> tienes lo demás: <strong>cambiar de día</strong>, <strong>¿tienes menos tiempo?</strong> (te propone una versión más corta) , <strong>🏃 he hecho cardio</strong> y <strong>😕 voy a faltar un día</strong> (quitar el día que menos falta, juntar dos en uno exprés o rehacer la semana). Pulsa <strong>▶️ Empezar entreno</strong> y el cronómetro sigue aunque cierres la app. Toca un ejercicio para apuntar tus series.</p>
     `,
   },
   {
@@ -43,6 +43,7 @@ const TUTORIAL_STEPS = [
     openExercise: true,
     title: "✍️ Apuntar una serie",
     body: `
+      <p>Si quieres, pulsa <strong>▶️ Empezar serie</strong> para cronometrarla. Para cambiar series, reps o descanso toca el <strong>Objetivo ✏️</strong>. </p>
       <p>Pones <strong>repeticiones y peso</strong> (solo los discos: la barra o la máquina la suma la app) y le das a <strong>Guardar serie</strong>. Empieza solo el descanso.</p>
       <p>Arriba ves lo que hiciste la última vez y el <strong>💡 consejo</strong> (subir, mantener o bajar). En <strong>ℹ️ Info del ejercicio</strong> están los músculos que trabajas y el porqué del ejercicio.</p>
       <p>Al acabar el día, <strong>✅ Hemos terminado</strong>.</p>

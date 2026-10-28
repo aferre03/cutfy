@@ -20,6 +20,10 @@ const FAQ_SECTIONS = [
         a: "Es hacer repeticiones hasta que no puedes hacer ni una más con buena técnica. No hace falta siempre: quedarte a 1-2 reps del fallo da casi el mismo resultado y cansa mucho menos. El fallo real resérvalo para la última serie de ejercicios seguros (máquinas, aislamiento), nunca en sentadilla o peso muerto pesados.",
       },
       {
+        q: "¿Qué es la fuerza estimada?",
+        a: "Es el peso máximo que podrías levantar una sola vez (lo que en el gym llaman 1RM), calculado a partir de cualquier serie con la fórmula de Epley: peso × (1 + reps/30). Por ejemplo, 100 kg × 8 reps ≈ 127 kg. Sirve para comparar series con distinto peso y repeticiones (10×20 kg cuenta más que 1×21 kg) y es lo que usan las gráficas, los récords y la liga. Incluye el peso de la barra o la máquina. No hace falta que lo pruebes de verdad.",
+      },
+      {
         q: "¿Cuándo subo de peso?",
         a: "Cuando hagas todas las series llegando al máximo de repeticiones del rango (p.ej. 3×12 en un 8-12). Entonces sube un poco el peso y vuelve a empezar desde abajo del rango (8 reps). La app te lo avisa con el 💡 al apuntar las series.",
       },
@@ -89,6 +93,14 @@ const FAQ_SECTIONS = [
   {
     title: "⏱️ Tiempo en el gimnasio",
     items: [
+      {
+        q: "¿Cómo cronometro el entreno?",
+        a: "En Hoy pulsa ▶️ Empezar entreno: el cronómetro sigue aunque salgas de la app o bloquees el móvil, y al pulsar Hemos terminado se guarda la duración. En cada ejercicio puedes pulsar ▶️ Empezar serie antes de cada serie: al guardarla se apunta lo que ha durado. En el Historial verás la duración del entreno, de cada ejercicio y de cada serie. Si no pulsas Empezar, el cronómetro arranca solo con tu primera serie.",
+      },
+      {
+        q: "¿Cómo cambio las series, reps o el orden de los ejercicios?",
+        a: "Lo más rápido: dentro de un ejercicio toca «Objetivo: 3×8-12 ✏️». O en Hoy → ⋯ → Editar los ejercicios de hoy (también en Rutina → Editar rutina → Ejercicios): ✏️ para series, reps y descanso, ↑↓ para el orden, 🗑️ para quitar y + para añadir. El orden de los días se cambia con 📅.",
+      },
       {
         q: "¿Cuánto debería durar un entreno?",
         a: "Entre 45 y 75 minutos es lo habitual. Más de 90 no suele aportar: cansa más de lo que suma. La app te enseña cuánto dura el de hoy en la tarjeta de Entreno de hoy.",

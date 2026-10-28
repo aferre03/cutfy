@@ -99,13 +99,14 @@ async function renderHistoryView(container) {
       }
       const { dayId, session, percent } = summarizeDay(date, byDate.get(date), exercises, sessionByDate);
       const hasCardio = cardioByDate.has(date);
+      const daySec = session?.durationSec ?? loggedSeconds(byDate.get(date));
       return `
         <div class="history-day" data-date="${date}">
           <div class="history-day-main">
             <div class="history-day-label">${dayLabel(dayId)}${
         session ? ' <span class="history-done-badge">✅</span>' : ""
       }${hasCardio ? ' <span class="hint">+ 🏃 cardio</span>' : ""}</div>
-            <div class="history-day-date">${formatDateLabel(date)}</div>
+            <div class="history-day-date">${formatDateLabel(date)}${daySec ? ` · ⏱️ ${fmtDuration(daySec)}` : ""}</div>
           </div>
           <div class="history-day-actions">
             <div class="history-day-percent ${percentClass(percent)}">${percent}%</div>
@@ -163,8 +164,20 @@ async function renderHistoryView(container) {
   });
 }
 
+/** Tiempo de un ejercicio (o de un dia): desde que empezo la primera serie
+ * (o se guardo) hasta que se guardo la ultima. 0 si no hay dato util. */
+function loggedSeconds(sets) {
+  if (!sets.length) return 0;
+  const start = Math.min(...sets.map((s) => Date.parse(s.startedAt || s.timestamp)));
+  const end = Math.max(...sets.map((s) => Date.parse(s.timestamp)));
+  const sec = (end - start) / 1000;
+  // Series anadidas a mano en el historial (todas a las 12:00): sin tiempo.
+  return sec >= 60 && sec < 6 * 3600 ? sec : 0;
+}
+
 function renderHistoryDetail(container, date, summary, cardio = []) {
   const { dayId, session, percent, planExercises, byExercise, exercises } = summary;
+  const totalSec = session?.durationSec ?? loggedSeconds([...byExercise.values()].flat());
   const exById = new Map(exercises.map((e) => [e.id, e]));
 
   function setRowsHtml(exSets) {
@@ -172,7 +185,7 @@ function renderHistoryDetail(container, date, summary, cardio = []) {
       .map(
         (s) => `
         <div class="history-set-row">
-          <div class="history-set-text">Serie ${s.setNumber}: ${formatSegments(s.segments)}</div>
+          <div class="history-set-text">Serie ${s.setNumber}: ${formatSegments(s.segments)}${s.durationSec ? ` <span class="hint">· ⏱️ ${fmtClock(s.durationSec)}</span>` : ""}</div>
           <div class="history-set-actions">
             <button class="row-icon-btn" data-edit-set="${s.id}" title="Editar">✏️</button>
             <button class="row-icon-btn" data-delete-set="${s.id}" title="Borrar">🗑️</button>
@@ -201,9 +214,10 @@ function renderHistoryDetail(container, date, summary, cardio = []) {
   const doneRows = doneGroups
     .map(({ exId, sets: exSets }, i) => {
       const name = exSets.find((s) => s.name)?.name || exById.get(exId)?.name || "Ejercicio eliminado";
+      const mins = loggedSeconds(exSets);
       return `
         <div class="history-exercise">
-          <div class="history-exercise-name"><span class="order-badge">${i + 1}º</span>${escapeHtml(name)}</div>
+          <div class="history-exercise-name"><span class="order-badge">${i + 1}º</span>${escapeHtml(name)}${mins ? ` <span class="hint">· ${fmtDuration(mins)}</span>` : ""}</div>
           ${setRowsHtml(exSets)}
           ${addSetBtn(exId, exSets.length + 1)}
         </div>
@@ -231,7 +245,7 @@ function renderHistoryDetail(container, date, summary, cardio = []) {
       <div class="exercise-meta">
         ${formatDateLabel(date)} · <span class="${percentClass(percent)}">${percent}% completado</span>${
     session ? " · ✅ cerrado" : ""
-  }
+  }${totalSec ? ` · ⏱️ ${fmtDuration(totalSec)}` : ""}
       </div>
       ${doneGroups.length > 1 ? `<p class="hint">En el orden en que los hiciste.</p>` : ""}
       ${doneRows}

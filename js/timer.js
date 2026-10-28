@@ -158,6 +158,7 @@ function showRestTimer(initialSeconds, comparison, onDone) {
           ? `<div class="compare-chip compare-${comparison.kind}">${comparison.label}</div><div class="compare-detail">${comparison.detail}</div>`
           : ""
       }
+      ${window.workoutStartedAt ? `<div class="rest-total">⏱️ Entreno ${fmtClock((Date.now() - window.workoutStartedAt) / 1000)}</div>` : ""}
       <div class="rest-label">${finished ? "¡Descanso terminado!" : "Descanso"}</div>
       <div class="rest-countdown ${finished ? "done" : ""}">${finished ? "✅" : formatSeconds(remaining)}</div>
       ${

@@ -549,6 +549,7 @@ async function renderChartsView(container) {
 
     <section class="chart-card">
       <h3 class="chart-title">💪 Fuerza estimada</h3>
+      <p class="hint">Es el peso máximo que podrías levantar <strong>una sola vez</strong> (1RM), calculado a partir de tus series: p. ej. ${fmtW(100)} × 8 reps ≈ ${fmtW(127)}. Así se pueden comparar series con distinto peso y reps.</p>
       ${
         exerciseNames.length
           ? `<select id="chart-exercise" class="note-input">${exerciseNames
