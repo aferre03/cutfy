@@ -69,7 +69,9 @@ function minimizeRestTimer() {
   if (activeRestTimer) activeRestTimer.minimize();
 }
 
-function showRestTimer(initialSeconds, comparison, onDone) {
+/** `onRestEnd(at)` (opcional): se llama con la hora real en que acaba el
+ * descanso (al terminar, o ahora si lo saltas), antes de `onDone`. */
+function showRestTimer(initialSeconds, comparison, onDone, onRestEnd) {
   // Por si un doble tap en "Guardar serie" ya habia disparado un temporizador:
   // sin esto, el overlay viejo se queda apilado encima de todo (y su interval
   // sigue corriendo de fondo), bloqueando cualquier toque aunque no se vea
@@ -218,14 +220,17 @@ function showRestTimer(initialSeconds, comparison, onDone) {
     if (activeRestTimer && activeRestTimer.discard === discard) activeRestTimer = null;
   }
 
-  function close() {
+  async function close() {
+    const ending = finished ? null : onRestEnd?.(Date.now());
     discard();
+    await ending;
     onDone();
   }
 
   const interval = setInterval(() => {
     if (remainingSeconds() <= 0 && !finished) {
       finished = true;
+      onRestEnd?.(endTime);
       playBeep();
       if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
       notifyRestDone();

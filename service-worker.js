@@ -3,7 +3,7 @@
 // Cutfy siga funcionando en el gym sin señal. Los datos reales viven en
 // IndexedDB, no aqui.
 
-const CACHE_NAME = "cutfy-cache-v3.9.0";
+const CACHE_NAME = "cutfy-cache-v3.10.0";
 const ASSETS = [
   "./",
   "./index.html",

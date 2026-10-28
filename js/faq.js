@@ -103,7 +103,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: "¿Cómo cronometro el entreno?",
-        a: "En Hoy pulsa ▶️ Empezar entreno: el cronómetro sigue aunque salgas de la app o bloquees el móvil, y al pulsar Hemos terminado se guarda la duración. En cada ejercicio puedes pulsar ▶️ Empezar serie antes de cada serie: al guardarla se apunta lo que ha durado. En el Historial verás la duración del entreno, de cada ejercicio y de cada serie. Si no pulsas Empezar, el cronómetro arranca solo con tu primera serie.",
+        a: "En Hoy pulsa ▶️ Empezar entreno: el cronómetro sigue aunque salgas de la app o bloquees el móvil, y al pulsar Hemos terminado se guarda la duración. Las series van de corrido: en la primera pulsa ▶️ Empezar serie y a partir de ahí cada serie empieza a contar sola al acabar el descanso (si te entretienes, pulsa \"Desde 0\"). Al guardarla se apunta lo que ha durado. En el Historial verás la duración del entreno, de cada ejercicio y de cada serie. Si no pulsas Empezar, el cronómetro arranca solo con tu primera serie.",
       },
       {
         q: "¿Cómo cambio las series, reps o el orden de los ejercicios?",

@@ -546,10 +546,12 @@ async function startWorkoutClock(at = Date.now()) {
   await DB.put("settings", settings);
 }
 
-/** Cronometro de la serie en curso (lo empiezas tu con "Empezar serie"). */
-async function setSetClock(exerciseId) {
+/** Cronometro de la serie en curso: va de corrido, la siguiente serie empieza
+ * a contar sola al acabar el descanso (o con "Empezar serie"). Vale para
+ * cualquier ejercicio. `at` = hora de inicio (ms) o null para quitarlo. */
+async function setSetClock(at) {
   const settings = await DB.get("settings", "main");
-  settings.setClock = exerciseId ? { date: todayISO(), exerciseId, startedAt: Date.now() } : null;
+  settings.setClock = at ? { date: todayISO(), startedAt: at } : null;
   await DB.put("settings", settings);
 }
 
@@ -612,8 +614,8 @@ async function renderLogSetScreen(container, exerciseId) {
   const todaySets = await getTodaySets(exerciseId, today);
   const settings = await DB.get("settings", "main");
   const inCut = isInCut(settings);
-  // Serie en marcha (si pulsaste "Empezar serie" en este ejercicio).
-  let setClock = settings.setClock?.date === today && settings.setClock.exerciseId === exerciseId ? settings.setClock : null;
+  // Serie en marcha (empieza sola al acabar el descanso anterior).
+  let setClock = settings.setClock?.date === today ? settings.setClock : null;
   window.workoutStartedAt = workoutClockOf(settings)?.startedAt || null;
   // Series de hoy: las del ejercicio + el ajuste al volumen de la semana,
   // y una menos en modo "vuelvo tras un paron".
@@ -800,9 +802,11 @@ async function renderLogSetScreen(container, exerciseId) {
                    : ""
                }
                ${
-                 setClock
-                   ? `<div class="set-clock-row"><span>⏱️ Serie en marcha <strong data-clock-from="${setClock.startedAt}">${fmtClock((Date.now() - setClock.startedAt) / 1000)}</strong></span><button class="link-btn" id="set-clock-cancel">Cancelar</button></div>`
-                   : `<button class="secondary-btn" id="set-clock-start">▶️ Empezar serie</button>`
+                 !setClock
+                   ? `<button class="secondary-btn" id="set-clock-start">▶️ Empezar serie</button>`
+                   : setClock.startedAt > Date.now()
+                     ? `<div class="set-clock-row"><span class="hint">⏱️ La siguiente serie empieza a contar sola al acabar el descanso</span></div>`
+                     : `<div class="set-clock-row"><span>⏱️ Serie en marcha <strong data-clock-from="${setClock.startedAt}">${fmtClock((Date.now() - setClock.startedAt) / 1000)}</strong></span><span><button class="link-btn" id="set-clock-restart">Desde 0</button> <button class="link-btn" id="set-clock-cancel">Quitar</button></span></div>`
                }
                <button class="primary-btn" id="save-set-btn">Guardar serie</button>
                <div class="row-btn-pair small-pair">
@@ -942,12 +946,14 @@ async function renderLogSetScreen(container, exerciseId) {
     });
 
     startClockTicker();
-    document.getElementById("set-clock-start")?.addEventListener("click", async () => {
-      await setSetClock(exerciseId);
+    const restartSetClock = async () => {
+      await setSetClock(Date.now());
       await startWorkoutClock();
       setClock = (await DB.get("settings", "main")).setClock;
       paint();
-    });
+    };
+    document.getElementById("set-clock-start")?.addEventListener("click", restartSetClock);
+    document.getElementById("set-clock-restart")?.addEventListener("click", restartSetClock);
     document.getElementById("set-clock-cancel")?.addEventListener("click", async () => {
       await setSetClock(null);
       setClock = null;
@@ -971,12 +977,11 @@ async function renderLogSetScreen(container, exerciseId) {
         // hoy): el progreso y el historial van por nombre.
         name: exercise.name,
       };
-      // Cuanto ha durado la serie (si la empezaste con el boton).
-      if (setClock) {
+      // Cuanto ha durado la serie (desde que acabo el descanso anterior o
+      // desde "Empezar serie").
+      if (setClock && setClock.startedAt <= Date.now()) {
         newSet.startedAt = new Date(setClock.startedAt).toISOString();
         newSet.durationSec = Math.round((Date.now() - setClock.startedAt) / 1000);
-        await setSetClock(null);
-        setClock = null;
       }
       // El cronometro del entreno arranca solo con la primera serie si no se pulso Empezar.
       await startWorkoutClock(newSet.startedAt ? Date.parse(newSet.startedAt) : Date.now());
@@ -990,13 +995,16 @@ async function renderLogSetScreen(container, exerciseId) {
         repsLow: exercise.repsLow,
         base,
       });
+      // De corrido: la siguiente serie se cronometra sola desde que acaba
+      // este descanso (se corrige si lo saltas o lo alargas).
+      await setSetClock(Date.now() + exercise.defaultRestSeconds * 1000);
       showRestTimer(exercise.defaultRestSeconds, comparison, () => {
         // Si durante el descanso se ha ido a otra pestana (o a otro
         // ejercicio), no se le saca de donde esta.
         if (appState.view === "workout" && workoutState.activeExerciseId === exerciseId) {
           renderLogSetScreen(container, exerciseId);
         }
-      });
+      }, (endedAt) => setSetClock(endedAt));
     });
   }
 
