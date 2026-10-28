@@ -1,0 +1,391 @@
+// Importar y exportar rutinas en texto sencillo (lo puede escribir cualquiera
+// en las notas del movil, en el ordenador o copiarlo de un Excel):
+//
+//   Push
+//   Press banca 4x6-8 3:00
+//   Press inclinado con mancuernas 3x8-12 2:00
+//
+//   Pull
+//   Dominadas 4x6-10
+//
+// Una linea sin "series x reps" es el nombre de un dia; las demas son
+// ejercicios (el descanso es opcional: 3:00, 90s, 2 min). Tambien vale una
+// tabla con columnas "Dia; Ejercicio; Series; Reps; Descanso" (separadas por
+// punto y coma o tabulador, como al copiar de Excel). Los nombres se buscan
+// en el catalogo (aunque esten escritos distinto o en ingles); si no, se
+// guardan tal cual. Al importar, la rutina pasa a ser tu "rutina propia".
+//
+// Para pasarla de un dispositivo a otro (p.ej. escribirla en el ordenador)
+// sin cuentas ni email: se sube el texto y se recibe un codigo que vale 24 h.
+
+const ROUTINE_EXAMPLE = `Push
+Press banca con barra 4x6-8 3:00
+Press inclinado con mancuernas 3x8-12 2:00
+Elevaciones laterales 3x12-15 1:30
+
+Pull
+Dominadas 4x6-10 2:30
+Remo con barra 3x8-10 2:00
+Curl con barra 3x10-12
+
+Pierna
+Sentadilla con barra 4x5-8 3:00
+Peso muerto rumano 3x8-10 2:30
+Prensa de piernas 3x10-15`;
+
+// Palabras que el catalogo puede anadir sin cambiar el ejercicio.
+const GENERIC_EXTRA_WORDS = new Set(["barra", "maquina", "mancuerna", "polea", "peso", "corporal", "libre", "sentado", "pie"]);
+const NAME_STOPWORDS = new Set(["de", "del", "con", "la", "el", "los", "las", "en", "a", "al", "y", "the", "with"]);
+// Palabras en ingles o de gimnasio -> como estan en el catalogo.
+const NAME_SYNONYMS = {
+  bench: "banca", press: "press", squat: "sentadilla", squats: "sentadilla", deadlift: "peso muerto", pullup: "dominadas", "pull-up": "dominadas",
+  pullups: "dominadas", chinup: "dominadas", row: "remo", rows: "remo", lunge: "zancada", lunges: "zancadas", legpress: "prensa", leg: "pierna",
+  curl: "curl", lateral: "laterales", raises: "elevaciones", raise: "elevacion", dips: "fondos", pushup: "flexiones", pushups: "flexiones",
+  militar: "militar", ohp: "militar", rdl: "rumano", barbell: "barra", dumbbell: "mancuerna", dumbbells: "mancuernas", cable: "polea",
+  machine: "maquina", incline: "inclinado", calf: "talones", thrust: "thrust", hip: "hip", pulldown: "jalon", lat: "jalon",
+};
+
+function normWords(s) {
+  return s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9 ]+/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .flatMap((w) => (NAME_SYNONYMS[w] || w).split(" "))
+    .map((w) => (w.length > 4 && w.endsWith("s") ? w.slice(0, -1) : w)) // plural -> singular
+    .filter((w) => !NAME_STOPWORDS.has(w));
+}
+
+/** Nombre del catalogo que mejor encaja (o el escrito, si ninguno). */
+function matchExerciseName(raw) {
+  const clean = raw.trim().replace(/\s+/g, " ");
+  if (!clean) return { name: "", known: false };
+  if (isCatalogExercise(clean)) return { name: canonicalExerciseName(clean), known: true };
+  const words = normWords(clean);
+  if (!words.length) return { name: clean, known: false };
+  let best = null;
+  for (const name of Object.keys(EXERCISE_LIBRARY)) {
+    const cand = normWords(name);
+    // Tienen que estar todas las palabras escritas, y lo que el catalogo
+    // anada solo puede ser el material (no otra variante: "barra Z",
+    // "inclinado"...). Gana el que menos anade.
+    if (!words.every((w) => cand.includes(w))) continue;
+    const extra = cand.filter((w) => !words.includes(w));
+    if (extra.some((w) => !GENERIC_EXTRA_WORDS.has(w))) continue;
+    if (!best || extra.length < best.extra) best = { name, extra: extra.length };
+  }
+  if (best) return { name: best.name, known: true };
+  const pretty = clean.charAt(0).toUpperCase() + clean.slice(1);
+  return { name: pretty, known: false };
+}
+
+function parseRest(text) {
+  let m = text.match(/(\d{1,2}):(\d{2})/);
+  if (m) return Number(m[1]) * 60 + Number(m[2]);
+  m = text.match(/(\d+(?:[.,]\d+)?)\s*(?:min|m\b|')/i);
+  if (m) return Math.round(Number(m[1].replace(",", ".")) * 60);
+  m = text.match(/(\d+)\s*(?:s\b|seg|sec|")/i);
+  if (m) return Number(m[1]);
+  return null;
+}
+
+function exerciseFrom(name, sets, lo, hi, rest) {
+  const match = matchExerciseName(name);
+  const compound = COMPOUND_GROUPS.includes(getExerciseInfo(match.name)?.group);
+  return {
+    name: match.name,
+    known: match.known,
+    sets: Math.min(10, Math.max(1, sets || 3)),
+    repsLow: lo || (compound ? 6 : 10),
+    repsHigh: Math.max(hi || lo || (compound ? 10 : 15), lo || 0),
+    rest: rest || (compound ? 150 : 90),
+  };
+}
+
+/** Texto -> { days: [{ name, exercises: [...] }] }. */
+function parseRoutineText(text) {
+  const lines = String(text || "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("//"));
+  const days = [];
+  const dayNamed = (name) => {
+    let day = days.find((d) => d.name.toLowerCase() === name.toLowerCase());
+    if (!day) days.push((day = { name, exercises: [] }));
+    return day;
+  };
+
+  // Tabla (Excel): Dia ; Ejercicio ; Series ; Reps ; Descanso
+  const isTable = lines.filter((l) => l.split(/[;\t]/).length >= 3).length >= Math.max(1, lines.length * 0.6);
+  if (isTable) {
+    for (const line of lines) {
+      const [day, name, sets, reps, rest] = line.split(/[;\t]/).map((c) => c.trim());
+      if (!name || !/\d/.test(sets || "")) continue; // cabecera u otra cosa
+      const [lo, hi] = String(reps || "").split(/[-–a]/).map((n) => parseInt(n, 10));
+      dayNamed(day || `Día ${days.length + 1}`).exercises.push(exerciseFrom(name, parseInt(sets, 10), lo, hi, parseRest(rest || "")));
+    }
+    return { days: days.filter((d) => d.exercises.length) };
+  }
+
+  let current = null;
+  const setsReps = /(\d+)\s*(?:[x×*]|series?\s*(?:de)?)\s*(\d+)(?:\s*(?:-|–|a)\s*(\d+))?/i;
+  for (const raw of lines) {
+    const bullet = /^[-•*·]\s*/.test(raw);
+    const line = raw.replace(/^[-•*·]\s*/, "").replace(/^\d+[.)]\s+/, "");
+    const m = line.match(setsReps);
+    if (m || bullet) {
+      if (!current) current = dayNamed("Día 1");
+      const name = (m ? line.slice(0, m.index) : line).replace(/[\s:–—|,(-]+$/, "");
+      const after = m ? line.slice(m.index + m[0].length) : "";
+      if (!name) continue;
+      current.exercises.push(exerciseFrom(name, m && Number(m[1]), m && Number(m[2]), m && Number(m[3] || m[2]), parseRest(after)));
+    } else {
+      const name = line.replace(/^#+\s*/, "").replace(/^d[ií]a\s*\d+\s*[:\-–]\s*(?=\S)/i, "").replace(/:$/, "").trim();
+      current = dayNamed(name || `Día ${days.length + 1}`);
+    }
+  }
+  return { days: days.filter((d) => d.exercises.length) };
+}
+
+function restText(sec) {
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+}
+
+/** Tu rutina actual (los dias de tu semana) en el formato de texto. */
+async function routineToText() {
+  const settings = await DB.get("settings", "main");
+  const t = settings.training;
+  const blocks = [];
+  for (const dayId of routineDayIds(t, t.daysPerWeek)) {
+    const exercises = await getDayExercises(dayId);
+    if (!exercises.length) continue;
+    blocks.push(
+      [dayLabel(dayId), ...exercises.map((e) => `${e.name} ${e.plannedSets}x${e.repsLow}-${e.repsHigh} ${restText(e.defaultRestSeconds)}`)].join("\n")
+    );
+  }
+  return `// Rutina de Cutfy (${programLabel(t)}). Para usarla: Rutina → Importar.\n\n${blocks.join("\n\n")}\n`;
+}
+
+/** Sustituye la rutina propia por la importada y la pone como tu rutina. */
+async function applyImportedRoutine(parsed) {
+  for (const old of getDays().filter((d) => d.program === CUSTOM_PROGRAM)) {
+    for (const ex of await getDayExercises(old.id)) await DB.delete("exercises", ex.id);
+    await DB.delete("days", old.id);
+  }
+  const stamp = Date.now().toString(36);
+  for (let i = 0; i < parsed.days.length; i++) {
+    const day = parsed.days[i];
+    const id = `day_${stamp}_${i}`;
+    await DB.put("days", { id, name: day.name.slice(0, 40), order: 1000 + i, program: CUSTOM_PROGRAM, slot: `c${stamp}_${i}` });
+    for (let j = 0; j < day.exercises.length; j++) {
+      const e = day.exercises[j];
+      await DB.add("exercises", {
+        dayId: id,
+        order: j,
+        name: e.name,
+        repsLow: e.repsLow,
+        repsHigh: e.repsHigh,
+        plannedSets: e.sets,
+        defaultRestSeconds: e.rest,
+        note: "",
+        machineFields: [],
+        machineValues: {},
+        swapToday: null,
+        alternatives: [],
+      });
+    }
+  }
+  await useCustomRoutine(parsed.days.length);
+}
+
+/** Pasa a la rutina propia (y crea un dia vacio si no tiene ninguno). */
+async function useCustomRoutine(daysPerWeek) {
+  const settings = await DB.get("settings", "main");
+  settings.training.mode = "custom";
+  settings.suggestedDayOverride = null;
+  settings.weekOverride = null;
+  await DB.put("settings", settings);
+  await loadDays();
+  if (!getActiveDays().length) await addDay("Día 1");
+  const fresh = await DB.get("settings", "main");
+  fresh.training.daysPerWeek = daysPerWeek || getActiveDays().length;
+  fresh.training.weekAsked = weekStartISO(todayISO()); // no preguntar los dias justo al crearla
+  await DB.put("settings", fresh);
+  await loadDays();
+  await markRoutineCustomized();
+}
+
+/** Vista previa de lo importado: usarla aqui o pasarla a otro dispositivo. */
+function openImportPreview(parsed, sourceText, onDone) {
+  const unknown = parsed.days.flatMap((d) => d.exercises).filter((e) => !e.known).length;
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">📋 Así queda tu rutina</div>
+      <p class="hint">${parsed.days.length} ${parsed.days.length === 1 ? "día" : "días"}${
+        unknown ? ` · ❔ ${unknown} ejercicio(s) no están en el catálogo: se guardan igual, pero sin músculos ni alternativas (puedes cambiarlos luego).` : "."
+      }</p>
+      ${parsed.days
+        .map(
+          (d) => `
+        <div class="import-day">
+          <div class="field-label">${escapeHtml(d.name)}</div>
+          <ul class="tips-list">${d.exercises
+            .map(
+              (e) =>
+                `<li>${e.known ? "" : "❔ "}<strong>${escapeHtml(e.name)}</strong> <span class="hint">${e.sets}×${e.repsLow === e.repsHigh ? e.repsLow : `${e.repsLow}-${e.repsHigh}`} · ${restText(e.rest)}</span></li>`
+            )
+            .join("")}</ul>
+        </div>`
+        )
+        .join("")}
+      <button class="primary-btn" id="imp-use">Usar esta rutina en este móvil</button>
+      <button class="secondary-btn" id="imp-code">📲 Pasarla a otro móvil (código)</button>
+      <button class="secondary-btn" id="imp-back">Volver</button>
+      <p class="hint">Al usarla pasa a ser tu <strong>rutina propia</strong>. Tu historial no se toca y puedes volver a una rutina de la app en Editar rutina → Programa.</p>
+    </div>
+  `);
+  overlay.querySelector("#imp-back").addEventListener("click", () => overlay.remove());
+  overlay.querySelector("#imp-use").addEventListener("click", async (e) => {
+    e.currentTarget.disabled = true;
+    await applyImportedRoutine(parsed);
+    overlay.remove();
+    onDone();
+  });
+  overlay.querySelector("#imp-code").addEventListener("click", () => {
+    overlay.remove();
+    shareRoutineCode(sourceText);
+  });
+}
+
+/** Sube el texto y ensena un codigo de 24 h para abrirlo en otro movil. */
+async function shareRoutineCode(text) {
+  let res;
+  try {
+    res = await api("routines", { method: "POST", body: { text } });
+  } catch (e) {
+    return alert(e.message);
+  }
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">📲 Código de tu rutina</div>
+      <div class="routine-code">${escapeHtml(res.code)}</div>
+      <p class="hint">En el otro móvil: Rutina → 📥 Importar → «Tengo un código». Vale 24 horas; después se borra.</p>
+      <button class="primary-btn" id="code-ok">Hecho</button>
+    </div>
+  `);
+  overlay.querySelector("#code-ok").addEventListener("click", () => overlay.remove());
+}
+
+/** Hoja Importar / Exportar rutina. onDone tras importar una. */
+async function openRoutineIOSheet(onDone, { tab = "import" } = {}) {
+  const overlay = openSheetOverlay(`<div class="sheet" id="rio-sheet"></div>`);
+  const sheet = overlay.querySelector("#rio-sheet");
+  let current = tab;
+  const exportText = await routineToText();
+
+  function paint() {
+    sheet.innerHTML = `
+      <div class="sheet-title">📋 Importar o compartir rutina</div>
+      <div class="choice-row">
+        <button class="choice-chip ${current === "import" ? "active" : ""}" data-rio="import">📥 Importar</button>
+        <button class="choice-chip ${current === "export" ? "active" : ""}" data-rio="export">📤 Compartir la mía</button>
+      </div>
+      ${
+        current === "import"
+          ? `<p class="hint">Pega o escribe la rutina: el nombre de cada día en una línea y debajo sus ejercicios con <strong>series x reps</strong> (y el descanso si quieres). También vale copiar una tabla de Excel.</p>
+             <textarea id="rio-text" class="note-input rio-text" rows="10" placeholder="${escapeHtml(ROUTINE_EXAMPLE)}"></textarea>
+             <button class="primary-btn" id="rio-preview">Ver cómo queda</button>
+             <div class="field-row-inline">
+               <button class="secondary-btn" id="rio-file">📄 Abrir archivo</button>
+               <button class="secondary-btn" id="rio-example">Ver ejemplo</button>
+             </div>
+             <input type="file" id="rio-file-input" accept=".txt,.csv,.tsv,text/plain" hidden />
+             <label class="field-label" for="rio-code">¿Tienes un código?</label>
+             <div class="field-row-inline">
+               <input type="text" id="rio-code" class="note-input" maxlength="8" placeholder="Código" autocapitalize="characters" />
+               <button class="secondary-btn" id="rio-code-go">Abrir</button>
+             </div>`
+          : `<p class="hint">Tu rutina en texto: pásasela a quien quieras (o guárdala) y se importa en Rutina → Importar.</p>
+             <textarea id="rio-out" class="note-input rio-text" rows="10" readonly>${escapeHtml(exportText)}</textarea>
+             <button class="primary-btn" id="rio-share">Compartir</button>
+             <div class="field-row-inline">
+               <button class="secondary-btn" id="rio-copy">Copiar</button>
+               <button class="secondary-btn" id="rio-code-make">📲 Código</button>
+             </div>`
+      }
+      <button class="secondary-btn" id="rio-close">Cerrar</button>
+    `;
+    sheet.querySelectorAll("[data-rio]").forEach((b) =>
+      b.addEventListener("click", () => {
+        current = b.dataset.rio;
+        paint();
+      })
+    );
+    sheet.querySelector("#rio-close").addEventListener("click", () => overlay.remove());
+    const preview = (text) => {
+      const parsed = parseRoutineText(text);
+      if (!parsed.days.length) return alert("No he encontrado ejercicios. Pon cada uno con sus series x reps, p. ej. «Sentadilla 4x6-8».");
+      openImportPreview(parsed, text, () => {
+        overlay.remove();
+        onDone();
+      });
+    };
+    if (current === "import") {
+      sheet.querySelector("#rio-preview").addEventListener("click", () => preview(sheet.querySelector("#rio-text").value));
+      sheet.querySelector("#rio-example").addEventListener("click", () => (sheet.querySelector("#rio-text").value = ROUTINE_EXAMPLE));
+      const fileInput = sheet.querySelector("#rio-file-input");
+      sheet.querySelector("#rio-file").addEventListener("click", () => fileInput.click());
+      fileInput.addEventListener("change", async () => {
+        const file = fileInput.files[0];
+        if (file) sheet.querySelector("#rio-text").value = await file.text();
+      });
+      sheet.querySelector("#rio-code-go").addEventListener("click", async () => {
+        const code = sheet.querySelector("#rio-code").value.trim().toUpperCase();
+        if (!code) return;
+        try {
+          const { text } = await api(`routines/${encodeURIComponent(code)}`);
+          sheet.querySelector("#rio-text").value = text;
+          preview(text);
+        } catch (e) {
+          alert(e.message);
+        }
+      });
+    } else {
+      sheet.querySelector("#rio-copy").addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(exportText);
+          alert("Copiada ✅");
+        } catch (e) {
+          sheet.querySelector("#rio-out").select();
+        }
+      });
+      sheet.querySelector("#rio-share").addEventListener("click", async () => {
+        if (navigator.share) {
+          try {
+            await navigator.share({ title: "Mi rutina de Cutfy", text: exportText });
+            return;
+          } catch (e) {
+            if (e.name === "AbortError") return;
+          }
+        }
+        // Sin compartir nativo (p.ej. en el ordenador): se descarga como .txt.
+        const blob = new Blob([exportText], { type: "text/plain" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `rutina-cutfy-${todayISO()}.txt`;
+        a.click();
+      });
+      sheet.querySelector("#rio-code-make").addEventListener("click", () => shareRoutineCode(exportText));
+    }
+  }
+  paint();
+}
+
+window.parseRoutineText = parseRoutineText;
+window.routineToText = routineToText;
+window.applyImportedRoutine = applyImportedRoutine;
+window.useCustomRoutine = useCustomRoutine;
+window.openRoutineIOSheet = openRoutineIOSheet;
+window.matchExerciseName = matchExerciseName;

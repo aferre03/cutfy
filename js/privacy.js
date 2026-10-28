@@ -30,13 +30,16 @@ function renderPrivacyView(container) {
         <li>Tus <strong>marcas</strong> en los ejercicios de la liga (kg estimados) y tu <strong>fuerza relativa a tu peso</strong>. Tu peso corporal <strong>no</strong> se envía: se calcula en el móvil.</li>
         <li>Cuántos <strong>días entrenas</strong> en la temporada y cuándo fue el último.</li>
         <li>Los <strong>mensajes</strong> del chat y los <strong>toques</strong> que mandes.</li>
-        <li>Si activas los <strong>avisos</strong>: la dirección de avisos de tu móvil (la crea Apple o Google). Los avisos llegan vacíos y el texto se lo pide tu móvil a Cutfy, así que Apple y Google no ven lo que pone. Se borra al desactivarlos o al borrar tus datos de las ligas.</li>
+        <li>Si activas los <strong>avisos</strong>: la dirección de avisos de tu móvil (la crea Apple o Google). Para avisarte del fin del descanso con la app cerrada, también la hora a la que acaba (se borra al avisarte). Los avisos llegan vacíos y el texto se lo pide tu móvil a Cutfy, así que Apple y Google no ven lo que pone. Se borra al desactivarlos o al borrar tus datos de las ligas.</li>
         <li>Una <strong>clave secreta</strong> aleatoria que identifica tu móvil (no hace falta email ni nombre). El servidor solo guarda una huella de ella, no la clave.</li>
       </ul>
       <p>Lo ven los miembros de esa liga. Se guarda en un servidor de <strong>Cloudflare</strong>, que aloja la app. Cloudflare, como cualquier servidor, registra datos técnicos (dirección IP, navegador, hora) durante un tiempo limitado por seguridad.</p>
 
       <h3>🎯 Para qué y con qué permiso</h3>
       <p>Los datos del móvil, para que la app funcione. Los de las ligas, para la clasificación entre amigos. Como son datos relacionados con tu salud y forma física, solo se comparten con tu <strong>consentimiento expreso</strong> (la casilla que marcas al entrar o crear una liga). Puedes retirarlo cuando quieras saliendo de la liga.</p>
+
+      <h3>📋 Rutinas con código</h3>
+      <p>Si pasas una rutina con un código, su texto se guarda en el servidor <strong>24 horas</strong> y luego se borra. No lleva tu nombre ni ningún otro dato.</p>
 
       <h3>⏳ Cuánto tiempo</h3>
       <ul>

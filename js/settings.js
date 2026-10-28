@@ -102,6 +102,7 @@ async function renderSettingsView(container) {
       <button class="secondary-btn" id="backup-import-btn">📥 Importar copia</button>
       <input type="file" id="backup-file-input" accept=".json,application/json" hidden />
     </div>
+    <div class="theme-section" id="push-settings"></div>
     ${privacySettingsHtml(settings)}
     <button class="secondary-btn" id="tutorial-again-btn">🎓 Ver el tutorial otra vez</button>
     <p class="hint app-version">Cutfy ${APP_VERSION}</p>
@@ -150,6 +151,7 @@ async function renderSettingsView(container) {
   );
   document.getElementById("backup-export-btn").addEventListener("click", exportBackup);
   bindPrivacySettings(container, () => renderSettingsView(container));
+  renderPushSettings(container.querySelector("#push-settings"));
   container.querySelectorAll("[data-unit]").forEach((btn) =>
     btn.addEventListener("click", async () => {
       const fresh = await DB.get("settings", "main");

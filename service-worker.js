@@ -3,7 +3,7 @@
 // Cutfy siga funcionando en el gym sin señal. Los datos reales viven en
 // IndexedDB, no aqui.
 
-const CACHE_NAME = "cutfy-cache-v3.8.0";
+const CACHE_NAME = "cutfy-cache-v3.9.0";
 const ASSETS = [
   "./",
   "./index.html",
@@ -27,12 +27,14 @@ const ASSETS = [
   "./js/history.js",
   "./js/settings.js",
   "./js/routine.js",
+  "./js/routine-io.js",
   "./js/weight.js",
   "./js/charts.js",
   "./js/nutrition.js",
   "./js/league.js",
   "./js/push.js",
   "./js/privacy.js",
+  "./js/onboarding.js",
   "./js/tutorial.js",
   "./js/back-nav.js",
   "./js/app.js",
@@ -96,6 +98,8 @@ self.addEventListener("push", (event) => {
         body: n.body,
         icon: "icons/icon-192.png",
         badge: "icons/icon-192.png",
+        tag: n.tag || undefined,
+        renotify: !!n.tag,
         data: { url: n.url || "./", league: true },
       });
       // Avisa a la app abierta (si lo esta) para que mire los toques ya.

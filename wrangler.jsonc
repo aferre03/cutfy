@@ -12,6 +12,12 @@
     "directory": ".",
     "binding": "ASSETS"
   },
+  // Avisos de "descanso terminado" con la app cerrada (alarma por persona,
+  // ver RestTimer en worker/index.js). Plan gratuito: Durable Objects SQLite.
+  "durable_objects": {
+    "bindings": [{ "name": "REST_TIMERS", "class_name": "RestTimer" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RestTimer"] }],
   "d1_databases": [
     {
       "binding": "DB",

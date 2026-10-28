@@ -35,13 +35,28 @@ function dayLabel(dayId) {
   return day ? day.name : "Entreno";
 }
 
+/** En la rutina propia, la semana tiene tantos dias como la rutina. */
+async function syncCustomDaysPerWeek() {
+  if (activeProgram !== "custom") return;
+  const settings = await DB.get("settings", "main");
+  const n = Math.max(1, getActiveDays().length);
+  if (settings.training.daysPerWeek === n) return;
+  settings.training.daysPerWeek = n;
+  await DB.put("settings", settings);
+}
+
 async function addDay(name) {
   const order = daysCache.length ? Math.max(...daysCache.map((d) => d.order)) + 1 : 0;
-  const id = `day_${Date.now()}`;
+  const uid = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+  const id = `day_${uid}`;
   // slot null: dia extra que no entra en el reparto automatico de la
-  // semana, pero se puede elegir a mano en "Cambiar día".
-  await DB.put("days", { id, name, order, program: activeProgram, slot: null });
+  // semana, pero se puede elegir a mano en "Cambiar día". En una rutina
+  // propia, todos sus dias forman la semana (slot propio).
+  const slot = activeProgram === "custom" ? `c${uid}` : null;
+  await DB.put("days", { id, name, order, program: activeProgram, slot });
   await loadDays();
+  await syncCustomDaysPerWeek();
+  return id;
 }
 
 async function renameDay(dayId, name) {
@@ -57,6 +72,7 @@ async function deleteDay(dayId) {
   for (const ex of exercises) await DB.delete("exercises", ex.id);
   await DB.delete("days", dayId);
   await loadDays();
+  await syncCustomDaysPerWeek();
 }
 
 async function moveDay(dayId, direction) {

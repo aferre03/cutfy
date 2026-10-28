@@ -19,6 +19,7 @@ const TUTORIAL_STEPS = [
     title: "🛠️ Primero, elige tu rutina",
     body: `
       <p>En <strong>Entrenar → Rutina → 🛠️ Editar rutina</strong> eliges tu objetivo (músculo, fuerza, definirte…), si quieres priorizar una zona, tu nivel y dónde entrenas. Si entrenas <strong>en casa</strong>, marca el material que tienes (o nada) y los ejercicios se adaptan.</p>
+      <p>¿Ya tienes tu rutina? En <strong>Rutina → 📋 Importar</strong> la pegas tal cual (o con un código si la escribiste en el ordenador), o elige <strong>✍️ La creo yo</strong> para hacerla desde cero.</p>
       <p>No cambia nada hasta que le das a <strong>💾 Guardar cambios</strong>. ¿No sabes qué poner? <strong>Atlético + Principiante</strong> es un buen comienzo. En la pestaña <strong>Ejercicios</strong> puedes cambiar los ejercicios de cada día.</p>
     `,
   },

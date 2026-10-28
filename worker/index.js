@@ -2,13 +2,17 @@
 // y una pequena API en /api/ para las ligas entre amigos, guardada en D1.
 //
 // Lo unico que sale del movil de cada uno es: el apodo que use en cada liga
-// y, por cada liga en la que este, un resumen de esa temporada (peso
-// corporal, mejor fuerza estimada en los ejercicios de la liga, dias
-// entrenados...). El resto de datos sigue solo en el movil.
+// y, por cada liga en la que este, un resumen de esa temporada (fuerza
+// estimada y relativa en los ejercicios de la liga, dias entrenados...; el
+// peso corporal no). Ademas, si se activan los avisos, la direccion de avisos
+// del movil y la hora a la que acaba el descanso; y las rutinas que alguien
+// pasa con un codigo (24 h). El resto de datos sigue solo en el movil.
 //
 // Identidad sin email: al crear el perfil el servidor da un token secreto
 // aleatorio que la app guarda (y que va en la copia de seguridad). Solo se
 // guarda su hash.
+
+import { DurableObject } from "cloudflare:workers";
 
 const SEASON_DAYS = 30;
 const MAX_TEXT = 300;
@@ -32,6 +36,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS push_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, url TEXT, created_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+  // Rutinas para pasar de un dispositivo a otro con un codigo (24 h).
+  `CREATE TABLE IF NOT EXISTS routine_codes (code TEXT PRIMARY KEY, text TEXT NOT NULL, created_at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_push_subs_user ON push_subs (user_id)`,
   `CREATE INDEX IF NOT EXISTS idx_push_queue_user ON push_queue (user_id, id)`,
 ];
@@ -46,6 +52,8 @@ function ensureSchema(db) {
       // Admins (role = "admin") y en que ejercicios compite cada uno (JSON; null = todos).
       .then(() => db.prepare("ALTER TABLE members ADD COLUMN role TEXT").run().catch(() => {}))
       .then(() => db.prepare("ALTER TABLE members ADD COLUMN exercises TEXT").run().catch(() => {}))
+      // Etiqueta del aviso (p.ej. el de descanso sustituye al anterior).
+      .then(() => db.prepare("ALTER TABLE push_queue ADD COLUMN tag TEXT").run().catch(() => {}))
       // Privacidad: el peso corporal guardado antes se cambia por la fuerza relativa.
       .then(() => stripBodyWeights(db))
       .catch((e) => {
@@ -280,11 +288,11 @@ async function vapidHeader(db, endpoint) {
 }
 
 /** Deja el aviso en la cola de cada usuario y despierta sus moviles. */
-async function notifyUsers(db, userIds, title, body, url = "./") {
+async function notifyUsers(db, userIds, title, body, url = "./", tag = null) {
   const ids = [...new Set(userIds)];
   if (!ids.length) return;
   const now = Date.now();
-  await db.batch(ids.map((id) => db.prepare("INSERT INTO push_queue (user_id, title, body, url, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, title, body, url, now)));
+  await db.batch(ids.map((id) => db.prepare("INSERT INTO push_queue (user_id, title, body, url, tag, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(id, title, body, url, tag, now)));
   const subs = await db
     .prepare(`SELECT endpoint FROM push_subs WHERE user_id IN (${ids.map(() => "?").join(",")})`)
     .bind(...ids)
@@ -356,6 +364,27 @@ async function handleApi(request, env, path, ctx) {
     }
   }
 
+  // --- Rutinas con codigo (sin perfil: p.ej. escrita en el ordenador) ---
+  // POST /api/routines {text} -> codigo de 24 h
+  if (parts[1] === "routines" && parts.length === 2 && method === "POST") {
+    const body = await readJson(request);
+    const text = String(body.text || "").slice(0, 20000);
+    if (!text.trim()) throw new HttpError(400, "La rutina está vacía");
+    await db.prepare("DELETE FROM routine_codes WHERE created_at < ?").bind(Date.now() - 86400000).run();
+    const code = randomCode(6);
+    await db.prepare("INSERT INTO routine_codes (code, text, created_at) VALUES (?, ?, ?)").bind(code, text, Date.now()).run();
+    return json({ code });
+  }
+  // GET /api/routines/:code -> el texto de la rutina
+  if (parts[1] === "routines" && parts[2] && method === "GET") {
+    const row = await db
+      .prepare("SELECT text FROM routine_codes WHERE code = ? AND created_at > ?")
+      .bind(parts[2].toUpperCase(), Date.now() - 86400000)
+      .first();
+    if (!row) throw new HttpError(404, "Código no válido o caducado (duran 24 horas)");
+    return json({ text: row.text });
+  }
+
   const user = await requireUser(request, db);
 
   // DELETE /api/profile -> borrar todo lo mio del servidor (sale de todas las
@@ -393,13 +422,26 @@ async function handleApi(request, env, path, ctx) {
     await db.prepare("DELETE FROM push_subs WHERE endpoint = ? AND user_id = ?").bind(String(body.endpoint || ""), user.id).run();
     return json({ ok: true });
   }
+  // POST /api/push/rest {at} o {cancel: true} -> avisar cuando acabe el
+  // descanso aunque la app este cerrada (lo programa un Durable Object con
+  // una alarma a esa hora; uno por persona, el nuevo sustituye al anterior).
+  if (parts[1] === "push" && parts[2] === "rest" && method === "POST") {
+    const body = await readJson(request);
+    const at = Number(body.at);
+    if (!body.cancel && !(at > Date.now() - 5000 && at < Date.now() + 30 * 60000)) throw new HttpError(400, "Hora no válida");
+    if (!env.REST_TIMERS) return json({ ok: false });
+    const stub = env.REST_TIMERS.get(env.REST_TIMERS.idFromName(user.id));
+    await stub.fetch("https://rest/", { method: "POST", body: JSON.stringify({ userId: user.id, at, cancel: !!body.cancel }) });
+    return json({ ok: true });
+  }
+
   // GET /api/push/pending -> el aviso mas antiguo por mostrar (y se borra).
   // Uno por cada push: asi cada aviso que llega al movil tiene su texto.
   if (parts[1] === "push" && parts[2] === "pending" && method === "GET") {
     await db.prepare("DELETE FROM push_queue WHERE created_at < ?").bind(Date.now() - 86400000).run();
-    const item = await db.prepare("SELECT id, title, body, url FROM push_queue WHERE user_id = ? ORDER BY id LIMIT 1").bind(user.id).first();
+    const item = await db.prepare("SELECT id, title, body, url, tag FROM push_queue WHERE user_id = ? ORDER BY id LIMIT 1").bind(user.id).first();
     if (item) await db.prepare("DELETE FROM push_queue WHERE id = ?").bind(item.id).run();
-    return json(item ? { title: item.title, body: item.body, url: item.url } : null);
+    return json(item ? { title: item.title, body: item.body, url: item.url, tag: item.tag } : null);
   }
 
   // GET /api/profile/export -> todo lo que hay de mi en el servidor
@@ -745,3 +787,29 @@ export default {
     return withSecurityHeaders(await env.ASSETS.fetch(request));
   },
 };
+
+/** Aviso de "descanso terminado" con la app cerrada: guarda a que hora acaba
+ * el descanso de una persona y pone una alarma; al sonar, le manda el aviso
+ * push. Uno por persona (idFromName del usuario): un descanso nuevo sustituye
+ * al anterior y saltarse el descanso lo cancela. */
+export class RestTimer extends DurableObject {
+  async fetch(request) {
+    const { userId, at, cancel } = await request.json();
+    if (cancel) {
+      await this.ctx.storage.deleteAlarm();
+      await this.ctx.storage.delete("rest");
+    } else {
+      await this.ctx.storage.put("rest", { userId, at });
+      await this.ctx.storage.setAlarm(at);
+    }
+    return new Response("ok");
+  }
+
+  async alarm() {
+    const rest = await this.ctx.storage.get("rest");
+    if (!rest) return;
+    await this.ctx.storage.delete("rest");
+    await ensureSchema(this.env.DB);
+    await notifyUsers(this.env.DB, [rest.userId], "¡Descanso terminado! 💪", "A por la siguiente serie. Toca para volver a Cutfy.", "./", "cutfy-rest-done");
+  }
+}

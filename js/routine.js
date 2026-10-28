@@ -17,6 +17,7 @@ function trainingDraftFrom(training) {
   draft.comeback = comebackActive(training);
   draft.autoVolume = training.autoVolume !== false;
   draft.homeEquipment = [...homeEquipmentOf(training)];
+  draft.mode = training.mode === "custom" ? "custom" : "auto";
   return draft;
 }
 
@@ -27,7 +28,7 @@ function isRoutineEditDirty() {
   if (!draft || !savedTrainingSnapshot) return false;
   const sameEquipment =
     [...draft.homeEquipment].sort().join() === [...savedTrainingSnapshot.homeEquipment].sort().join();
-  return [...TRAINING_FIELDS, "comeback", "autoVolume"].some((f) => draft[f] !== savedTrainingSnapshot[f]) || !sameEquipment;
+  return [...TRAINING_FIELDS, "comeback", "autoVolume", "mode"].some((f) => draft[f] !== savedTrainingSnapshot[f]) || !sameEquipment;
 }
 
 function resetRoutineEdit() {
@@ -147,6 +148,7 @@ async function renderMyRoutineView(container) {
       <div class="program-summary-title">${programLabel(training)}</div>
       ${comebackActive(training) ? `<p class="hint">🔁 Modo vuelta hasta el ${formatDateLabel(training.comebackUntil)}.</p>` : ""}
       <button class="secondary-btn" id="go-edit-routine">🛠️ Editar rutina</button>
+      <button class="secondary-btn" id="go-routine-io">📋 Importar o compartir rutina</button>
     </div>
 
     <h2 class="section-title">🗓️ Cómo organizas tus días</h2>
@@ -175,6 +177,7 @@ async function renderMyRoutineView(container) {
     <button class="secondary-btn" id="go-faq">❓ Más preguntas (Más → Preguntas)</button>
   `;
 
+  document.getElementById("go-routine-io").addEventListener("click", () => openRoutineIOSheet(() => renderMyRoutineView(container)));
   document.getElementById("go-edit-routine").addEventListener("click", () => {
     armBackTrap(); // el gesto de atras de Android vuelve aqui
     routineEditState.tab = "exercises";
@@ -284,11 +287,65 @@ function trainingChipsHtml(field, options, current) {
 function renderRoutineProgramTab(el, training) {
   const draft = routineEditState.draft;
   const dirty = isRoutineEditDirty();
+  const rerenderTab = () => renderRoutineProgramTab(el, training);
+  // Quien hace la rutina: la app (con tus respuestas) o tu desde cero.
+  const modeChooser = `
+    <h2 class="section-title">🧭 ¿Quién crea tu rutina?</h2>
+    <div class="choice-row">
+      <button class="choice-chip ${draft.mode === "auto" ? "active" : ""}" data-mode-pick="auto">🤖 La app, con mis respuestas</button>
+      <button class="choice-chip ${draft.mode === "custom" ? "active" : ""}" data-mode-pick="custom">✍️ La creo yo</button>
+    </div>`;
+  const bindModeChooser = () =>
+    el.querySelectorAll("[data-mode-pick]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        draft.mode = btn.dataset.modePick;
+        rerenderTab();
+      })
+    );
+  if (draft.mode === "custom") {
+    const customDays = getDays().filter((d) => d.program === CUSTOM_PROGRAM).length;
+    el.innerHTML = `
+      ${modeChooser}
+      <p class="hint">Tú decides los días y los ejercicios, con sus series, reps y descanso. ${
+        customDays ? `Tu rutina propia tiene ${customDays} ${customDays === 1 ? "día" : "días"}.` : "Empiezas con un día vacío y vas añadiendo."
+      } Los días y ejercicios se cambian en la pestaña <strong>Ejercicios</strong> (📅 para los días).</p>
+      <button class="secondary-btn" id="custom-import">📋 Importar una rutina escrita</button>
+      ${
+        dirty
+          ? `<button class="primary-btn" id="custom-save">💾 Usar mi rutina propia</button>
+             <button class="secondary-btn" id="routine-discard">Descartar</button>`
+          : ""
+      }
+      <p class="hint">Tu historial no se toca, y puedes volver a la rutina de la app cuando quieras.</p>
+    `;
+    bindModeChooser();
+    el.querySelector("#custom-import").addEventListener("click", () =>
+      openRoutineIOSheet(async () => {
+        resetRoutineEdit();
+        routineEditState.tab = "exercises";
+        routineEditState.selectedDayId = null;
+        await renderView();
+      })
+    );
+    el.querySelector("#routine-discard")?.addEventListener("click", () => {
+      routineEditState.draft = { ...savedTrainingSnapshot };
+      rerenderTab();
+    });
+    el.querySelector("#custom-save")?.addEventListener("click", async () => {
+      await useCustomRoutine();
+      resetRoutineEdit();
+      routineEditState.tab = "exercises";
+      routineEditState.selectedDayId = null;
+      await renderView();
+    });
+    return;
+  }
   const preview = { ...training, ...draft };
   const n = training.daysPerWeek;
   const reason = splitReason(preview, n);
 
   el.innerHTML = `
+    ${modeChooser}
     <h2 class="section-title">🎯 Objetivo</h2>
     <div class="choice-list">
       ${Object.entries(TRAINING_GOALS)
@@ -350,6 +407,7 @@ function renderRoutineProgramTab(el, training) {
   `;
 
   const rerender = () => renderRoutineProgramTab(el, training);
+  bindModeChooser();
 
   el.querySelectorAll("[data-tr-field]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -387,6 +445,7 @@ function renderRoutineProgramTab(el, training) {
     if (!isRoutineEditDirty()) return;
     e.currentTarget.disabled = true;
     const next = { ...training };
+    next.mode = "auto";
     for (const f of TRAINING_FIELDS) next[f] = draft[f];
     next.homeEquipment = draft.homeEquipment;
     await ensureProgramDays(next);
@@ -398,6 +457,7 @@ function renderRoutineProgramTab(el, training) {
         : null;
     }
     fresh.training.autoVolume = draft.autoVolume;
+    fresh.training.mode = "auto";
     fresh.training.homeEquipment = draft.homeEquipment;
     fresh.suggestedDayOverride = null;
     await DB.put("settings", fresh);
@@ -409,7 +469,8 @@ function renderRoutineProgramTab(el, training) {
 }
 
 async function renderRoutineExercisesTab(el, training) {
-  const routineIds = routineDayIds(training, training.daysPerWeek);
+  // Rutina propia: todos sus dias; si no, los de tu semana.
+  const routineIds = training.mode === "custom" ? getDayIds() : routineDayIds(training, training.daysPerWeek);
   const dayIds = routineEditState.showAllDays ? [...new Set([...routineIds, ...getDayIds()])] : routineIds;
   const dayId =
     routineEditState.selectedDayId && dayIds.includes(routineEditState.selectedDayId)
@@ -451,16 +512,16 @@ async function renderRoutineExercisesTab(el, training) {
       </div>
       <button class="row-icon-btn" id="manage-days-btn" title="Gestionar días">📅</button>
     </div>
-    <button class="link-btn show-all-days" id="toggle-all-days">${
+    ${training.mode === "custom" ? "" : `<button class="link-btn show-all-days" id="toggle-all-days">${
       routineEditState.showAllDays ? "Ver solo los días de esta semana" : "Ver también los días para otras semanas"
-    }</button>
+    }</button>`}
     <ul class="exercise-list">${rows || `<p class="hint">Sin ejercicios en ${escapeHtml(dayLabel(dayId))} todavía.</p>`}</ul>
     ${dayId ? `<button class="primary-btn" id="add-exercise-btn">+ Añadir ejercicio a ${escapeHtml(dayLabel(dayId))}</button>` : ""}
   `;
 
   const rerender = () => renderRoutineExercisesTab(el, training);
 
-  el.querySelector("#toggle-all-days").addEventListener("click", () => {
+  el.querySelector("#toggle-all-days")?.addEventListener("click", () => {
     routineEditState.showAllDays = !routineEditState.showAllDays;
     rerender();
   });

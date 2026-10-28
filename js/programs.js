@@ -60,6 +60,7 @@ const GOAL_SPLITS = {
 
 /** Reparto de la semana para un programa y unos dias. */
 function splitFor(t, n) {
+  if (t.mode === "custom") return customSplit(n);
   const split =
     (t.level === "beginner" && BEGINNER_SPLITS[n]) ||
     FOCUS_SPLITS[t.focus]?.[n] ||
@@ -67,6 +68,16 @@ function splitFor(t, n) {
     SPLITS[n] ||
     SPLITS[3];
   return applySlotOrder(split, t.slotOrder?.[programKey(t)]);
+}
+
+/** Rutina propia: sus dias en el orden que tengan; si la semana tiene mas
+ * dias que la rutina, se repiten (A B A B...), y si menos, los primeros. */
+function customSplit(n) {
+  const slots = getDays()
+    .filter((d) => d.program === CUSTOM_PROGRAM && d.slot)
+    .map((d) => d.slot);
+  if (!slots.length) return [];
+  return Array.from({ length: n || slots.length }, (_, i) => slots[i % slots.length]);
 }
 
 /** El orden de los dias que cada uno elige (Dias de la rutina, ↑↓). Solo se
@@ -89,6 +100,7 @@ function applySlotOrder(split, order) {
 
 /** Por que ese reparto (o null si es el general). */
 function splitReason(t, n) {
+  if (t.mode === "custom") return null;
   if (t.level === "beginner" && BEGINNER_SPLITS[n]) {
     return "Para empezar, cuerpo completo 3 días: repites cada ejercicio más a menudo y aprendes antes la técnica.";
   }
@@ -113,6 +125,7 @@ const RECOMMENDED_DAYS = {
 };
 
 function isRecommendedDays(t, n) {
+  if (t.mode === "custom") return true;
   const [min, max] = RECOMMENDED_DAYS[t.level] || [3, 5];
   return n >= min && n <= max;
 }
@@ -456,6 +469,8 @@ const DEFAULT_TRAINING = { goal: "athletic", focus: "none", level: "intermediate
 
 /** Clave del programa (combinacion elegida): es el `program` de sus dias. */
 function programKey(t) {
+  // Rutina propia (creada desde cero o importada): sus dias van aparte.
+  if (t.mode === "custom") return CUSTOM_PROGRAM;
   const key = [t.goal, t.focus, t.level, t.place].join("|");
   if (t.place !== "home") return key;
   // En casa, cada combinacion de material tiene sus propios dias (la de
@@ -464,10 +479,12 @@ function programKey(t) {
   return eq === [...LEGACY_HOME_EQUIPMENT].sort().join("+") ? key : `${key}|${eq || "nada"}`;
 }
 
+const CUSTOM_PROGRAM = "custom";
 const DEFAULT_PROGRAM = programKey(DEFAULT_TRAINING);
 
 /** "🏃 Atlético · 🍑 Glúteo y pierna · Intermedio · 🏠 Casa" (sin lo que es por defecto). */
 function programLabel(t) {
+  if (t.mode === "custom") return "✍️ Rutina propia";
   const parts = [`${TRAINING_GOALS[t.goal].emoji} ${TRAINING_GOALS[t.goal].label}`];
   if (t.focus !== "none") parts.push(`${TRAINING_FOCUSES[t.focus].emoji} ${TRAINING_FOCUSES[t.focus].label}`);
   parts.push(TRAINING_LEVELS[t.level].label);
@@ -485,6 +502,7 @@ function programLabel(t) {
 /** Crea (una sola vez por combinacion) los dias que le falten, con sus
  * ejercicios. Lo que ya existe no se toca nunca. */
 async function ensureProgramDays(t) {
+  if (t.mode === "custom") return;
   const key = programKey(t);
   const settings = await DB.get("settings", "main");
   if (settings.training.generated?.[key]) return;
@@ -628,7 +646,8 @@ function balanceWeeklySets(days, t) {
 /** Series extra de esta semana para el programa guardado (Map exerciseId ->
  * extra), o vacio si el ajuste esta desactivado. */
 async function weeklySetBoosts(training) {
-  if (training.autoVolume === false) return new Map();
+  // En una rutina propia se respetan tus series tal cual.
+  if (training.autoVolume === false || training.mode === "custom") return new Map();
   const key = programKey(training);
   const days = [];
   for (const slot of splitFor(training, training.daysPerWeek)) {

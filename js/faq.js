@@ -94,6 +94,14 @@ const FAQ_SECTIONS = [
     title: "⏱️ Tiempo en el gimnasio",
     items: [
       {
+        q: "¿Puedo meter mi propia rutina o crearla desde cero?",
+        a: "Sí. En Rutina → 📋 Importar o compartir rutina puedes pegarla escrita así: el nombre de cada día en una línea y debajo sus ejercicios con series x reps (y el descanso si quieres), p. ej. «Press banca 4x6-8 3:00». También vale una tabla copiada de Excel o un archivo .txt. Para hacerla desde cero: Editar rutina → Programa → ✍️ La creo yo. Si la escribes en el ordenador, abre ahí cutfy.aferre2003.workers.dev, impórtala y pulsa «Pasarla a otro móvil»: te da un código de 24 h que metes en el móvil.",
+      },
+      {
+        q: "¿Puedo pasarle mi rutina a un amigo?",
+        a: "Sí: Rutina → 📋 Importar o compartir → Compartir la mía. Se la mandas por WhatsApp como texto (o con un código de 24 h) y él la importa en su móvil.",
+      },
+      {
         q: "¿Cómo cronometro el entreno?",
         a: "En Hoy pulsa ▶️ Empezar entreno: el cronómetro sigue aunque salgas de la app o bloquees el móvil, y al pulsar Hemos terminado se guarda la duración. En cada ejercicio puedes pulsar ▶️ Empezar serie antes de cada serie: al guardarla se apunta lo que ha durado. En el Historial verás la duración del entreno, de cada ejercicio y de cada serie. Si no pulsas Empezar, el cronómetro arranca solo con tu primera serie.",
       },

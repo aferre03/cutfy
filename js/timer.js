@@ -88,6 +88,10 @@ function showRestTimer(initialSeconds, comparison, onDone) {
 
   let endTime = Date.now() + initialSeconds * 1000;
   let finished = false;
+  // Aviso desde el servidor al acabar (llega aunque cierres la app).
+  scheduleRestPush(endTime);
+  let offerPush = false;
+  pushState().then((s) => (offerPush = s === "off"));
   let wakeLock = null;
   let minimized = false;
 
@@ -171,18 +175,31 @@ function showRestTimer(initialSeconds, comparison, onDone) {
       }
       <button class="primary-btn" id="rest-continue">${finished ? "Continuar" : "Saltar descanso"}</button>
       ${finished ? "" : `<button class="rest-minimize-btn" id="rest-minimize">Minimizar y seguir usando la app ⬇️</button>`}
+      ${offerPush && !finished ? `<button class="rest-minimize-btn" id="rest-push">🔔 Avisarme aunque cierre la app</button>` : ""}
     `;
 
+    overlay.querySelector("#rest-push")?.addEventListener("click", async () => {
+      try {
+        await enablePush();
+        offerPush = false;
+        scheduleRestPush(endTime);
+        paint();
+      } catch (e) {
+        alert(e.message);
+      }
+    });
     const minimizeBtn = overlay.querySelector("#rest-minimize");
     if (minimizeBtn) minimizeBtn.addEventListener("click", minimize);
 
     if (!finished) {
       overlay.querySelector("#rest-minus").addEventListener("click", () => {
         endTime = Math.max(Date.now(), endTime - 15000);
+        scheduleRestPush(endTime);
         paint();
       });
       overlay.querySelector("#rest-plus").addEventListener("click", () => {
         endTime += 15000;
+        scheduleRestPush(endTime);
         paint();
       });
     }
@@ -193,6 +210,7 @@ function showRestTimer(initialSeconds, comparison, onDone) {
   /** Quita el temporizador sin llamar a onDone (lo sustituye otro nuevo). */
   function discard() {
     clearInterval(interval);
+    if (!finished) cancelRestPush();
     document.removeEventListener("visibilitychange", onVisibilityChange);
     if (wakeLock) wakeLock.release().catch(() => {});
     overlay.remove();

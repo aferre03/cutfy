@@ -51,7 +51,7 @@ function sectionOf(viewId) {
 // grande = rediseno; mediano = algo nuevo; pequeno = arreglos. Tiene que
 // coincidir con CACHE_NAME en service-worker.js (se cambian los dos en cada
 // publicacion, para que los moviles descarguen la version nueva).
-const APP_VERSION = "v3.8.0";
+const APP_VERSION = "v3.9.0";
 
 const appState = { view: "workout", lastView: {} };
 
@@ -79,7 +79,14 @@ async function init() {
     startNudgeWatch();
   };
   if (openedFromInvite) afterIntro();
-  else maybeOfferTutorial(afterIntro);
+  else if (await needsOnboarding()) {
+    // Primera vez: lo primero es crear la rutina; despues, el tutorial.
+    runOnboarding(async (goTo) => {
+      if (goTo === "routineEdit") routineEditState.tab = "exercises";
+      await switchToView(goTo || "workout");
+      maybeOfferTutorial(afterIntro);
+    });
+  } else maybeOfferTutorial(afterIntro);
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("service-worker.js").catch(() => {});

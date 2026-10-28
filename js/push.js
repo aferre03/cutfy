@@ -74,10 +74,10 @@ async function pushCardHtml() {
   const state = await pushState();
   if (state === "on") return "";
   const text = {
-    off: "Activa los avisos para enterarte al momento de los toques y de quién entra en tus ligas, aunque tengas la app cerrada.",
+    off: "Activa los avisos para saber cuándo acaba el descanso y enterarte de los toques de la liga, aunque tengas la app cerrada.",
     denied: "Tienes los avisos de Cutfy bloqueados. Para recibir los toques, actívalos en los ajustes del móvil (Notificaciones → Cutfy).",
     "needs-install": "Para recibir avisos en iPhone, añade Cutfy a la pantalla de inicio (Compartir → Añadir a pantalla de inicio) y ábrela desde ahí.",
-    unsupported: "Este navegador no admite avisos. Los toques te saldrán al abrir la app.",
+    unsupported: "Este navegador no admite avisos. Los toques y el fin del descanso te saldrán solo con la app abierta.",
   }[state];
   return `
     <div class="privacy-box push-card">
@@ -106,3 +106,50 @@ window.disablePush = disablePush;
 window.refreshPushSubscription = refreshPushSubscription;
 window.pushCardHtml = pushCardHtml;
 window.bindPushCard = bindPushCard;
+
+// --- Aviso de "descanso terminado" con la app cerrada ---
+// El movil congela la app al cerrarla o bloquearla, asi que el aviso lo manda
+// el servidor a la hora en que acaba el descanso (solo se le dice esa hora).
+let restPushTimer = null;
+function scheduleRestPush(endTime) {
+  // Agrupado: los +15 s / -15 s seguidos solo mandan la ultima hora.
+  clearTimeout(restPushTimer);
+  restPushTimer = setTimeout(async () => {
+    try {
+      if ((await pushState()) !== "on") return;
+      await api("push/rest", { method: "POST", body: { at: Math.round(endTime) } });
+    } catch (e) {
+      // sin conexion: queda el aviso de la propia app
+    }
+  }, 400);
+}
+
+function cancelRestPush() {
+  clearTimeout(restPushTimer);
+  pushState()
+    .then((s) => (s === "on" ? api("push/rest", { method: "POST", body: { cancel: true } }) : null))
+    .catch(() => {});
+}
+
+window.scheduleRestPush = scheduleRestPush;
+window.cancelRestPush = cancelRestPush;
+
+/** Seccion de Ajustes: estado de los avisos, activar o desactivar. */
+async function renderPushSettings(el) {
+  const state = await pushState();
+  el.innerHTML = `
+    <h2 class="section-title">🔔 Avisos</h2>
+    ${
+      state === "on"
+        ? `<p class="hint">Activados ✅: fin del descanso y toques de la liga, aunque la app esté cerrada.</p>
+           <button class="secondary-btn" id="push-disable">Desactivar avisos</button>`
+        : await pushCardHtml()
+    }
+  `;
+  bindPushCard(el, () => renderPushSettings(el));
+  el.querySelector("#push-disable")?.addEventListener("click", async () => {
+    await disablePush();
+    renderPushSettings(el);
+  });
+}
+window.renderPushSettings = renderPushSettings;
