@@ -81,7 +81,7 @@ async function showWorkoutComplete({ dayId, date, durationSec, onClose, onHistor
   overlay.innerHTML = `
     <div class="confetti" aria-hidden="true">${Array.from({ length: 24 }, (_, i) => `<i style="--i:${i}"></i>`).join("")}</div>
     <div class="celebrate-body">
-      <div class="celebrate-hero">${prs.length ? "🏆" : "💪"}</div>
+      <div class="celebrate-hero">${mascotSvg(prs.length ? "party" : "idle", prs.length ? "El yorki celebra tu récord" : "El yorki contento por tu entreno")}</div>
       <h1 class="celebrate-title">${prs.length ? "¡Entreno con récord!" : "¡Entreno completado!"}</h1>
       <p class="celebrate-sub">${escapeHtml(dayLabel(dayId))} · ${formatDateLabel(date)}</p>
       <div class="stat-grid">

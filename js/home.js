@@ -6,6 +6,7 @@
 /** Estado de animo de la mascota segun como vas. */
 function mascotMood(plan, lastTrainedISO, prToday) {
   if (prToday) return "party";
+  if (plan.trainedToday && plan.status !== "finished") return "train";
   if (plan.status === "restDay" || plan.status === "weekDone") return "sleep";
   if (lastTrainedISO) {
     const days = Math.round((Date.parse(todayISO()) - Date.parse(lastTrainedISO)) / 86400000);
@@ -13,8 +14,6 @@ function mascotMood(plan, lastTrainedISO, prToday) {
   }
   return "idle";
 }
-
-const MASCOT_FACE = { idle: "🐶", party: "🥳", sleep: "😴", sad: "🥺" };
 
 function greeting() {
   const h = new Date().getHours();
@@ -95,7 +94,7 @@ async function renderHomeView(container) {
   const settings = plan.settings;
   container.innerHTML = `
     <section class="home-mascot mood-${mood}" aria-label="Tu compañero">
-      <div class="mascot-face" aria-hidden="true">${MASCOT_FACE[mood]}</div>
+      <div class="mascot-face">${mascotSvg(mood)}</div>
       <p class="mascot-bubble">${mascotLine(mood, plan, daysOff)}</p>
     </section>
 
