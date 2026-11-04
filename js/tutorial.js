@@ -36,7 +36,7 @@ const TUTORIAL_STEPS = [
     title: "🏋️ Entrenar → Hoy",
     body: `
       <p>La tarjeta te dice <strong>qué toca hoy</strong>, qué zonas trabajas y cuánto dura. Se pone <strong>naranja</strong> cuando empiezas y <strong>verde</strong> al terminar.</p>
-      <p>En el botón <strong>⋯</strong> tienes lo demás: <strong>cambiar de día</strong>, <strong>¿tienes menos tiempo?</strong> (te propone una versión más corta) , <strong>📊 resumen de la semana</strong> (los lunes también te sale en Hoy), <strong>🏃 he hecho cardio</strong> y <strong>😕 voy a faltar un día</strong> (quitar el día que menos falta, juntar dos en uno exprés o rehacer la semana). Pulsa <strong>▶️ Empezar entreno</strong> y el cronómetro sigue aunque cierres la app. Toca un ejercicio para apuntar tus series, <strong>mantenlo pulsado</strong> para editarlo, cambiarlo o eliminarlo, y <strong>deslízalo a la izquierda</strong> para quitarlo solo hoy.</p>
+      <p>En el botón <strong>⋯</strong> tienes lo demás: <strong>cambiar de día</strong>, <strong>¿tienes menos tiempo?</strong> (te propone una versión más corta) , <strong>📊 resumen de la semana</strong> (los lunes también te sale en Hoy), <strong>🏃 he hecho cardio</strong> y <strong>😕 voy a faltar un día</strong> (quitar el día que menos falta, juntar dos en uno exprés o rehacer la semana). Pulsa <strong>▶️ Empezar entreno</strong> y el cronómetro sigue aunque cierres la app. Toca un ejercicio para apuntar tus series, <strong>mantenlo pulsado</strong> para editarlo, cambiarlo, eliminarlo o hacer una 🔗 superserie con el siguiente, y <strong>deslízalo a la izquierda</strong> para quitarlo solo hoy.</p>
     `,
   },
   {

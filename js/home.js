@@ -139,6 +139,7 @@ async function renderHomeView(container) {
 
     ${await weekSummaryHtml(settings)}
     ${backupNudgeHtml(settings, settings.cloudBackup ? 0 : sets.length)}
+    ${codeReminderHtml(settings)}
   `;
 
   const rerender = () => renderHomeView(container);
@@ -150,6 +151,7 @@ async function renderHomeView(container) {
   container.querySelector("#home-summary").addEventListener("click", () => openWeekSummarySheet());
   bindWeekSummary(rerender);
   bindBackupNudge(rerender);
+  bindCodeReminder(rerender);
 }
 
 window.renderHomeView = renderHomeView;

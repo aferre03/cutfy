@@ -439,12 +439,14 @@ async function renderWorkoutView(container) {
       const reps = custom ? custom : view;
       const tags = [];
       if (custom) tags.push(`<span class="swap-tag">✏️ solo hoy</span>`);
+      const ss = supersetPartner(exercises.find((x) => x.id === it.id), exercises);
       if (it.boost && !trimmed && !custom) tags.push(`<span class="boost-tag" title="Series añadidas para llegar al volumen semanal con tus días">+${it.boost} por tus días</span>`);
       if (carry) tags.push(`<span class="boost-tag">+${carry} pendiente${carry === 1 ? "" : "s"}</span>`);
       if (trimmed && sets < it.sets) tags.push(`<span class="swap-tag">⏱️ ${it.sets} → ${sets - carry}</span>`);
       return `
-        <li class="exercise-row ${complete ? "complete" : done > 0 ? "partial" : ""}" data-exercise-id="${it.id}">
+        <li class="exercise-row ${complete ? "complete" : done > 0 ? "partial" : ""} ${ss ? (ss.first ? "ss-first" : "ss-second") : ""}" data-exercise-id="${it.id}">
           <div class="exercise-row-main">
+            ${ss?.first ? `<div class="ss-tag">🔗 Superserie</div>` : ""}
             <div class="exercise-name">${escapeHtml(view.name)}${
         view.isSwapped ? ' <span class="swap-tag">🔁 hoy</span>' : ""
       }</div>
@@ -547,7 +549,7 @@ async function renderWorkoutView(container) {
     // Mantener pulsado: editar, cambiar, quitar hoy o eliminar.
     bindLongPress(row, () => {
       const it = items.find((x) => x.id === Number(row.dataset.exerciseId));
-      openExerciseRowMenu(exercises.find((x) => x.id === it.id), it, setsToday(it), plan.settings, rerender);
+      openExerciseRowMenu(exercises.find((x) => x.id === it.id), it, setsToday(it), plan.settings, rerender, exercises);
     });
   });
   container.querySelectorAll("[data-unskip]").forEach((btn) =>
@@ -694,6 +696,24 @@ function repsText(low, high) {
   return low === high ? `${low}` : `${low}-${high}`;
 }
 
+/** Superserie: un ejercicio con `superset: true` va junto al siguiente del
+ * dia (uno detras de otro y el descanso al final). Devuelve { partner, first }
+ * (first = este es el primero de los dos) o null. */
+function supersetPartner(exercise, dayExercises) {
+  if (!exercise) return null;
+  const i = dayExercises.findIndex((e) => e.id === exercise.id);
+  if (i < 0) return null;
+  if (exercise.superset && dayExercises[i + 1]) return { partner: dayExercises[i + 1], first: true };
+  if (i > 0 && dayExercises[i - 1].superset) return { partner: dayExercises[i - 1], first: false };
+  return null;
+}
+
+async function supersetHasSetsLeft(ex, settings) {
+  const boosts = await weeklySetBoosts(settings.training);
+  const planned = sessionSetsFor(ex.id, effectivePlannedSets(effectiveExercise(ex).plannedSets, ex.id, boosts, comebackActive(settings.training)), settings);
+  return (await getTodaySets(ex.id, todayISO())).length < planned;
+}
+
 /** Mantener pulsado ~0,5 s (o clic derecho en el ordenador). Si se mueve el
  * dedo (scroll o deslizar) se cancela. */
 function bindLongPress(row, onLongPress) {
@@ -728,8 +748,12 @@ function bindLongPress(row, onLongPress) {
 }
 
 /** Menu de un ejercicio de hoy (al mantenerlo pulsado). */
-function openExerciseRowMenu(rawExercise, it, setsToday, settings, onChanged) {
+function openExerciseRowMenu(rawExercise, it, setsToday, settings, onChanged, dayExercises = []) {
   const skipped = isSkippedToday(settings, it.id);
+  const ssInfo = supersetPartner(rawExercise, dayExercises);
+  const idx = dayExercises.findIndex((e) => e.id === rawExercise.id);
+  // Solo se puede juntar con el siguiente si ese no esta ya en otra superserie.
+  const nextEx = idx >= 0 && dayExercises[idx + 1] && !dayExercises[idx + 1].superset ? dayExercises[idx + 1] : null;
   const custom = todayCustom(settings, it.id);
   const overlay = openSheetOverlay(`
     <div class="sheet">
@@ -738,6 +762,13 @@ function openExerciseRowMenu(rawExercise, it, setsToday, settings, onChanged) {
         <button class="secondary-btn burger-item" data-menu="today">✏️ Series y reps solo hoy<span class="hint burger-sub">Mañana vuelve a lo de tu rutina</span></button>
         <button class="secondary-btn burger-item" data-menu="edit">🛠️ Editar en la rutina<span class="hint burger-sub">Series, reps, descanso, nombre o nota, para siempre</span></button>
         <button class="secondary-btn burger-item" data-menu="swap">🔄 Cambiar ejercicio<span class="hint burger-sub">Por una alternativa o el que quieras</span></button>
+        ${
+          ssInfo
+            ? `<button class="secondary-btn burger-item" data-menu="unsuperset">✂️ Quitar superserie<span class="hint burger-sub">Con ${escapeHtml(ssInfo.partner.name)}</span></button>`
+            : nextEx
+            ? `<button class="secondary-btn burger-item" data-menu="superset">🔗 Superserie con el siguiente<span class="hint burger-sub">${escapeHtml(nextEx.name)}: uno detrás de otro, y el descanso al final</span></button>`
+            : ""
+        }
         <button class="secondary-btn burger-item" data-menu="skip">${skipped ? "↩️ Recuperarlo hoy" : "🚫 Quitarlo solo hoy"}</button>
         <button class="secondary-btn burger-item danger-item" data-menu="delete">🗑️ Eliminar de la rutina<span class="hint burger-sub">Las series ya hechas se quedan en el historial</span></button>
       </div>
@@ -755,6 +786,15 @@ function openExerciseRowMenu(rawExercise, it, setsToday, settings, onChanged) {
         openTodayObjectiveSheet(rawExercise, view, Boolean(custom), onChanged);
       } else if (opt === "edit") openExerciseEditSheet(rawExercise, rawExercise.dayId, onChanged);
       else if (opt === "swap") openAlternativesSheet(rawExercise, onChanged);
+      else if (opt === "superset" || opt === "unsuperset") {
+        // La marca va en el primero de los dos.
+        const first = opt === "superset" ? rawExercise : ssInfo.first ? rawExercise : ssInfo.partner;
+        const fresh = await DB.get("exercises", first.id);
+        fresh.superset = opt === "superset";
+        await DB.put("exercises", fresh);
+        await markRoutineCustomized();
+        onChanged();
+      }
       else if (opt === "skip") {
         await setSkippedToday(it.id, !skipped);
         onChanged();
@@ -922,6 +962,7 @@ async function renderLogSetScreen(container, exerciseId) {
   const isComplete = todaySets.length >= targetSets;
 
   const dayExercises = await getDayExercises(rawExercise.dayId);
+  const superset = supersetPartner(rawExercise, dayExercises);
   const currentIndex = dayExercises.findIndex((e) => e.id === exerciseId);
   const nextExercise = dayExercises[currentIndex + 1] || null;
 
@@ -1053,6 +1094,13 @@ async function renderLogSetScreen(container, exerciseId) {
         ${
           exercise.isSwapped
             ? `<div class="swap-banner">🔁 Hoy en vez de ${escapeHtml(exercise.originalName)}</div>`
+            : ""
+        }
+        ${
+          superset
+            ? `<div class="ss-banner">🔗 Superserie con <strong>${escapeHtml(effectiveExercise(superset.partner).name)}</strong> · ${
+                superset.first ? "al guardar pasas directo a él, sin descanso" : "al guardar descansas y vuelves al primero"
+              }</div>`
             : ""
         }
         <div class="exercise-meta">
@@ -1262,11 +1310,20 @@ async function renderLogSetScreen(container, exerciseId) {
         repsLow: exercise.repsLow,
         base,
       });
+      // Superserie: del primero se pasa al segundo sin descanso.
+      if (superset?.first) {
+        workoutState.activeExerciseId = superset.partner.id;
+        renderLogSetScreen(container, superset.partner.id);
+        return;
+      }
+      // Tras el segundo: descanso y vuelta al primero (si le quedan series).
+      const backTo = superset && !superset.first && (await supersetHasSetsLeft(superset.partner, settings)) ? superset.partner.id : exerciseId;
       showRestTimer(exercise.defaultRestSeconds, comparison, () => {
         // Si durante el descanso se ha ido a otra pestana (o a otro
         // ejercicio), no se le saca de donde esta.
         if (appState.view === "workout" && workoutState.activeExerciseId === exerciseId) {
-          renderLogSetScreen(container, exerciseId);
+          workoutState.activeExerciseId = backTo;
+          renderLogSetScreen(container, backTo);
         }
       });
     });

@@ -136,12 +136,16 @@ function backupAgoText(ts) {
 }
 
 /** Hoja para activarla: ensena el codigo y pide confirmar que se ha guardado. */
-function openActivateBackupSheet(onDone) {
+/** Hoja para activarla o, con `replacing`, para cambiar a un codigo nuevo
+ * (la copia se sube con el nuevo y la del viejo se borra). */
+function openActivateBackupSheet(onDone, { replacing = null } = {}) {
   const code = newBackupCode();
   const overlay = openSheetOverlay(`
     <div class="sheet">
-      <div class="sheet-title">☁️ Copia en la nube</div>
-      <p class="hint">Este es tu <strong>código de recuperación</strong>. Con él recuperas todo si pierdes o cambias de móvil.</p>
+      <div class="sheet-title">${replacing ? "🔄 Tu código nuevo" : "☁️ Copia en la nube"}</div>
+      <p class="hint">Este es tu ${replacing ? "<strong>nuevo</strong> " : ""}<strong>código de recuperación</strong>. Con él recuperas todo si pierdes o cambias de móvil.${
+        replacing ? " El de antes dejará de servir." : ""
+      }</p>
       <div class="backup-code">${code}</div>
       <div class="row-btn-pair">
         <button class="secondary-btn" id="bk-copy">📋 Copiar</button>
@@ -149,7 +153,7 @@ function openActivateBackupSheet(onDone) {
       </div>
       <div class="privacy-box">🔐 Tus datos se cifran en tu móvil con este código antes de subirse: el servidor no puede leerlos. Por eso, <strong>si pierdes el código nadie puede recuperar la copia</strong>. Guárdalo en tus notas, en una foto o mándatelo por WhatsApp.</div>
       <label class="consent-row"><input type="checkbox" id="bk-saved" /> He guardado mi código</label>
-      <button class="primary-btn" id="bk-go" disabled>Activar y hacer la primera copia</button>
+      <button class="primary-btn" id="bk-go" disabled>${replacing ? "Cambiar al código nuevo" : "Activar y hacer la primera copia"}</button>
       <button class="secondary-btn" id="bk-close">Cancelar</button>
     </div>
   `);
@@ -174,15 +178,25 @@ function openActivateBackupSheet(onDone) {
     go.disabled = true;
     go.textContent = "Subiendo...";
     const settings = await DB.get("settings", "main");
-    settings.cloudBackup = { code, lastAt: null };
+    const previous = settings.cloudBackup || null;
+    settings.cloudBackup = { code, lastAt: null, codeCheckedAt: Date.now() };
     await DB.put("settings", settings);
     try {
       await uploadCloudBackup();
+      // La del codigo viejo solo se borra cuando la nueva ya esta subida.
+      if (replacing) await backupFetch(await backupIdOf(replacing), { method: "DELETE" }).catch(() => {});
       overlay.remove();
-      alert("✅ Copia hecha. A partir de ahora se guarda sola al terminar cada entreno.");
+      alert(replacing ? "✅ Código cambiado. Guarda bien el nuevo: el de antes ya no sirve." : "✅ Copia hecha. A partir de ahora se guarda sola al terminar cada entreno.");
     } catch (err) {
       overlay.remove();
-      alert(`Copia activada, pero no se pudo subir ahora (${err.message}). Se intentará al terminar el próximo entreno.`);
+      if (replacing) {
+        const back = await DB.get("settings", "main");
+        back.cloudBackup = previous;
+        await DB.put("settings", back);
+        alert(`No se ha podido cambiar el código (${err.message}). Sigues con el de siempre.`);
+      } else {
+        alert(`Copia activada, pero no se pudo subir ahora (${err.message}). Se intentará al terminar el próximo entreno.`);
+      }
     }
     onDone();
   });
@@ -246,6 +260,7 @@ async function renderCloudBackupSettings(el) {
         ? `<p class="hint">Activada ✅ · última copia: <strong>${backupAgoText(cb.lastAt)}</strong>. Se guarda sola al terminar cada entreno, cifrada con tu código.</p>
            <button class="secondary-btn" id="bk-now">⬆️ Hacer copia ahora</button>
            <button class="secondary-btn" id="bk-show">🔑 Ver mi código</button>
+           <button class="secondary-btn" id="bk-change">🔄 Cambiar mi código</button>
            <button class="secondary-btn danger-btn" id="bk-off">Borrar la copia y desactivar</button>`
         : `<p class="hint">Si pierdes o cambias de móvil, recuperas todo con un código. Se cifra en tu móvil: nadie más puede leerla.</p>
            <button class="primary-btn" id="bk-on">Activar copia en la nube</button>`
@@ -255,7 +270,12 @@ async function renderCloudBackupSettings(el) {
   const rerender = () => renderCloudBackupSettings(el);
   el.querySelector("#bk-on")?.addEventListener("click", () => openActivateBackupSheet(rerender));
   el.querySelector("#bk-restore").addEventListener("click", openRestoreBackupSheet);
-  el.querySelector("#bk-show")?.addEventListener("click", () => alert(`Tu código de recuperación:\n\n${cb.code}\n\nGuárdalo bien y no lo compartas.`));
+  el.querySelector("#bk-show")?.addEventListener("click", () => openShowCodeSheet(rerender));
+  el.querySelector("#bk-change")?.addEventListener("click", () => {
+    if (confirm("¿Crear un código nuevo? El de ahora dejará de servir (por ejemplo, si crees que alguien lo ha visto o lo has perdido).")) {
+      openActivateBackupSheet(rerender, { replacing: cb.code });
+    }
+  });
   el.querySelector("#bk-now")?.addEventListener("click", async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
@@ -279,6 +299,79 @@ async function renderCloudBackupSettings(el) {
     delete fresh.cloudBackup;
     await DB.put("settings", fresh);
     rerender();
+  });
+}
+
+/** Hoja con tu codigo (para volver a guardarlo). Cuenta como revisado. */
+async function openShowCodeSheet(onDone = () => {}) {
+  const settings = await DB.get("settings", "main");
+  const code = settings.cloudBackup?.code;
+  if (!code) return;
+  settings.cloudBackup.codeCheckedAt = Date.now();
+  await DB.put("settings", settings);
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">🔑 Tu código de recuperación</div>
+      <div class="backup-code">${code}</div>
+      <div class="row-btn-pair">
+        <button class="secondary-btn" id="sc-copy">📋 Copiar</button>
+        <button class="secondary-btn" id="sc-share">📤 Guardarlo</button>
+      </div>
+      <p class="hint">Guárdalo en tus notas, en una foto o mándatelo por WhatsApp. No se lo des a nadie: abre tu copia.</p>
+      <button class="primary-btn" id="sc-close">Hecho</button>
+    </div>
+  `);
+  overlay.querySelector("#sc-close").addEventListener("click", () => {
+    overlay.remove();
+    onDone();
+  });
+  overlay.querySelector("#sc-copy").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    try {
+      await navigator.clipboard.writeText(code);
+      btn.textContent = "✅ Copiado";
+    } catch (err) {
+      prompt("Copia tu código:", code);
+    }
+  });
+  overlay.querySelector("#sc-share").addEventListener("click", () => {
+    const text = `Mi código de recuperación de Cutfy: ${code} (guárdalo y no lo compartas: abre tu copia de seguridad).`;
+    if (navigator.share) navigator.share({ text }).catch(() => {});
+    else prompt("Guarda tu código:", code);
+  });
+}
+
+const CODE_REMINDER_DAYS = 90;
+
+/** Cada 90 dias: "¿sigues teniendo tu codigo?" (en Inicio). */
+function codeReminderHtml(settings) {
+  const cb = settings.cloudBackup;
+  if (!cb?.code || !cb.codeCheckedAt) return "";
+  if (Date.now() - cb.codeCheckedAt < CODE_REMINDER_DAYS * 86400000) return "";
+  return `
+    <div class="week-card backup-card" id="code-reminder">
+      <div class="week-card-title">🔑 ¿Sigues teniendo tu código?</div>
+      <p class="hint">Sin él no se puede recuperar tu copia si pierdes el móvil. Compruébalo un momento.</p>
+      <div class="today-actions">
+        <button class="primary-btn" id="code-show">Ver mi código</button>
+        <button class="secondary-btn" id="code-ok">Sí, lo tengo</button>
+      </div>
+    </div>`;
+}
+
+async function bindCodeReminder(onChanged) {
+  // Quien ya tenia la copia antes de esto empieza a contar desde hoy.
+  const settings = await DB.get("settings", "main");
+  if (settings.cloudBackup?.code && !settings.cloudBackup.codeCheckedAt) {
+    settings.cloudBackup.codeCheckedAt = Date.now();
+    await DB.put("settings", settings);
+  }
+  document.getElementById("code-show")?.addEventListener("click", () => openShowCodeSheet(onChanged));
+  document.getElementById("code-ok")?.addEventListener("click", async () => {
+    const s = await DB.get("settings", "main");
+    s.cloudBackup.codeCheckedAt = Date.now();
+    await DB.put("settings", s);
+    onChanged();
   });
 }
 
@@ -323,6 +416,9 @@ async function deleteCloudBackup() {
 }
 
 window.deleteCloudBackup = deleteCloudBackup;
+window.codeReminderHtml = codeReminderHtml;
+window.bindCodeReminder = bindCodeReminder;
+window.openShowCodeSheet = openShowCodeSheet;
 window.autoCloudBackup = autoCloudBackup;
 window.renderCloudBackupSettings = renderCloudBackupSettings;
 window.openRestoreBackupSheet = openRestoreBackupSheet;

@@ -114,6 +114,10 @@ const FAQ_SECTIONS = [
         a: "En Hoy pulsa ▶️ Empezar entreno: el cronómetro sigue aunque salgas de la app o bloquees el móvil, y al pulsar Hemos terminado se guarda la duración. En el Historial verás la duración de cada entreno. Si no pulsas Empezar, el cronómetro arranca solo con tu primera serie.",
       },
       {
+        q: "¿Qué es una superserie y cómo la hago?",
+        a: "Dos ejercicios seguidos sin descanso entre ellos, y el descanso al final (p. ej. bíceps y tríceps). Ahorras tiempo porque un músculo descansa mientras trabaja el otro. Mantén pulsado el primero en Hoy → 🔗 Superserie con el siguiente. Al guardar una serie del primero pasas directo al segundo; al guardar la del segundo descansas y vuelves al primero. Se quita igual (✂️ Quitar superserie).",
+      },
+      {
         q: "¿Puedo saltarme un ejercicio o cambiarlo solo hoy?",
         a: "Sí. Mantén pulsado un ejercicio en Hoy y te salen todas las opciones: series y reps solo hoy, editarlo en la rutina, cambiarlo, quitarlo hoy o eliminarlo. También puedes deslizarlo a la izquierda y se quita solo hoy (con ↩️ Recuperar vuelve). Con 🔄 lo cambias por una alternativa recomendada o buscas cualquier ejercicio, solo hoy o para siempre. Y dentro del ejercicio, en «Objetivo ✏️», cambias series y reps solo para hoy.",
       },
@@ -215,6 +219,10 @@ const FAQ_SECTIONS = [
       {
         q: "¿Y si pierdo el código de la copia en la nube?",
         a: "Entonces no se puede recuperar: tus datos se cifran con ese código en tu móvil y nadie más lo tiene, ni Cutfy. Mientras tengas tu móvil, puedes verlo en Ajustes → ☁️ Copia en la nube → Ver mi código. Guárdalo en tus notas o en una foto.",
+      },
+      {
+        q: "¿Puedo cambiar el código de la copia?",
+        a: "Sí: ⚙️ Ajustes → ☁️ Copia en la nube → 🔄 Cambiar mi código. Se sube tu copia con el código nuevo y la del viejo se borra, así que el de antes deja de servir. Además, cada 3 meses Inicio te pregunta si sigues teniendo tu código guardado.",
       },
       {
         q: "¿Cómo funciona la Liga?",
