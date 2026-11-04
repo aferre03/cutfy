@@ -1261,7 +1261,7 @@ button:focus:not(:focus-visible) { outline: none; }
 
 /* --- Inicio --- */
 .home-mascot { display: flex; align-items: center; gap: 0.8rem; margin: 0.2rem 0 1rem; }
-.mascot-face { width: 6.2rem; flex-shrink: 0; position: relative; background: none; border: 0; padding: 0; cursor: pointer; perspective: 600px; border-radius: 16px; }
+.mascot-face { width: 7rem; height: 7rem; display: flex; align-items: flex-end; justify-content: center; flex-shrink: 0; position: relative; background: none; border: 0; padding: 0; cursor: pointer; perspective: 600px; border-radius: 16px; }
 /* Gracias al tocarlo */
 .yk-trick-spin { animation: yk-spin 0.9s ease-in-out; }
 .yk-trick-flip { animation: yk-flip 0.95s cubic-bezier(.3,.7,.4,1); }
@@ -1294,31 +1294,43 @@ button:focus:not(:focus-visible) { outline: none; }
 .home-tile-sub { font-size: 0.8rem; color: var(--muted); line-height: 1.3; overflow-wrap: anywhere; }
 .home-tile .sum-dots { margin: 0.2rem 0; }
 
-/* --- Mascota (js/mascot.js): capas de la imagen + parpados en SVG.
- * Coordenadas en las de la imagen (610 x 927). --- */
-.yk { width: 100%; height: auto; overflow: visible; display: block; }
-.yk g, .yk path, .yk rect, .yk ellipse { transform-box: view-box; }
-.yk-dog { transform-origin: 305px 905px; }
-.yk-ear-l { transform-origin: 190px 205px; transition: transform 0.45s; }
-.yk-ear-r { transform-origin: 455px 182px; transition: transform 0.45s; }
-.yk-tail { transform-origin: 96px 790px; transition: transform 0.45s; }
-.yk-lid { transform: scaleY(0); transition: transform 0.35s; }
-.yk-lid-l { transform-origin: 243px 296px; }
-.yk-lid-r { transform-origin: 422px 256px; }
-.yk-dumbbell { transform-origin: 305px 815px; }
-/* contento: respira, parpadea, mueve la cola y de vez en cuando las orejas */
-.yk-idle .yk-dog { animation: yk-breathe 2.8s ease-in-out infinite; }
-.yk-idle .yk-lid { animation: yk-blink 4.6s infinite; }
-.yk-idle .yk-tail { animation: yk-wag 0.42s ease-in-out infinite alternate; }
-.yk-idle .yk-ear-l { animation: yk-twitch-l 5.5s ease-in-out infinite; }
-.yk-idle .yk-ear-r { animation: yk-twitch-r 7s ease-in-out 1.2s infinite; }
+/* --- Mascota (js/mascot.js): un dibujo por pose, en capas. Los puntos de
+ * giro (--o-*) los pone cada pose, en las coordenadas de su imagen. --- */
+.yk { width: 100%; height: auto; max-height: 100%; overflow: visible; display: block; }
+.yk g, .yk path, .yk rect, .yk ellipse, .yk circle { transform-box: view-box; }
+.yk-dog { transform-origin: var(--o-dog); }
+.yk-ear-l { transform-origin: var(--o-ear-l); }
+.yk-ear-r { transform-origin: var(--o-ear-r); }
+.yk-tail { transform-origin: var(--o-tail); }
+.yk-lid { transform: scaleY(0); }
+/* sentado: respira, parpadea, mueve la cola y de vez en cuando las orejas */
+.yk-idle .yk-dog { animation: yk-breathe 3s ease-in-out infinite; }
+.yk-idle .yk-lid { animation: yk-blink 4.8s infinite; }
+.yk-idle .yk-tail { animation: yk-wag 0.5s ease-in-out infinite alternate; }
+.yk-idle .yk-ear-l { animation: yk-twitch-l 6s ease-in-out infinite; }
+.yk-idle .yk-ear-r { animation: yk-twitch-r 7.5s ease-in-out 1.4s infinite; }
 /* record: da vueltas en circulo (como persiguiendose la cola) con confeti */
 .yk-party { animation: yk-chase 1.8s ease-in-out infinite; }
 .yk-party .yk-ear-l { animation: yk-flap-l 0.31s ease-in-out infinite alternate; }
 .yk-party .yk-ear-r { animation: yk-flap-r 0.31s ease-in-out infinite alternate; }
 .yk-party .yk-tail { animation: yk-wag 0.16s ease-in-out infinite alternate; }
 .yk-confetti rect { animation: yk-fall 1.5s linear infinite; transform-box: fill-box; }
+/* durmiendo: respira hondo, alguna vez mueve la oreja, zzz */
+.yk-sleep .yk-dog { animation: yk-sleep-breathe 3.8s ease-in-out infinite; }
+.yk-sleep .yk-ear-r { animation: yk-twitch-r 9s ease-in-out 2s infinite; }
+.yk-zzz text { opacity: 0; animation: yk-zz 3s ease-in infinite; transform-box: fill-box; }
+.yk-zzz text:nth-child(2) { animation-delay: 1s; }
+.yk-zzz text:nth-child(3) { animation-delay: 2s; }
+/* corriendo: galope (sube y baja), lineas de velocidad y polvo */
+.yk-train .yk-dog { animation: yk-gallop 0.42s ease-in-out infinite; }
+.yk-speed path { animation: yk-speed 0.42s linear infinite; }
+.yk-speed path:nth-child(2) { animation-delay: 0.14s; }
+.yk-speed path:nth-child(3) { animation-delay: 0.28s; }
+.yk-dust circle { animation: yk-dust 0.84s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.yk-dust circle:nth-child(2) { animation-delay: 0.28s; }
+.yk-dust circle:nth-child(3) { animation-delay: 0.56s; }
 @keyframes yk-breathe { 50% { transform: scale(1.012, 0.99); } }
+@keyframes yk-sleep-breathe { 0%, 100% { transform: scale(1, 1); } 45% { transform: scale(1.015, 1.035); } }
 @keyframes yk-blink { 0%, 93%, 100% { transform: scaleY(0); } 95.5% { transform: scaleY(1); } }
 @keyframes yk-wag { from { transform: rotate(-12deg); } to { transform: rotate(12deg); } }
 @keyframes yk-twitch-l { 0%, 86%, 100% { transform: rotate(0); } 89% { transform: rotate(-9deg); } 92% { transform: rotate(3deg); } 95% { transform: rotate(0); } }
@@ -1326,6 +1338,10 @@ button:focus:not(:focus-visible) { outline: none; }
 @keyframes yk-flap-l { from { transform: rotate(4deg); } to { transform: rotate(-14deg); } }
 @keyframes yk-flap-r { from { transform: rotate(-4deg); } to { transform: rotate(14deg); } }
 @keyframes yk-fall { from { transform: translateY(-80px) rotate(0); } to { transform: translateY(1050px) rotate(320deg); } }
+@keyframes yk-zz { 0% { opacity: 0; transform: translate(0, 0) scale(0.7); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(60px, -110px) scale(1.1); } }
+@keyframes yk-gallop { 0%, 100% { transform: translateY(0) rotate(0); } 25% { transform: translateY(-36px) rotate(-3deg); } 50% { transform: translateY(0) rotate(0); } 75% { transform: translateY(-14px) rotate(2deg); } }
+@keyframes yk-speed { 0% { transform: translateX(40px); opacity: 0; } 30% { opacity: 0.9; } 100% { transform: translateX(-120px); opacity: 0; } }
+@keyframes yk-dust { 0% { transform: translateX(0) scale(0.4); opacity: 0.8; } 100% { transform: translateX(-120px) scale(1.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .yk *, .yk { animation: none !important; } }
 
 
