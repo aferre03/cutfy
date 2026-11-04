@@ -41,6 +41,9 @@ function renderPrivacyView(container) {
       <h3>📋 Rutinas con código</h3>
       <p>Si pasas una rutina con un código, su texto se guarda en el servidor <strong>24 horas</strong> y luego se borra. No lleva tu nombre ni ningún otro dato.</p>
 
+      <h3>☁️ Copia en la nube</h3>
+      <p>Solo si la activas. Antes de subirse, tus datos se <strong>cifran en tu móvil</strong> con tu código de recuperación, que no se envía nunca: en el servidor solo hay un bloque ilegible y una huella del código para encontrarlo. Ni Cutfy ni Cloudflare pueden leerla, y por eso sin el código no se puede recuperar. Se borra cuando la desactivas, al borrar todos tus datos, o sola si pasa un año sin actualizarse.</p>
+
       <h3>⏳ Cuánto tiempo</h3>
       <ul>
         <li>En el móvil: hasta que tú lo borres.</li>
@@ -137,6 +140,7 @@ function bindPrivacySettings(container, rerender) {
       !confirm(
         "Se borrará TODO: rutina, series, historial, peso, dieta y ajustes de este móvil" +
           ((await getLeagueProfile()) ? ", y tus datos de las ligas en el servidor" : "") +
+          ((await DB.get("settings", "main"))?.cloudBackup ? ", y tu copia en la nube" : "") +
           ".\n\nNo se puede deshacer. Si quieres guardar algo, exporta antes una copia. ¿Seguir?"
       )
     )
@@ -149,6 +153,10 @@ function bindPrivacySettings(container, rerender) {
         alert(`${e.message}\n\nNo se ha borrado nada. Prueba otra vez con conexión (o borra antes tus datos de las ligas).`);
         return;
       }
+    }
+    if (!(await deleteCloudBackup())) {
+      alert("No se ha podido borrar tu copia en la nube (¿sin conexión?). No se ha borrado nada: prueba otra vez con conexión.");
+      return;
     }
     await DB.replaceAll({});
     location.reload();

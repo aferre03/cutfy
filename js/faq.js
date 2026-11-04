@@ -29,7 +29,15 @@ const FAQ_SECTIONS = [
       },
       {
         q: "¿Tengo que calentar?",
-        a: "Sí: 5 minutos de algo suave (bici, cinta) y, en el primer ejercicio de cada zona, 1-2 series ligeras de aproximación antes de las de verdad. Esas series de calentamiento no hace falta apuntarlas.",
+        a: "Sí: 5 minutos de algo suave (bici, cinta) y, en el primer ejercicio de cada zona, 1-2 series ligeras de aproximación antes de las de verdad. Esas series de calentamiento no hace falta apuntarlas. En los ejercicios grandes, antes de tu primera serie, la app te propone el calentamiento (🔥) con el peso de cada serie.",
+      },
+      {
+        q: "¿Qué discos pongo en la barra?",
+        a: "En los ejercicios de barra o de cargar discos, debajo del peso sale 🏋️ Por lado: los discos que van en cada lado para el peso que has puesto (lo que apuntas son solo los discos; la barra la suma la app).",
+      },
+      {
+        q: "¿Y si me estanco?",
+        a: "Si llevas 3 sesiones sin superar tu mejor marca en un ejercicio, el 💡 te avisa y te propone qué probar. Si llegas a 5, te propone una semana de descarga (bajar un 10 % y volver a subir) o cambiar a una variante. En déficit, mantener ya es buena señal.",
       },
       {
         q: "¿Cómo apunto el peso?",
@@ -194,7 +202,7 @@ const FAQ_SECTIONS = [
     items: [
       {
         q: "¿Dónde se guardan mis datos?",
-        a: "Solo en tu móvil (en el navegador). Por eso es importante hacer de vez en cuando una 📤 copia de seguridad en Ajustes. Lo único que sale del móvil es lo que compartes en las ligas, y solo si aceptas: tu apodo, tus marcas en los ejercicios de la liga y los días que entrenas. Tu peso NO se comparte. Todo lo explica Más → Privacidad.",
+        a: "Solo en tu móvil (en el navegador). Por eso es importante activar la ☁️ copia en la nube (Ajustes): se cifra en tu móvil y se guarda sola al terminar cada entreno. Lo único que sale del móvil es lo que compartes en las ligas, y solo si aceptas: tu apodo, tus marcas en los ejercicios de la liga y los días que entrenas. Tu peso NO se comparte. Todo lo explica Más → Privacidad.",
       },
       {
         q: "¿Cómo borro mis datos?",
@@ -202,7 +210,11 @@ const FAQ_SECTIONS = [
       },
       {
         q: "¿Cómo paso mis datos a otro móvil?",
-        a: "En el móvil viejo: Ajustes → 📤 Exportar copia. En el nuevo: abre Cutfy, Ajustes → 📥 Importar copia y elige el archivo.",
+        a: "Con la ☁️ copia en la nube activada: en el móvil nuevo abre Cutfy y pulsa «Ya usaba Cutfy: recuperar mi copia» (o Ajustes → Recuperar con mi código) y escribe tu código de recuperación. También puedes usar un archivo: 📤 Exportar copia en el viejo y 📥 Importar copia en el nuevo.",
+      },
+      {
+        q: "¿Y si pierdo el código de la copia en la nube?",
+        a: "Entonces no se puede recuperar: tus datos se cifran con ese código en tu móvil y nadie más lo tiene, ni Cutfy. Mientras tengas tu móvil, puedes verlo en Ajustes → ☁️ Copia en la nube → Ver mi código. Guárdalo en tus notas o en una foto.",
       },
       {
         q: "¿Cómo funciona la Liga?",

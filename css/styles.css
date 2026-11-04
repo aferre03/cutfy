@@ -1182,3 +1182,57 @@ body {
 .alt-search { margin-bottom: 0.6rem; }
 .danger-item { color: #ff6b5e; }
 .exercise-row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.backup-code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.15rem; font-weight: 700; letter-spacing: 0.06em; text-align: center; background: var(--panel); border: 1px dashed var(--accent); border-radius: 10px; padding: 0.8rem 0.4rem; margin: 0.6rem 0; user-select: all; -webkit-user-select: all; word-break: break-all; }
+.backup-input { font-family: ui-monospace, Menlo, Consolas, monospace; text-transform: uppercase; letter-spacing: 0.05em; }
+.onb-restore { display: block; margin: 0.8rem auto 0; }
+
+/* Fin de entreno (tarjetitas + confeti) */
+.celebrate-overlay { position: fixed; inset: 0; z-index: 3000; background: var(--bg); overflow-y: auto; display: flex; justify-content: center; padding: calc(1.5rem + var(--safe-top, 0px)) 1rem 2rem; animation: cel-fade 0.25s ease-out; }
+.celebrate-body { width: 100%; max-width: 460px; position: relative; z-index: 1; }
+.celebrate-hero { font-size: 4.5rem; text-align: center; animation: cel-pop 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.celebrate-title { text-align: center; font-size: 1.6rem; margin: 0.3rem 0 0.2rem; animation: cel-up 0.4s 0.15s both; }
+.celebrate-sub { text-align: center; color: var(--muted); margin: 0 0 1.1rem; animation: cel-up 0.4s 0.2s both; }
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-bottom: 1rem; }
+.stat-card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 0.8rem 0.7rem; text-align: center; animation: cel-up 0.45s both; }
+.stat-card:nth-child(1) { animation-delay: 0.25s; } .stat-card:nth-child(2) { animation-delay: 0.32s; } .stat-card:nth-child(3) { animation-delay: 0.39s; }
+.stat-card:nth-child(4) { animation-delay: 0.46s; } .stat-card:nth-child(5) { animation-delay: 0.53s; } .stat-card:nth-child(6) { animation-delay: 0.6s; }
+.stat-card.good { border-color: var(--done); }
+.stat-icon { font-size: 1.4rem; }
+.stat-value { font-size: 1.35rem; font-weight: 800; margin-top: 0.15rem; }
+.stat-label { font-size: 0.78rem; color: var(--muted); }
+.celebrate-prs { background: var(--panel); border: 1px solid var(--done); border-radius: 12px; padding: 0.7rem 0.85rem; margin-bottom: 1rem; font-size: 0.9rem; line-height: 1.6; animation: cel-up 0.45s 0.65s both; }
+.confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.confetti i { position: absolute; top: -12px; left: calc(var(--i) * 4.2%); width: 8px; height: 12px; border-radius: 2px; background: hsl(calc(var(--i) * 47), 85%, 60%); animation: cel-fall calc(1.6s + (var(--i) * 0.07s)) calc(var(--i) * 0.04s) ease-in forwards; opacity: 0.9; }
+@keyframes cel-fall { to { transform: translateY(105vh) rotate(calc(var(--i) * 70deg)); opacity: 0.6; } }
+@keyframes cel-pop { from { transform: scale(0.2); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes cel-up { from { transform: translateY(14px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes cel-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .celebrate-overlay *, .celebrate-overlay { animation: none !important; } .confetti { display: none; } }
+
+/* Resumen de la semana (tarjetas que se deslizan de lado) */
+.sum-cards { display: flex; gap: 0.6rem; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 0.4rem; margin: 0.4rem 0 0.3rem; -webkit-overflow-scrolling: touch; }
+.sum-card { flex: 0 0 78%; scroll-snap-align: start; background: var(--bg); border: 1px solid var(--border); border-radius: 14px; padding: 0.8rem 0.9rem; min-height: 120px; }
+.sum-card.sum-main { border-color: var(--accent); }
+.sum-card.sum-gold { border-color: #e0b341; }
+.sum-kicker { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 700; }
+.sum-big { font-size: 2rem; font-weight: 800; line-height: 1.15; margin: 0.2rem 0; }
+.sum-mid { font-size: 1.1rem; font-weight: 700; margin: 0.35rem 0; }
+.sum-of { font-size: 1rem; color: var(--muted); font-weight: 600; }
+.sum-line { font-size: 0.86rem; margin-top: 0.25rem; }
+.sum-dots { display: flex; gap: 0.3rem; margin: 0.3rem 0 0.4rem; }
+.sum-dots i { width: 14px; height: 14px; border-radius: 50%; background: var(--border); }
+.sum-dots i.on { background: var(--done); }
+.sum-hint { text-align: right; font-size: 0.75rem; margin: 0 0 0.5rem; }
+.sum-wrap .today-top { align-items: center; }
+#sum-sheet .sum-card { flex-basis: 85%; }
+
+/* Discos por lado y calentamiento */
+.plate-line { font-size: 0.82rem; color: var(--muted); margin: -0.2rem 0 0.5rem; text-align: right; }
+.warmup-box { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 0.55rem 0.8rem; margin: 0 0 0.7rem; font-size: 0.88rem; }
+.warmup-box summary { cursor: pointer; font-weight: 700; }
+.warmup-row { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.3rem 0; border-bottom: 1px solid var(--border); }
+.warmup-row:last-of-type { border-bottom: 0; }
+.sum-cards { scrollbar-width: none; }
+.sum-cards::-webkit-scrollbar { display: none; }
+.backup-card .today-actions .primary-btn { flex: 1; margin: 0; }
+.backup-card .today-actions .secondary-btn { flex: 0 0 auto; width: auto; margin: 0; white-space: nowrap; padding-left: 0.9rem; padding-right: 0.9rem; }

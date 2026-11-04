@@ -86,6 +86,7 @@ async function runOnboarding(onDone) {
           <button class="choice-item" data-path="import"><span class="choice-item-label">📋 Ya tengo una</span><span class="choice-item-hint">Pégala o escríbela, ábrela de un archivo o usa un código (p. ej. si la escribiste en el ordenador).</span></button>
           <button class="choice-item" data-path="scratch"><span class="choice-item-label">✍️ La creo yo desde cero</span><span class="choice-item-hint">Eliges cuántos días y vas añadiendo los ejercicios.</span></button>
         </div>
+        <button class="link-btn onb-restore" data-path="restore">🔑 Ya usaba Cutfy: recuperar mi copia</button>
         <p class="hint">🩺 Cutfy da orientaciones generales, no consejo médico. Tus datos se quedan en tu móvil.</p>`;
       next = "";
     } else if (step === "scratch") {
@@ -224,7 +225,10 @@ async function runOnboarding(onDone) {
         const path = b.dataset.path;
         if (path === "auto") step = "goal";
         else if (path === "scratch") step = "scratch";
-        else {
+        else if (path === "restore") {
+          openRestoreBackupSheet();
+          return;
+        } else {
           // Importar: la hoja de importar se abre encima de la bienvenida.
           openRoutineIOSheet(() => finish("routine"), { tab: "import" });
           return;

@@ -9,7 +9,8 @@
 //    es normal.
 //  - Sugerencia para hoy (doble progresion): si la ultima vez llegaste al
 //    tope de reps en todas las series, toca subir peso; si no llegaste al
-//    minimo, bajar; si llevas 3 sesiones igual, aviso de estancamiento.
+//    minimo, bajar; si llevas 3 sesiones sin mejorar tu mejor marca, aviso de
+//    estancamiento (y a las 5, semana de descarga).
 //  - Orden: en que posicion hiciste el ejercicio la ultima vez y hoy.
 //
 // El historial de un ejercicio va por NOMBRE (no por el hueco de la rutina),
@@ -192,22 +193,36 @@ function suggestForToday(exercise, history, ctx = {}) {
     };
   }
 
-  const recent = history.sessions.slice(0, 3);
-  if (recent.length === 3 && topW > 0) {
-    const sessionTopW = (sess) => Math.max(...sess.sets.map((s) => s.segments[0].weight));
-    const sessionBest = (sess) => Math.max(...sess.sets.map((s) => setScore(s.segments, ctx.base).value));
-    const sameWeight = recent.every((sess) => sessionTopW(sess) === topW);
-    if (sameWeight && sessionBest(recent[0]) <= sessionBest(recent[2]) * 1.01) {
+  // Estancamiento: cuantas sesiones seguidas llevas sin superar tu mejor
+  // marca (1RM estimado), aunque hayas cambiado el peso.
+  if (topW > 0) {
+    const bests = history.sessions.map((sess) => Math.max(...sess.sets.map((s) => setScore(s.segments, ctx.base).value)));
+    // Sesiones al mismo nivel: desde la ultima que de verdad mejoro (>1 %) a
+    // todas las anteriores, incluida esa.
+    let stuck = bests.length;
+    for (let i = 0; i < bests.length - 1; i++) {
+      if (bests[i] > Math.max(...bests.slice(i + 1)) * 1.01) {
+        stuck = i + 1;
+        break;
+      }
+    }
+    if (stuck >= 5 && !ctx.inCut) {
+      const deload = Math.max(0, Math.round((topW * 0.9) / inc) * inc);
+      return {
+        kind: "plateau",
+        text: `⚠️ Llevas ${stuck} sesiones sin mejorar. Haz una semana de descarga: baja a ${fmtKg(deload)} ${wUnit()} (−10 %) y vuelve a subir poco a poco. Si después sigue igual, cámbialo por una variante (🔄 Cambiar ejercicio).`,
+        suggestedWeight: deload,
+      };
+    }
+    if (stuck >= 3) {
       return ctx.inCut
         ? {
             kind: "plateau",
-            text: `Llevas 3 sesiones con ${fmtKg(topW)} ${wUnit()}. En déficit, mantener está bien; si hoy te ves fuerte, intenta 1 rep más.`,
+            text: `Llevas ${stuck} sesiones sin mejorar. En déficit, mantener ya es buena señal; si hoy te ves fuerte, intenta 1 rep más.`,
           }
         : {
             kind: "plateau",
-            text: `Llevas 3 sesiones con ${fmtKg(topW)} ${wUnit()} sin mejorar. Intenta 1 rep más por serie, o sube a ${fmtKg(
-              topW + inc
-            )} ${wUnit()} aunque salgan menos reps.`,
+            text: `⚠️ Estancado: llevas ${stuck} sesiones sin mejorar. Intenta 1 rep más por serie, o sube a ${fmtKg(topW + inc)} ${wUnit()} aunque salgan menos reps. Revisa también que duermas y comas suficiente.`,
             suggestedWeight: topW + inc,
           };
     }

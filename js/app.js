@@ -51,7 +51,7 @@ function sectionOf(viewId) {
 // grande = rediseno; mediano = algo nuevo; pequeno = arreglos. Tiene que
 // coincidir con CACHE_NAME en service-worker.js (se cambian los dos en cada
 // publicacion, para que los moviles descarguen la version nueva).
-const APP_VERSION = "v3.12.0";
+const APP_VERSION = "v3.13.0";
 
 const appState = { view: "workout", lastView: {} };
 
@@ -78,6 +78,7 @@ async function init() {
     checkNudges();
     startNudgeWatch();
   };
+  autoCloudBackup(); // si toca (cada 14 dias), en segundo plano
   if (openedFromInvite) afterIntro();
   else if (await needsOnboarding()) {
     // Primera vez: lo primero es crear la rutina; despues, el tutorial.

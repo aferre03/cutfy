@@ -340,6 +340,7 @@ function openTodayOptions(plan, { time, onTime, onChanged }) {
                 plan.weekOverride ? "Semana cambiada · deshacer" : "Quitar uno, juntar dos o rehacer la semana"
               }</span></button>`
         }
+        <button class="secondary-btn burger-item" data-opt="summary">📊 Resumen de la semana<span class="hint burger-sub">Días, series, récords y tu peso</span></button>
         <button class="secondary-btn burger-item" data-opt="cardio">🏃 He hecho cardio<span class="hint burger-sub">No cuenta como día de entreno</span></button>
         <button class="secondary-btn burger-item" data-opt="days">${
           plan.cycle ? `🔁 Tu ritmo: entreno ${plan.cycleTrain} · descanso ${plan.cycleRest}` : `📅 ${plan.daysPerWeek} días esta semana`
@@ -357,6 +358,7 @@ function openTodayOptions(plan, { time, onTime, onChanged }) {
       if (opt === "day") openChangeDaySheet(plan, onChanged);
       else if (opt === "time") onTime();
       else if (opt === "cardio") openCardioSheet(onChanged);
+      else if (opt === "summary") openWeekSummarySheet();
       else if (opt === "skip") openSkipDaySheet(plan, onChanged);
       else if (opt === "days") plan.cycle ? switchToView("routine") : openWeekDaysSheet(plan, onChanged);
       else if (opt === "routine") switchToView("routine");
@@ -478,6 +480,8 @@ async function renderWorkoutView(container) {
       cardioToday
     )}
     ${plan.status === "finished" ? "" : pendingCardHtml(plan.settings, items) + pendingUndoHtml(plan.settings)}
+    ${await weekSummaryHtml(plan.settings)}
+    ${backupNudgeHtml(plan.settings, plan.settings.cloudBackup ? 0 : (await DB.getAll("sets")).length)}
     ${
       exercises.length
         ? `<ul class="exercise-list">${rows.join("")}</ul>${
@@ -506,6 +510,8 @@ async function renderWorkoutView(container) {
   );
   bindPendingCard(items, rerender);
   bindPendingUndo(rerender);
+  bindBackupNudge(rerender);
+  bindWeekSummary(rerender);
 
   const trainAnyway = document.getElementById("train-anyway-btn");
   if (trainAnyway) {
@@ -576,6 +582,50 @@ async function renderWorkoutView(container) {
       await finishDay(plan.dayId, today, rerender);
     });
   }
+}
+
+const PLATES = { kg: [25, 20, 15, 10, 5, 2.5, 1.25], lb: [45, 35, 25, 10, 5, 2.5] };
+const fmtPlateNum = (n) => (Math.round(n * 100) / 100).toLocaleString("es-ES");
+
+/** "🏋️ Por lado: 20 + 5 + 1,25" para lo apuntado (solo discos, en la unidad
+ * elegida): se reparte en los dos lados con los discos tipicos del gym. */
+function platesText(total) {
+  let side = total / 2;
+  const plates = [];
+  for (const p of PLATES[wUnit()]) {
+    while (side >= p - 1e-9) {
+      plates.push(p);
+      side -= p;
+    }
+  }
+  const rest = Math.round(side * 100) / 100;
+  if (!plates.length) return `🏋️ ${fmtPlateNum(total / 2)} ${wUnit()} por lado (no hay disco tan pequeño)`;
+  return `🏋️ Por lado: ${plates.map(fmtPlateNum).join(" + ")}${rest > 0.01 ? ` <span class="hint">(+${fmtPlateNum(rest)} sin disco)</span>` : ""}`;
+}
+
+/** Series de calentamiento hacia el peso de trabajo (no se apuntan).
+ * work = lo que se apunta (discos), base = barra/carro, ambos en la unidad elegida. */
+function warmupHtml(work, base, plateLoaded, open) {
+  if (!(work > 0)) return "";
+  const total = work + base;
+  const step = wUnit() === "lb" ? 5 : 2.5;
+  const light = kgToUnit(40) > total;
+  const scheme = light ? [[0.5, 10], [0.75, 5]] : [[0.4, 10], [0.6, 6], [0.8, 3]];
+  const rows = scheme.map(([pct, reps]) => {
+    const t = Math.round((total * pct) / step) * step;
+    const plates = Math.max(0, t - base);
+    const what =
+      base > 0 && plates <= 0
+        ? `Solo la barra (${fmtPlateNum(base)} ${wUnit()})`
+        : `${fmtPlateNum(plates)} ${wUnit()}${plateLoaded ? ` · ${platesText(plates).replace("🏋️ ", "")}` : ""}`;
+    return `<div class="warmup-row"><span>${what}</span><strong>× ${reps}</strong></div>`;
+  });
+  return `
+    <details class="warmup-box" ${open ? "open" : ""}>
+      <summary>🔥 Calentamiento (${scheme.length} series suaves)</summary>
+      ${rows.join("")}
+      <p class="hint">Antes de tu primera serie, sin llegar al fallo y descansando ~1 min. No se apuntan.</p>
+    </details>`;
 }
 
 /** Mejor serie de una lista (1RM estimado; sin peso, la de mas reps).
@@ -829,23 +879,9 @@ async function finishDay(dayId, date, onDone) {
   delete settings.setClock;
   await DB.put("settings", settings);
   syncAllLeagues(); // sube las marcas nuevas a las ligas (si hay conexion)
+  autoCloudBackup({ force: true }); // copia en la nube (si esta activada)
 
-  const overlay = openSheetOverlay(`
-    <div class="sheet">
-      <div class="sheet-title">¡Sesión guardada! 💪</div>
-      <p class="hint">${todaySets.length} series en ${exerciseIds.size} ejercicios (${escapeHtml(dayLabel(dayId))}) · ⏱️ ${fmtDuration(durationSec)}.</p>
-      <button class="primary-btn" id="finish-view-history">Ver historial</button>
-      <button class="secondary-btn" id="finish-close">Cerrar</button>
-    </div>
-  `);
-  overlay.querySelector("#finish-close").addEventListener("click", () => {
-    overlay.remove();
-    onDone();
-  });
-  overlay.querySelector("#finish-view-history").addEventListener("click", () => {
-    overlay.remove();
-    switchToView("history");
-  });
+  await showWorkoutComplete({ dayId, date, durationSec, onClose: onDone, onHistory: () => switchToView("history") });
 }
 
 async function renderLogSetScreen(container, exerciseId) {
@@ -892,6 +928,12 @@ async function renderLogSetScreen(container, exerciseId) {
   const dayExercises = await getDayExercises(rawExercise.dayId);
   const currentIndex = dayExercises.findIndex((e) => e.id === exerciseId);
   const nextExercise = dayExercises[currentIndex + 1] || null;
+
+  // Discos por lado (ejercicios de barra o de cargar discos) y calentamiento
+  // (antes de la primera serie de un ejercicio grande).
+  const plateLoaded = Boolean(baseInfo(exercise.name));
+  const dayHasSets = (await DB.getAll("sets")).some((s) => s.date === today);
+  const showWarmup = todaySets.length === 0 && isCompoundExercise(exercise.name);
 
   // Tu PR (mejor serie de siempre, contando las de hoy).
   const pr = bestSetOf([...history.sessions.flatMap((x) => x.sets), ...todaySets], base);
@@ -984,6 +1026,7 @@ async function renderLogSetScreen(container, exerciseId) {
               <button class="stepper-btn" data-action="weight-inc5" data-i="${i}">+5</button>
             </div>
           </div>
+          ${plateLoaded && seg.weight > 0 ? `<div class="plate-line">${platesText(seg.weight)}</div>` : ""}
         </div>
       `
       )
@@ -1025,6 +1068,7 @@ async function renderLogSetScreen(container, exerciseId) {
 
         <div class="log-strip">${lastLine}${prLine}</div>
         <div class="advice-box advice-${advice.kind}">💡 ${advice.text}</div>
+        ${showWarmup ? warmupHtml(segmentsState[0].weight, displayW(base), plateLoaded, !dayHasSets) : ""}
 
         ${renderMachineSettingsBox(rawExercise)}
 

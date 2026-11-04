@@ -20,6 +20,7 @@ const MAX_LEAGUE_NAME = 60;
 const MAX_LEAGUE_EXERCISES = 12;
 const APP_URL = "https://cutfy.aferre2003.workers.dev";
 const NUDGES_PER_MINUTE = 10;
+const MAX_BACKUP_CHARS = 1900000; // una fila de D1 admite hasta ~2 MB
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sin 0/O/1/I para no confundir
 
 const SCHEMA = [
@@ -38,6 +39,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   // Rutinas para pasar de un dispositivo a otro con un codigo (24 h).
   `CREATE TABLE IF NOT EXISTS routine_codes (code TEXT PRIMARY KEY, text TEXT NOT NULL, created_at INTEGER NOT NULL)`,
+  // Copias de seguridad CIFRADAS en el movil: el servidor solo guarda un
+  // bloque ilegible; la clave es el codigo de recuperacion, que no sale del movil.
+  `CREATE TABLE IF NOT EXISTS backups (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS idx_push_subs_user ON push_subs (user_id)`,
   `CREATE INDEX IF NOT EXISTS idx_push_queue_user ON push_queue (user_id, id)`,
 ];
@@ -383,6 +387,35 @@ async function handleApi(request, env, path, ctx) {
       .first();
     if (!row) throw new HttpError(404, "Código no válido o caducado (duran 24 horas)");
     return json({ text: row.text });
+  }
+
+  // --- Copia cifrada (sin perfil) ---
+  // PUT/GET/DELETE /api/backup/:id. El id sale del codigo de recuperacion
+  // (un hash: no sirve para descifrar). Las de mas de 1 ano sin tocar se borran.
+  if (parts[1] === "backup" && parts.length === 3) {
+    const id = parts[2];
+    if (!/^[0-9a-f]{64}$/.test(id)) throw new HttpError(400, "Copia no válida");
+    if (method === "PUT") {
+      const body = await readJson(request);
+      const data = String(body.data || "");
+      if (!data || data.length > MAX_BACKUP_CHARS) throw new HttpError(413, "La copia es demasiado grande");
+      if (!/^[A-Za-z0-9+/=]+$/.test(data)) throw new HttpError(400, "Copia no válida");
+      const now = Date.now();
+      await db.batch([
+        db.prepare("INSERT INTO backups (id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at").bind(id, data, now),
+        db.prepare("DELETE FROM backups WHERE updated_at < ?").bind(now - 365 * 86400000),
+      ]);
+      return json({ updatedAt: now });
+    }
+    if (method === "GET") {
+      const row = await db.prepare("SELECT data, updated_at FROM backups WHERE id = ?").bind(id).first();
+      if (!row) throw new HttpError(404, "No hay ninguna copia con ese código. Revisa que esté bien escrito.");
+      return json({ data: row.data, updatedAt: row.updated_at });
+    }
+    if (method === "DELETE") {
+      await db.prepare("DELETE FROM backups WHERE id = ?").bind(id).run();
+      return json({ ok: true });
+    }
   }
 
   const user = await requireUser(request, db);

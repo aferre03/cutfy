@@ -95,8 +95,9 @@ async function renderSettingsView(container) {
       ${equipmentRows.length ? equipmentRows.map((r) => `<div class="equip-row"><div><div class="alt-name">${escapeHtml(r.name)}</div><div class="hint">${r.value}</div></div><button class="secondary-btn" data-equip="${escapeHtml(r.name)}">Cambiar</button></div>`).join("") : `<p class="hint">Tu rutina no tiene ejercicios con barra o máquina de cargar discos.</p>`}
     </div>
 
+    <div class="theme-section" id="cloud-backup-settings"></div>
     <div class="theme-section">
-      <h2 class="section-title">💾 Copia de seguridad</h2>
+      <h2 class="section-title">💾 Copia en un archivo</h2>
       <p class="hint">Guarda todos tus datos (entrenos, historial, pesos, plan de dieta y ajustes) en un archivo, para tener una copia o pasarlos a otro móvil. Contiene datos de salud y la clave de tus ligas: guárdala en un sitio seguro y no la compartas.</p>
       <button class="secondary-btn" id="backup-export-btn">📤 Exportar copia</button>
       <button class="secondary-btn" id="backup-import-btn">📥 Importar copia</button>
@@ -152,6 +153,7 @@ async function renderSettingsView(container) {
   document.getElementById("backup-export-btn").addEventListener("click", exportBackup);
   bindPrivacySettings(container, () => renderSettingsView(container));
   renderPushSettings(container.querySelector("#push-settings"));
+  renderCloudBackupSettings(container.querySelector("#cloud-backup-settings"));
   container.querySelectorAll("[data-unit]").forEach((btn) =>
     btn.addEventListener("click", async () => {
       const fresh = await DB.get("settings", "main");

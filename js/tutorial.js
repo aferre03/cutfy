@@ -36,7 +36,7 @@ const TUTORIAL_STEPS = [
     title: "🏋️ Entrenar → Hoy",
     body: `
       <p>La tarjeta te dice <strong>qué toca hoy</strong>, qué zonas trabajas y cuánto dura. Se pone <strong>naranja</strong> cuando empiezas y <strong>verde</strong> al terminar.</p>
-      <p>En el botón <strong>⋯</strong> tienes lo demás: <strong>cambiar de día</strong>, <strong>¿tienes menos tiempo?</strong> (te propone una versión más corta) , <strong>🏃 he hecho cardio</strong> y <strong>😕 voy a faltar un día</strong> (quitar el día que menos falta, juntar dos en uno exprés o rehacer la semana). Pulsa <strong>▶️ Empezar entreno</strong> y el cronómetro sigue aunque cierres la app. Toca un ejercicio para apuntar tus series, <strong>mantenlo pulsado</strong> para editarlo, cambiarlo o eliminarlo, y <strong>deslízalo a la izquierda</strong> para quitarlo solo hoy.</p>
+      <p>En el botón <strong>⋯</strong> tienes lo demás: <strong>cambiar de día</strong>, <strong>¿tienes menos tiempo?</strong> (te propone una versión más corta) , <strong>📊 resumen de la semana</strong> (los lunes también te sale en Hoy), <strong>🏃 he hecho cardio</strong> y <strong>😕 voy a faltar un día</strong> (quitar el día que menos falta, juntar dos en uno exprés o rehacer la semana). Pulsa <strong>▶️ Empezar entreno</strong> y el cronómetro sigue aunque cierres la app. Toca un ejercicio para apuntar tus series, <strong>mantenlo pulsado</strong> para editarlo, cambiarlo o eliminarlo, y <strong>deslízalo a la izquierda</strong> para quitarlo solo hoy.</p>
     `,
   },
   {
@@ -46,8 +46,8 @@ const TUTORIAL_STEPS = [
     body: `
       <p>Para cambiar series o reps <strong>solo hoy</strong> (o en la rutina para siempre) toca el <strong>Objetivo ✏️</strong>. </p>
       <p>Pones <strong>repeticiones y peso</strong> (solo los discos: la barra o la máquina la suma la app) y le das a <strong>Guardar serie</strong>. Empieza solo el descanso.</p>
-      <p>Arriba ves lo que hiciste la última vez, tu <strong>🏆 PR</strong> (tu mejor serie) y el <strong>💡 consejo</strong> (subir, mantener o bajar). En <strong>ℹ️ Info del ejercicio</strong> están los músculos que trabajas y el porqué del ejercicio.</p>
-      <p>Al acabar el día, <strong>✅ Hemos terminado</strong>.</p>
+      <p>Arriba ves lo que hiciste la última vez, tu <strong>🏆 PR</strong> (tu mejor serie), el <strong>🔥 calentamiento</strong> en los ejercicios grandes, los <strong>🏋️ discos por lado</strong> en los de barra y el <strong>💡 consejo</strong> (subir, mantener o bajar). En <strong>ℹ️ Info del ejercicio</strong> están los músculos que trabajas y el porqué del ejercicio.</p>
+      <p>Al acabar el día, <strong>✅ Hemos terminado</strong>: te sale el resumen del entreno y se guarda tu copia en la nube (si la tienes activada en Ajustes).</p>
     `,
   },
   {
