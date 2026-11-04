@@ -301,7 +301,7 @@ function openLeagueRulesSheet(onAccept, acceptLabel = "Entendido") {
           <li>Cuántos <strong>días entrenas</strong> en la temporada y cuándo fue el último.</li>
           <li>Los <strong>mensajes</strong> y toques que mandes.</li>
         </ul>
-        <p class="hint">Se guarda en un servidor de Cloudflare. El resto (series, dieta, peso, historial) sigue solo en tu móvil. Al salir de la liga se borra todo lo tuyo de ella, y en Más → Ajustes → Privacidad puedes borrarlo todo. Más en <a href="#" id="rules-privacy">la política de privacidad</a>.</p>
+        <p class="hint">Se guarda en un servidor de Cloudflare. El resto (series, dieta, peso, historial) sigue solo en tu móvil. Al salir de la liga se borra todo lo tuyo de ella, y en ⚙️ Ajustes → Privacidad puedes borrarlo todo. Más en <a href="#" id="rules-privacy">la política de privacidad</a>.</p>
         ${
           onAccept
             ? `<label class="consent-row"><input type="checkbox" id="rules-consent" /> <span>Tengo 14 años o más y acepto compartir estos datos con los miembros de la liga.</span></label>`

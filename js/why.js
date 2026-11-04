@@ -256,7 +256,7 @@ function openWhySheet(name, ctx = {}) {
       <div class="sheet-title">❓ ${escapeHtml(name)}</div>
       <div class="why-body">${parts.join("")}</div>
       ${dayItems.length ? `<h3 class="section-subtitle">Dudas de este día</h3>${faqItemsHtml(dayItems)}` : ""}
-      <button class="secondary-btn" id="why-faq">Más preguntas (Más → Preguntas)</button>
+      <button class="secondary-btn" id="why-faq">Más preguntas (⚙️ → Preguntas)</button>
       <button class="secondary-btn" id="why-close">Cerrar</button>
     </div>
   `);

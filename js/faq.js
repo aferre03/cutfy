@@ -1,4 +1,4 @@
-// Preguntas frecuentes generales (☰ Más → Preguntas), por temas y con
+// Preguntas frecuentes generales (⚙️ → Preguntas), por temas y con
 // buscador. Textos fijos con el consenso general de entrenamiento y
 // nutricion: orientativos, no sustituyen a un entrenador o nutricionista.
 // Las dudas de cada dia de la rutina estan en js/why.js (dayFaqItems).
@@ -41,7 +41,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: "¿Cómo apunto el peso?",
-        a: "Siempre solo los discos que pones. El peso de la barra (20 kg la olímpica) o del carro de la máquina lo suma la app: se asume uno típico y, si el de tu gimnasio es otro, lo cambias al registrar ese ejercicio o en Más → Ajustes → Barras y máquinas. En máquinas de pila y poleas, el número que marca; en mancuernas, el peso de una.",
+        a: "Siempre solo los discos que pones. El peso de la barra (20 kg la olímpica) o del carro de la máquina lo suma la app: se asume uno típico y, si el de tu gimnasio es otro, lo cambias al registrar ese ejercicio o en ⚙️ Ajustes → Barras y máquinas. En máquinas de pila y poleas, el número que marca; en mancuernas, el peso de una.",
       },
       {
         q: "Me duele algo, ¿qué hago?",
@@ -86,7 +86,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: "¿Puedo usar libras en vez de kilos?",
-        a: "Sí: en Más → Ajustes → Tu perfil elige Kilos o Libras. Todos los pesos (series, peso corporal, dieta, gráficas, liga) se ven y se apuntan en esa unidad. Puedes cambiar cuando quieras: tus datos se convierten solos.",
+        a: "Sí: en ⚙️ Ajustes → Tu perfil elige Kilos o Libras. Todos los pesos (series, peso corporal, dieta, gráficas, liga) se ven y se apuntan en esa unidad. Puedes cambiar cuando quieras: tus datos se convierten solos.",
       },
       {
         q: "¿Puedo entrenar en casa?",
@@ -156,7 +156,7 @@ const FAQ_SECTIONS = [
     items: [
       {
         q: "¿Cuánta proteína necesito?",
-        a: "Para ganar o mantener músculo entrenando, entre 1,6 y 2,2 g por kg de peso al día (algo más en definición). Repartida en 3-5 comidas. En ☰ Nutrición la app te calcula la tuya.",
+        a: "Para ganar o mantener músculo entrenando, entre 1,6 y 2,2 g por kg de peso al día (algo más en definición). Repartida en 3-5 comidas. En Comida la app te calcula la tuya.",
       },
       {
         q: "¿Cómo bajo grasa sin perder músculo?",
@@ -202,11 +202,11 @@ const FAQ_SECTIONS = [
     items: [
       {
         q: "¿Dónde se guardan mis datos?",
-        a: "Solo en tu móvil (en el navegador). Por eso es importante activar la ☁️ copia en la nube (Ajustes): se cifra en tu móvil y se guarda sola al terminar cada entreno. Lo único que sale del móvil es lo que compartes en las ligas, y solo si aceptas: tu apodo, tus marcas en los ejercicios de la liga y los días que entrenas. Tu peso NO se comparte. Todo lo explica Más → Privacidad.",
+        a: "Solo en tu móvil (en el navegador). Por eso es importante activar la ☁️ copia en la nube (Ajustes): se cifra en tu móvil y se guarda sola al terminar cada entreno. Lo único que sale del móvil es lo que compartes en las ligas, y solo si aceptas: tu apodo, tus marcas en los ejercicios de la liga y los días que entrenas. Tu peso NO se comparte. Todo lo explica ⚙️ → Privacidad.",
       },
       {
         q: "¿Cómo borro mis datos?",
-        a: "En Más → Ajustes → Privacidad y datos: puedes ver y borrar lo que hay de ti en el servidor de las ligas, o borrarlo todo. Al salir de una liga también se borra todo lo tuyo de ella.",
+        a: "En ⚙️ Ajustes → Privacidad y datos: puedes ver y borrar lo que hay de ti en el servidor de las ligas, o borrarlo todo. Al salir de una liga también se borra todo lo tuyo de ella.",
       },
       {
         q: "¿Cómo paso mis datos a otro móvil?",

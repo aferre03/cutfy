@@ -174,7 +174,7 @@ async function renderMyRoutineView(container) {
         : ""
     }
 
-    <button class="secondary-btn" id="go-faq">❓ Más preguntas (Más → Preguntas)</button>
+    <button class="secondary-btn" id="go-faq">❓ Más preguntas (⚙️ → Preguntas)</button>
   `;
 
   document.getElementById("go-routine-io").addEventListener("click", () => openRoutineIOSheet(() => renderMyRoutineView(container)));

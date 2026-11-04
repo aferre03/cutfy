@@ -1,14 +1,18 @@
-// Punto de entrada: siembra datos, dibuja la cabecera con el menu
-// hamburguesa (5 secciones) y las pestanas de cada seccion, y registra el
-// service worker.
+// Punto de entrada: siembra datos, dibuja la cabecera (con ⚙️ para Ajustes),
+// la barra de 5 pestanas de abajo y las pestanas de cada seccion, y registra
+// el service worker.
 
-/** Secciones del menu y sus pestanas (vistas). La primera es la que se abre
- * por defecto; luego se recuerda la ultima usada de cada seccion. */
+/** Secciones y sus pestanas (vistas). Las que tienen `tab` salen en la barra
+ * de abajo; "Mas" se abre con ⚙️. La primera vista es la que se abre por
+ * defecto; luego se recuerda la ultima usada de cada seccion. */
 const SECTIONS = [
+  { id: "home", label: "Inicio", short: "Inicio", icon: "🏠", tab: true, views: [{ id: "home", label: "Inicio" }] },
   {
     id: "train",
     label: "Entrenar",
+    short: "Entrenar",
     icon: "🏋️",
+    tab: true,
     views: [
       { id: "workout", label: "Hoy" },
       { id: "routine", label: "Rutina" },
@@ -17,15 +21,17 @@ const SECTIONS = [
   {
     id: "progress",
     label: "Progreso",
+    short: "Progreso",
     icon: "📈",
+    tab: true,
     views: [
       { id: "charts", label: "Gráficas" },
       { id: "history", label: "Historial" },
       { id: "weight", label: "Peso" },
     ],
   },
-  { id: "nutrition", label: "Nutrición", icon: "🍽️", views: [{ id: "nutrition", label: "Nutrición" }] },
-  { id: "league", label: "Liga", icon: "🏆", views: [{ id: "league", label: "Liga" }] },
+  { id: "nutrition", label: "Nutrición", short: "Comida", icon: "🍽️", tab: true, views: [{ id: "nutrition", label: "Nutrición" }] },
+  { id: "league", label: "Liga", short: "Liga", icon: "🏆", tab: true, views: [{ id: "league", label: "Liga" }] },
   {
     id: "more",
     label: "Más",
@@ -51,9 +57,9 @@ function sectionOf(viewId) {
 // grande = rediseno; mediano = algo nuevo; pequeno = arreglos. Tiene que
 // coincidir con CACHE_NAME en service-worker.js (se cambian los dos en cada
 // publicacion, para que los moviles descarguen la version nueva).
-const APP_VERSION = "v3.13.0";
+const APP_VERSION = "v4.0.0";
 
-const appState = { view: "workout", lastView: {} };
+const appState = { view: "home", lastView: {} };
 
 async function init() {
   await ensureSeeded();
@@ -69,7 +75,7 @@ async function init() {
   renderNav();
   await renderView();
 
-  document.getElementById("burger-btn").addEventListener("click", openBurgerMenu);
+  document.getElementById("settings-btn").addEventListener("click", () => switchToView(appState.lastView.more || "settings"));
   syncAllLeagues();
   // Primero el tutorial (solo la primera vez); despues los avisos, para que
   // no se pisen las hojas. Si se entra con una invitacion a una liga, el
@@ -84,7 +90,7 @@ async function init() {
     // Primera vez: lo primero es crear la rutina; despues, el tutorial.
     runOnboarding(async (goTo) => {
       if (goTo === "routineEdit") routineEditState.tab = "exercises";
-      await switchToView(goTo || "workout");
+      await switchToView(goTo || "home");
       maybeOfferTutorial(afterIntro);
     });
   } else maybeOfferTutorial(afterIntro);
@@ -94,7 +100,7 @@ async function init() {
   }
 }
 
-/** Cambia a otra seccion desde el menu hamburguesa - siempre lleva a la
+/** Cambia a otra seccion (barra de abajo, ⚙️...) - siempre lleva a la
  * pantalla principal de esa seccion, aunque se estuviera dentro de un
  * sub-detalle (una serie, un dia del historial...). */
 async function switchToView(viewId) {
@@ -120,10 +126,28 @@ async function switchToView(viewId) {
   await renderView();
 }
 
-/** Cabecera (seccion actual) y pestanas de la seccion. */
+/** Cabecera (seccion actual), barra de abajo y pestanas de la seccion. */
 function renderNav() {
   const section = sectionOf(appState.view);
-  document.getElementById("topbar-section").textContent = section ? `${section.icon} ${section.label}` : "";
+  document.getElementById("topbar-section").textContent = section && section.id !== "home" ? section.label : "";
+  const gear = document.getElementById("settings-btn");
+  if (section?.id === "more") gear.setAttribute("aria-current", "page");
+  else gear.removeAttribute("aria-current");
+  const bar = document.getElementById("tabbar");
+  bar.innerHTML = SECTIONS.filter((s) => s.tab)
+    .map(
+      (s) => `<button class="tabbar-btn" data-section="${s.id}" ${s.id === section?.id ? 'aria-current="page"' : ""}>
+        <span class="tabbar-icon" aria-hidden="true">${s.icon}</span><span class="tabbar-label">${s.short}</span></button>`
+    )
+    .join("");
+  bar.querySelectorAll("[data-section]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const s = SECTIONS.find((x) => x.id === btn.dataset.section);
+      // Tocar la pestana en la que ya estas vuelve a su pantalla principal.
+      const target = s.id === section?.id ? s.views[0].id : appState.lastView[s.id] || s.views[0].id;
+      switchToView(target);
+    })
+  );
   const nav = document.getElementById("subtabs");
   if (!section || section.views.length < 2) {
     nav.hidden = true;
@@ -133,43 +157,13 @@ function renderNav() {
   const activeTab = HIDDEN_VIEWS[appState.view]?.tab || appState.view;
   nav.hidden = false;
   nav.innerHTML = section.views
-    .map((v) => `<button class="subtab ${v.id === activeTab ? "active" : ""}" data-view="${v.id}">${v.label}</button>`)
+    .map((v) => `<button class="subtab ${v.id === activeTab ? "active" : ""}" data-view="${v.id}" ${v.id === activeTab ? 'aria-current="page"' : ""}>${v.label}</button>`)
     .join("");
   nav.querySelectorAll("[data-view]").forEach((btn) => btn.addEventListener("click", () => switchToView(btn.dataset.view)));
 }
 
-/** Menu hamburguesa: las 5 secciones. Cada una abre la ultima pestana que se
- * uso de ella. */
-function openBurgerMenu() {
-  const current = sectionOf(appState.view)?.id;
-  const overlay = openSheetOverlay(`
-    <div class="sheet">
-      <div class="sheet-title">Menú</div>
-      <div class="sheet-options">
-        ${SECTIONS.map(
-          (s) => `
-          <button class="secondary-btn burger-item ${s.id === current ? "active" : ""}" data-section="${s.id}">
-            ${s.icon} ${s.label}<span class="hint burger-sub">${s.views.length > 1 ? s.views.map((v) => v.label).join(" · ") : ""}</span>
-          </button>
-        `
-        ).join("")}
-      </div>
-      <button class="secondary-btn" id="burger-cancel">Cerrar</button>
-    </div>
-  `);
-
-  overlay.querySelector("#burger-cancel").addEventListener("click", () => overlay.remove());
-
-  overlay.querySelectorAll(".burger-item").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      overlay.remove();
-      const section = SECTIONS.find((s) => s.id === btn.dataset.section);
-      await switchToView(appState.lastView[section.id] || section.views[0].id);
-    });
-  });
-}
-
 const VIEW_RENDERERS = {
+  home: renderHomeView,
   workout: renderWorkoutView,
   history: renderHistoryView,
   nutrition: renderNutritionView,

@@ -11,7 +11,7 @@ const PRIVACY_CONTACT = "";
 function renderPrivacyView(container) {
   const contact = PRIVACY_CONTACT
     ? `escribe a <strong>${escapeHtml(PRIVACY_CONTACT)}</strong>`
-    : "usa los botones de Más → Ajustes → Privacidad (el email de contacto se añadirá cuando la app se publique)";
+    : "usa los botones de ⚙️ Ajustes → Privacidad (el email de contacto se añadirá cuando la app se publique)";
   container.innerHTML = `
     <div class="privacy-page">
       <h2 class="section-title">🔒 Tu privacidad</h2>
@@ -52,7 +52,7 @@ function renderPrivacyView(container) {
       </ul>
 
       <h3>✋ Tus derechos</h3>
-      <p>Puedes <strong>ver, descargar, corregir y borrar</strong> tus datos en cualquier momento desde <strong>Más → Ajustes → Privacidad</strong>: descargar tu copia, ver lo que hay de ti en el servidor, borrar tus datos de las ligas o borrarlo todo. Para cualquier duda, ${contact}. Si crees que no se respetan tus derechos, puedes reclamar ante la <strong>Agencia Española de Protección de Datos</strong> (aepd.es).</p>
+      <p>Puedes <strong>ver, descargar, corregir y borrar</strong> tus datos en cualquier momento desde <strong>⚙️ Ajustes → Privacidad</strong>: descargar tu copia, ver lo que hay de ti en el servidor, borrar tus datos de las ligas o borrarlo todo. Para cualquier duda, ${contact}. Si crees que no se respetan tus derechos, puedes reclamar ante la <strong>Agencia Española de Protección de Datos</strong> (aepd.es).</p>
 
       <h3>🔞 Edad</h3>
       <p>Para usar las ligas tienes que tener <strong>14 años o más</strong>.</p>

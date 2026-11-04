@@ -475,13 +475,11 @@ async function renderWorkoutView(container) {
     ${todayHeroHtml(
       plan,
       zonesForExercises(exercises.map((ex) => effectiveExercise(ex).name)),
-      exercises.length > 0 && plan.status !== "finished",
+      exercises.length > 0 && plan.status !== "finished" && plan.trainedToday, // "Hemos terminado" solo tras la primera serie
       exercises.length && plan.status !== "finished" ? { minutes, version: session?.sets ? session.minutes : null } : null,
       cardioToday
     )}
     ${plan.status === "finished" ? "" : pendingCardHtml(plan.settings, items) + pendingUndoHtml(plan.settings)}
-    ${await weekSummaryHtml(plan.settings)}
-    ${backupNudgeHtml(plan.settings, plan.settings.cloudBackup ? 0 : (await DB.getAll("sets")).length)}
     ${
       exercises.length
         ? `<ul class="exercise-list">${rows.join("")}</ul>${
@@ -510,8 +508,6 @@ async function renderWorkoutView(container) {
   );
   bindPendingCard(items, rerender);
   bindPendingUndo(rerender);
-  bindBackupNudge(rerender);
-  bindWeekSummary(rerender);
 
   const trainAnyway = document.getElementById("train-anyway-btn");
   if (trainAnyway) {
@@ -1211,7 +1207,7 @@ async function renderLogSetScreen(container, exerciseId) {
         // En vez de quitar el aviso sin mas, se recuerda donde cambiarlo (se
         // va solo con la siguiente serie).
         baseOk.closest(".weight-notice").innerHTML =
-          "✅ Perfecto. Si cambias de gimnasio, recuerda que puedes cambiarlo en <strong>Más → Ajustes → Barras y máquinas</strong>.";
+          "✅ Perfecto. Si cambias de gimnasio, recuerda que puedes cambiarlo en <strong>⚙️ Ajustes → Barras y máquinas</strong>.";
       });
     }
 

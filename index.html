@@ -18,11 +18,12 @@
 <body>
   <header class="topbar">
     <span class="brand">💪 Cutfy <span id="topbar-section" class="topbar-section"></span></span>
-    <button id="burger-btn" class="burger-btn" title="Menú">☰</button>
+    <button id="settings-btn" class="burger-btn" aria-label="Ajustes, preguntas y privacidad" title="Ajustes">⚙️</button>
   </header>
-  <nav id="subtabs" class="subtabs" hidden></nav>
+  <nav id="subtabs" class="subtabs" aria-label="Pestañas de la sección" hidden></nav>
 
   <main id="view-container" class="view-container"></main>
+  <nav id="tabbar" class="tabbar" aria-label="Secciones"></nav>
 
   <script src="js/db.js"></script>
   <script src="js/util.js"></script>
@@ -43,6 +44,7 @@
   <script src="js/settings.js"></script>
   <script src="js/backup.js"></script>
   <script src="js/summary.js"></script>
+  <script src="js/home.js"></script>
   <script src="js/routine.js"></script>
   <script src="js/routine-io.js"></script>
   <script src="js/weight.js"></script>

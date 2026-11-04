@@ -265,7 +265,7 @@ async function openBaseWeightSheet(name, onSaved, { allowToday = false } = {}) {
                  ? "Solo para la sesión de hoy (p.ej. entrenas en otro gimnasio). Mañana vuelve a tu peso de siempre."
                  : "Se guarda para siempre (p.ej. has cambiado de gimnasio)."
              }</p>`
-          : `<p class="hint">Si algún día vas a otro gimnasio, puedes reajustar el peso de la máquina en Más → Ajustes.</p>`
+          : `<p class="hint">Si algún día vas a otro gimnasio, puedes reajustar el peso de la máquina en ⚙️ Ajustes.</p>`
       }
       <button class="primary-btn" id="base-save">Guardar</button>
       <button class="secondary-btn" id="base-reset">${isStandard ? `Usar el estándar (${fmtW(info.kg)})` : `Usar el asumido (${fmtW(info.kg)})`}</button>
