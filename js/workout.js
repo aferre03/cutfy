@@ -928,7 +928,6 @@ async function renderLogSetScreen(container, exerciseId) {
   // Discos por lado (ejercicios de barra o de cargar discos) y calentamiento
   // (antes de la primera serie de un ejercicio grande).
   const plateLoaded = Boolean(baseInfo(exercise.name));
-  const dayHasSets = (await DB.getAll("sets")).some((s) => s.date === today);
   const showWarmup = todaySets.length === 0 && isCompoundExercise(exercise.name);
 
   // Tu PR (mejor serie de siempre, contando las de hoy).
@@ -992,34 +991,36 @@ async function renderLogSetScreen(container, exerciseId) {
           <div class="stepper-row">
             <span class="stepper-title">Reps</span>
             <div class="stepper">
-              <button class="stepper-btn" data-action="reps-dec" data-i="${i}">−</button>
+              <button class="stepper-btn" data-action="reps-dec" data-i="${i}" aria-label="Una rep menos">−</button>
               <input
                 type="number"
                 inputmode="numeric"
                 pattern="[0-9]*"
                 class="stepper-input"
                 data-field="reps"
+                aria-label="Repeticiones"
                 data-i="${i}"
                 value="${seg.reps}"
               />
-              <button class="stepper-btn" data-action="reps-inc" data-i="${i}">+</button>
+              <button class="stepper-btn" data-action="reps-inc" data-i="${i}" aria-label="Una rep más">+</button>
             </div>
           </div>
           <div class="stepper-row">
             <span class="stepper-title">Peso (${wUnit()})</span>
             <div class="stepper stepper-wide">
-              <button class="stepper-btn" data-action="weight-dec5" data-i="${i}">−5</button>
-              <button class="stepper-btn" data-action="weight-dec1" data-i="${i}">−1</button>
+              <button class="stepper-btn" data-action="weight-dec5" data-i="${i}" aria-label="Quitar 5 de peso">−5</button>
+              <button class="stepper-btn" data-action="weight-dec1" data-i="${i}" aria-label="Quitar 1 de peso">−1</button>
               <input
                 type="text"
                 inputmode="decimal"
                 class="stepper-input"
                 data-field="weight"
+                aria-label="Peso (${wUnit()})"
                 data-i="${i}"
                 value="${seg.weight}"
               />
-              <button class="stepper-btn" data-action="weight-inc1" data-i="${i}">+1</button>
-              <button class="stepper-btn" data-action="weight-inc5" data-i="${i}">+5</button>
+              <button class="stepper-btn" data-action="weight-inc1" data-i="${i}" aria-label="Sumar 1 de peso">+1</button>
+              <button class="stepper-btn" data-action="weight-inc5" data-i="${i}" aria-label="Sumar 5 de peso">+5</button>
             </div>
           </div>
           ${plateLoaded && seg.weight > 0 ? `<div class="plate-line">${platesText(seg.weight)}</div>` : ""}
@@ -1064,7 +1065,7 @@ async function renderLogSetScreen(container, exerciseId) {
 
         <div class="log-strip">${lastLine}${prLine}</div>
         <div class="advice-box advice-${advice.kind}">💡 ${advice.text}</div>
-        ${showWarmup ? warmupHtml(segmentsState[0].weight, displayW(base), plateLoaded, !dayHasSets) : ""}
+        ${showWarmup ? warmupHtml(segmentsState[0].weight, displayW(base), plateLoaded, false) : ""}
 
         ${renderMachineSettingsBox(rawExercise)}
 
@@ -1090,9 +1091,9 @@ async function renderLogSetScreen(container, exerciseId) {
                    : ""
                }
                <button class="primary-btn" id="save-set-btn">Guardar serie</button>
-               <div class="row-btn-pair small-pair">
-                 <button class="secondary-btn" id="add-segment-btn">+ Segmento (drop-set)</button>
-                 <button class="secondary-btn" id="note-toggle">📝 Nota</button>
+               <div class="set-extras">
+                 <button class="link-btn" id="add-segment-btn">+ Drop-set</button>
+                 <button class="link-btn" id="note-toggle">📝 Añadir nota</button>
                </div>
                <input type="text" id="set-note" class="note-input" placeholder="Nota (opcional, ej. 'N' agarre neutro)" maxlength="40" value="${escapeHtml(noteDraft.value)}" ${noteDraft.open ? "" : "hidden"} />`
         }

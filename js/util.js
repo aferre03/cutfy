@@ -1,5 +1,25 @@
 // Funciones compartidas por las distintas pantallas.
 
+/** Accesibilidad: los botones que solo tienen un icono (🗑️, 🔄, ⋯...) toman
+ * su nombre del title, para que el lector de pantalla diga que hacen. */
+function nameIconButtons(root = document) {
+  root.querySelectorAll("button:not([aria-label])").forEach((b) => {
+    if (/[A-Za-zÁÉÍÓÚáéíóúñÑ0-9]/.test(b.textContent)) return;
+    if (b.title) b.setAttribute("aria-label", b.title);
+  });
+}
+if (typeof MutationObserver !== "undefined") {
+  let pending = false;
+  new MutationObserver(() => {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      nameIconButtons();
+    });
+  }).observe(document.documentElement, { childList: true, subtree: true });
+}
+
 function escapeHtml(str) {
   const div = document.createElement("div");
   div.textContent = str ?? "";

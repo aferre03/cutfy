@@ -10,7 +10,7 @@ const TUTORIAL_STEPS = [
     title: "👋 Bienvenido a Cutfy",
     body: `
       <p>Cutfy te dice <strong>qué entrenar cada día</strong>, apunta lo que levantas y te avisa de cuándo subir de peso. También lleva tu peso, tu dieta, tus gráficas de progreso y una liga con amigos.</p>
-      <p>Abajo tienes las 5 secciones: <strong>Inicio, Entrenar, Progreso, Comida y Liga</strong>. En <strong>Inicio</strong> ves de un vistazo qué toca hoy, tu semana, tu último récord y tu peso. Con <strong>⚙️</strong> (arriba a la derecha) van los ajustes, las preguntas y la privacidad. Las ventanas se cierran con la <strong>✕</strong>.</p>
+      <p>Abajo tienes las 5 secciones: <strong>Inicio, Entrenar, Progreso, Comida y Liga</strong>. En <strong>Inicio</strong> ves de un vistazo qué toca hoy, tu semana, tu último récord y tu peso (y si tocas al yorki, hace alguna gracia 🐶). Con <strong>⚙️</strong> (arriba a la derecha) van los ajustes, las preguntas y la privacidad. Las ventanas se cierran con la <strong>✕</strong>.</p>
       <p class="hint">🩺 Cutfy da orientaciones generales, no consejo médico. Si tienes una lesión o dudas, consulta a un profesional. Tus datos se quedan en tu móvil (más en ⚙️ → Privacidad).</p>
     `,
   },

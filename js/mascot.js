@@ -66,19 +66,16 @@ function ykExtras(mood) {
   return "";
 }
 
-/** Mancuerna entre las patas delanteras (pose entrenando). */
-function ykDumbbell() {
-  return `<g class="yk-dumbbell">
-    <rect x="150" y="806" width="310" height="18" rx="9" fill="#9aa0a8"/>
-    <rect x="120" y="772" width="40" height="86" rx="10" fill="#33363d"/><rect x="450" y="772" width="40" height="86" rx="10" fill="#33363d"/>
-    <rect x="98" y="786" width="26" height="58" rx="8" fill="#50545c"/><rect x="486" y="786" width="26" height="58" rx="8" fill="#50545c"/>
-  </g>`;
-}
+// Poses que se ven de verdad con este dibujo: contento y record. El resto
+// (dormir, correr, triste) necesitan su propio dibujo; mientras no lo haya,
+// se ve contento (el texto de al lado ya dice lo que pasa).
+const YK_DRAWN_POSES = ["idle", "party"];
 
 /** SVG completo de la mascota en una pose. */
 function mascotSvg(mood = "idle", label = "") {
+  const pose = YK_DRAWN_POSES.includes(mood) ? mood : "idle";
   const layer = (part) => `<image href="${ykImg(part)}" x="0" y="0" width="${YK_W}" height="${YK_H}"/>`;
-  return `<svg class="yk yk-${mood}" viewBox="0 0 ${YK_W} ${YK_H}" role="img" aria-label="${label || MASCOT_LABELS[mood] || "Mascota"}">
+  return `<svg class="yk yk-${pose}" data-mood="${mood}" viewBox="0 0 ${YK_W} ${YK_H}" role="img" aria-label="${label || MASCOT_LABELS[mood] || "Mascota"}">
     ${ykDefs()}
     <ellipse cx="305" cy="905" rx="250" ry="22" fill="#000" opacity=".22"/>
     <g class="yk-dog">
@@ -87,9 +84,8 @@ function mascotSvg(mood = "idle", label = "") {
       <g class="yk-ear-l">${layer("ear-l")}</g>
       <g class="yk-ear-r">${layer("ear-r")}</g>
       ${ykLids()}
-      ${mood === "train" ? ykDumbbell() : ""}
     </g>
-    ${ykExtras(mood)}
+    ${ykExtras(pose)}
   </svg>`;
 }
 
@@ -101,5 +97,34 @@ const MASCOT_LABELS = {
   train: "El yorki entrenando con una mancuerna",
 };
 
+// --- Tocar al perro: cada vez una gracia distinta ---
+const YK_TRICKS = ["spin", "flip", "tilt", "shake", "bark"];
+let lastTrick = null;
+
+/** Hace una gracia al azar (nunca la misma dos veces seguidas). */
+function playMascotTrick(button) {
+  const svg = button.querySelector(".yk");
+  if (!svg || svg.dataset.trick) return null;
+  const options = YK_TRICKS.filter((t) => t !== lastTrick);
+  const trick = options[Math.floor(Math.random() * options.length)];
+  lastTrick = trick;
+  svg.dataset.trick = trick;
+  svg.classList.add(`yk-trick-${trick}`);
+  if (trick === "bark") {
+    const bubble = document.createElement("span");
+    bubble.className = "yk-bark";
+    bubble.textContent = ["¡Guau!", "¡Guau guau!", "¡Wof!"][Math.floor(Math.random() * 3)];
+    button.appendChild(bubble);
+    setTimeout(() => bubble.remove(), 1100);
+  }
+  if (navigator.vibrate) navigator.vibrate(15);
+  setTimeout(() => {
+    svg.classList.remove(`yk-trick-${trick}`);
+    delete svg.dataset.trick;
+  }, 1000);
+  return trick;
+}
+
+window.playMascotTrick = playMascotTrick;
 window.mascotSvg = mascotSvg;
 window.setMascotImages = setMascotImages;

@@ -48,6 +48,27 @@ async function equipmentSettingsRows(settings) {
   });
 }
 
+// Ajustes plegados por secciones (para que no sea una lista eterna). Se
+// recuerda cuales has abierto mientras usas la app.
+const openSettingsSections = new Set(["👤 Tu perfil"]);
+const FOLD_TITLES = { "push-settings": "🔔 Avisos", "cloud-backup-settings": "☁️ Copia en la nube" };
+
+function foldSettingsSections(container) {
+  for (const section of [...container.querySelectorAll(":scope > .theme-section")]) {
+    const title = FOLD_TITLES[section.id] || section.querySelector(".section-title")?.textContent.trim();
+    if (!title) continue;
+    const details = document.createElement("details");
+    details.className = "fold settings-fold";
+    details.open = openSettingsSections.has(title);
+    const summary = document.createElement("summary");
+    summary.textContent = title;
+    details.appendChild(summary);
+    section.before(details);
+    details.appendChild(section);
+    details.addEventListener("toggle", () => (details.open ? openSettingsSections.add(title) : openSettingsSections.delete(title)));
+  }
+}
+
 async function renderSettingsView(container) {
   const settings = await DB.get("settings", "main");
   const equipmentRows = await equipmentSettingsRows(settings);
@@ -154,6 +175,7 @@ async function renderSettingsView(container) {
   bindPrivacySettings(container, () => renderSettingsView(container));
   renderPushSettings(container.querySelector("#push-settings"));
   renderCloudBackupSettings(container.querySelector("#cloud-backup-settings"));
+  foldSettingsSections(container);
   container.querySelectorAll("[data-unit]").forEach((btn) =>
     btn.addEventListener("click", async () => {
       const fresh = await DB.get("settings", "main");

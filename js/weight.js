@@ -100,8 +100,8 @@ async function renderWeightView(container) {
     : null;
   const reactionPhrase = trend ? await getReactionPhrase(trend) : null;
 
-  const historyRows = weights
-    .map((w, i) => {
+  const WEIGHT_ROWS_SHOWN = 6;
+  const rowHtml = weights.map((w, i) => {
       const prev = weights[i + 1];
       const delta = prev ? Math.round((w.weightKg - prev.weightKg) * 10) / 10 : null;
       return `
@@ -112,11 +112,16 @@ async function renderWeightView(container) {
         delta !== null ? ` <span class="hint">(${delta > 0 ? "+" : ""}${fmtW(delta)})</span>` : ""
       }</div>
           </div>
-          <button class="row-icon-btn" data-delete-weight="${w.id}" title="Borrar">🗑️</button>
+          <button class="row-icon-btn" data-delete-weight="${w.id}" title="Borrar" aria-label="Borrar el peso del ${formatDateLabel(w.date)}">🗑️</button>
         </div>
       `;
-    })
-    .join("");
+    });
+  // Los ultimos a la vista; el resto, plegado.
+  const historyRows =
+    rowHtml.slice(0, WEIGHT_ROWS_SHOWN).join("") +
+    (rowHtml.length > WEIGHT_ROWS_SHOWN
+      ? `<details class="fold-mini weight-more"><summary>Ver todos (${rowHtml.length})</summary>${rowHtml.slice(WEIGHT_ROWS_SHOWN).join("")}</details>`
+      : "");
 
   container.innerHTML = `
     <div class="weight-view">

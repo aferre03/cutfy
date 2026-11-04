@@ -151,7 +151,8 @@ async function renderMyRoutineView(container) {
       <button class="secondary-btn" id="go-routine-io">📋 Importar o compartir rutina</button>
     </div>
 
-    <h2 class="section-title">🗓️ Cómo organizas tus días</h2>
+    <details class="fold" id="week-settings">
+    <summary>🗓️ Organizar la semana <span class="hint">${training.schedule === "cycle" ? "Ciclo seguido" : `Por semanas · ${n} ${n === 1 ? "día" : "días"}`}</span></summary>
     <div class="choice-row">
       <button class="choice-chip ${training.schedule === "cycle" ? "" : "active"}" data-schedule="week">📅 Por semanas</button>
       <button class="choice-chip ${training.schedule === "cycle" ? "active" : ""}" data-schedule="cycle">🔁 Ciclo seguido</button>
@@ -162,7 +163,8 @@ async function renderMyRoutineView(container) {
         : "Cada lunes eliges cuántos días vas a ir esa semana y la app reparte los entrenos."
     }</p>
 
-    ${training.schedule === "cycle" ? cycleSettingsHtml(training) : `<h2 class="section-title">📅 Días esta semana</h2>${daysPerWeekPickerHtml(training, n, "data-days")}`}
+    ${training.schedule === "cycle" ? cycleSettingsHtml(training) : `<h3 class="section-subtitle">📅 Días esta semana</h3>${daysPerWeekPickerHtml(training, n, "data-days")}`}
+    </details>
 
     <h2 class="section-title">${training.schedule === "cycle" ? "🔁 Tu ciclo" : "🗓️ Tu semana"}</h2>
     ${weekDays.map((w, i) => dayCardHtml(w, `Día ${i + 1}`)).join("")}
