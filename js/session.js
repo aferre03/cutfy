@@ -5,9 +5,10 @@
 //    primero se quitan las series extra del ajuste semanal, luego se
 //    recortan y quitan ejercicios de aislamiento (de los ultimos a los
 //    primeros) y solo al final se tocan los principales.
-//  - Lo que se queda sin hacer se apunta como "pendiente" por musculo; el
-//    proximo dia que se entrene ese musculo (en 7 dias) se OFRECE sumarlo,
-//    y si se dice que no, no pasa nada.
+//  - Al terminar el dia, lo que se ha quedado sin hacer HOY (por tiempo, por
+//    quitar un ejercicio o por hacer menos series) es el "pendiente" de esos
+//    musculos (sustituye al de antes). El proximo dia que se entrenen (en 7
+//    dias) se OFRECE sumarlo una sola vez: con si o con no, se quita.
 // Guardado en settings.sessionToday ({ date, minutes, sets, carry,
 // carryAnswered, carryUndo, skipped, custom }) y settings.pendingVolume
 // ({ since, groups }). `skipped` = ejercicios quitados solo hoy (deslizando)
@@ -138,32 +139,31 @@ function activePending(settings) {
   return p;
 }
 
-/** Suma lo recortado al pendiente (por grupo muscular). Devuelve lo sumado
- * para poder deshacerlo si se vuelve al entreno completo. */
-function addCutsToPending(settings, cuts, nameOf) {
-  const p = settings.pendingVolume && (Date.parse(todayISO()) - Date.parse(settings.pendingVolume.since)) / 86400000 <= PENDING_DAYS
-    ? settings.pendingVolume
-    : { since: todayISO(), groups: {} };
-  const added = {};
-  for (const c of cuts) {
-    for (const g of primaryGroupsOf(nameOf(c.id))) {
-      p.groups[g] = (p.groups[g] || 0) + (c.from - c.to);
-      added[g] = (added[g] || 0) + (c.from - c.to);
-    }
+/** Al terminar el dia: lo que se quedo sin hacer HOY (por tiempo, por quitar
+ * un ejercicio o por hacer menos series) pasa a ser el pendiente de esos
+ * musculos, en lugar de lo que hubiera de antes. items = [{ name, planned,
+ * done }]. Los musculos que no se han tocado hoy conservan lo suyo. */
+function pendingFromDay(settings, items) {
+  const missing = {};
+  const trained = new Set();
+  for (const it of items) {
+    const groups = primaryGroupsOf(it.name);
+    groups.forEach((g) => trained.add(g));
+    const left = Math.max(0, it.planned - it.done);
+    if (left) for (const g of groups) missing[g] = (missing[g] || 0) + left;
   }
-  settings.pendingVolume = p;
-  return added;
+  const old = activePendingAny(settings);
+  const groups = {};
+  if (old) for (const [g, n] of Object.entries(old.groups)) if (!trained.has(g)) groups[g] = n;
+  Object.assign(groups, missing);
+  settings.pendingVolume = Object.keys(groups).length ? { since: todayISO(), groups } : null;
 }
 
-/** Quita del pendiente lo que se sumo hoy con un recorte por tiempo. */
-function undoTodayPending(settings) {
-  const s = todaySession(settings);
-  if (!s?.pendingAdded || !settings.pendingVolume) return;
-  for (const [g, n] of Object.entries(s.pendingAdded)) {
-    settings.pendingVolume.groups[g] = (settings.pendingVolume.groups[g] || 0) - n;
-    if (settings.pendingVolume.groups[g] <= 0) delete settings.pendingVolume.groups[g];
-  }
-  delete s.pendingAdded;
+/** Pendiente que aun no ha caducado (aunque sea de hoy). */
+function activePendingAny(settings) {
+  const p = settings.pendingVolume;
+  if (!p?.groups) return null;
+  return (Date.parse(todayISO()) - Date.parse(p.since)) / 86400000 <= PENDING_DAYS ? p : null;
 }
 
 /** Reparte las series pendientes entre los ejercicios de hoy que trabajan
@@ -249,9 +249,7 @@ function openTimeSheet(items, nameOf, onChanged, hasVersion = false) {
     if (accept) {
       accept.addEventListener("click", async () => {
         const settings = await DB.get("settings", "main");
-        undoTodayPending(settings);
         settings.sessionToday = { ...(todaySession(settings) || {}), date: todayISO(), minutes: chosen, sets: result.sets, carry: {}, carryAnswered: true };
-        settings.sessionToday.pendingAdded = addCutsToPending(settings, result.cuts, nameOf);
         await DB.put("settings", settings);
         overlay.remove();
         onChanged();
@@ -268,7 +266,6 @@ async function resetTodayTime(overlay, onChanged) {
   const settings = await DB.get("settings", "main");
   const s = todaySession(settings);
   if (s) {
-    undoTodayPending(settings);
     delete s.sets;
     delete s.minutes;
     await DB.put("settings", settings);
@@ -318,11 +315,10 @@ function bindPendingCard(exercises, onChanged) {
   yes.addEventListener("click", async () => {
     const settings = await DB.get("settings", "main");
     const carryUndo = snapshot(settings);
-    const { carry, used } = distributePending(settings.pendingVolume, exercises);
-    for (const [g, n] of Object.entries(used)) {
-      settings.pendingVolume.groups[g] -= n;
-      if (settings.pendingVolume.groups[g] <= 0) delete settings.pendingVolume.groups[g];
-    }
+    const { carry } = distributePending(settings.pendingVolume, exercises);
+    // Se ofrece una sola vez: lo de esos musculos sale del pendiente (lo que
+    // no se haga hoy se vuelve a calcular al terminar, con lo hecho hoy).
+    forgetPendingFor(settings, exercises);
     settings.sessionToday = { ...(todaySession(settings) || {}), date: todayISO(), carry, carryAnswered: true, carryUndo };
     await DB.put("settings", settings);
     onChanged();
@@ -331,14 +327,18 @@ function bindPendingCard(exercises, onChanged) {
   document.getElementById("pending-no").addEventListener("click", async () => {
     const settings = await DB.get("settings", "main");
     const carryUndo = snapshot(settings);
-    const groups = settings.pendingVolume?.groups || {};
-    for (const g of Object.keys(groups)) {
-      if (exercises.some((ex) => primaryGroupsOf(ex.name).includes(g))) delete groups[g];
-    }
+    forgetPendingFor(settings, exercises);
     settings.sessionToday = { ...(todaySession(settings) || {}), date: todayISO(), carry: {}, carryAnswered: true, carryUndo };
     await DB.put("settings", settings);
     onChanged();
   });
+}
+
+function forgetPendingFor(settings, exercises) {
+  const groups = settings.pendingVolume?.groups || {};
+  for (const g of Object.keys(groups)) {
+    if (exercises.some((ex) => primaryGroupsOf(ex.name).includes(g))) delete groups[g];
+  }
 }
 
 function bindPendingUndo(onChanged) {
@@ -361,6 +361,7 @@ window.openTimeSheet = openTimeSheet;
 window.pendingCardHtml = pendingCardHtml;
 window.bindPendingCard = bindPendingCard;
 window.pendingUndoHtml = pendingUndoHtml;
+window.pendingFromDay = pendingFromDay;
 window.bindPendingUndo = bindPendingUndo;
 window.todayCustom = todayCustom;
 window.isSkippedToday = isSkippedToday;

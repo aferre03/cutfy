@@ -735,6 +735,16 @@ async function finishDay(dayId, date, onDone) {
   });
 
   const settings = await DB.get("settings", "main");
+  // Lo que se ha quedado sin hacer hoy pasa a ser el pendiente de esos musculos.
+  const boosts = await weeklySetBoosts(settings.training);
+  const comeback = comebackActive(settings.training);
+  const session = todaySession(settings);
+  const dayItems = (await getDayExercises(dayId)).map((ex) => {
+    const view = effectiveExercise(ex);
+    const planned = effectivePlannedSets(view.plannedSets, ex.id, boosts, comeback) + (session?.carry?.[ex.id] || 0);
+    return { name: view.name, planned, done: todaySets.filter((s) => s.exerciseId === ex.id).length };
+  });
+  pendingFromDay(settings, dayItems);
   settings.dayFinished = true;
   delete settings.workoutClock;
   window.workoutStartedAt = null;

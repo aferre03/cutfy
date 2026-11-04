@@ -111,7 +111,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: "¿Qué son las series pendientes?",
-        a: "Si un día recortas el entreno por tiempo, lo que te quedó se guarda y el próximo día que trabajes esos músculos (en 7 días) te pregunto si lo sumas. Si dices que no, se olvida. Si te equivocas al contestar, sale «Deshacer» justo debajo.",
+        a: "Al pulsar Hemos terminado, lo que te ha quedado sin hacer ese día (por tiempo, por quitar un ejercicio o por hacer menos series) se guarda, y el próximo día que trabajes esos músculos (en 7 días) te pregunto una sola vez si lo sumas. Cuenta solo lo de ese último día, no lo que arrastraras de antes. Si te equivocas al contestar, sale «Deshacer» justo debajo.",
       },
       {
         q: "¿Cómo cambio las series, reps o el orden de los ejercicios?",
