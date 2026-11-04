@@ -3,7 +3,7 @@
 // Cutfy siga funcionando en el gym sin señal. Los datos reales viven en
 // IndexedDB, no aqui.
 
-const CACHE_NAME = "cutfy-cache-v4.1.0";
+const CACHE_NAME = "cutfy-cache-v4.2.0";
 const ASSETS = [
   "./",
   "./index.html",
@@ -44,6 +44,10 @@ const ASSETS = [
   "./js/app.js",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
+  "./icons/yorki-base.webp",
+  "./icons/yorki-ear-l.webp",
+  "./icons/yorki-ear-r.webp",
+  "./icons/yorki-tail.webp",
 ];
 
 self.addEventListener("install", (event) => {
