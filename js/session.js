@@ -9,7 +9,9 @@
 //    proximo dia que se entrene ese musculo (en 7 dias) se OFRECE sumarlo,
 //    y si se dice que no, no pasa nada.
 // Guardado en settings.sessionToday ({ date, minutes, sets, carry,
-// carryAnswered }) y settings.pendingVolume ({ since, groups }).
+// carryAnswered, carryUndo, skipped, custom }) y settings.pendingVolume
+// ({ since, groups }). `skipped` = ejercicios quitados solo hoy (deslizando)
+// y `custom` = series/reps cambiadas solo hoy ({ id: { sets, repsLow, repsHigh } }).
 
 const SET_WORK_SECONDS = 45;
 const EXERCISE_SETUP_SECONDS = 90;
@@ -83,9 +85,47 @@ function todaySession(settings) {
 /** Series que tocan hoy a un ejercicio, con recorte por tiempo y pendientes. */
 function sessionSetsFor(exerciseId, baseSets, settings) {
   const s = todaySession(settings);
+  if (s?.skipped?.includes(exerciseId)) return 0;
+  if (s?.custom?.[exerciseId]?.sets) return s.custom[exerciseId].sets;
   let sets = s?.sets && exerciseId in s.sets ? s.sets[exerciseId] : baseSets;
   if (s?.carry?.[exerciseId]) sets += s.carry[exerciseId];
   return sets;
+}
+
+/** Series/reps cambiadas solo para hoy (o null). */
+function todayCustom(settings, exerciseId) {
+  return todaySession(settings)?.custom?.[exerciseId] || null;
+}
+
+function isSkippedToday(settings, exerciseId) {
+  return Boolean(todaySession(settings)?.skipped?.includes(exerciseId));
+}
+
+/** Cambia algo de la sesion de hoy y la guarda. */
+async function updateTodaySession(change) {
+  const settings = await DB.get("settings", "main");
+  const s = { ...(todaySession(settings) || {}), date: todayISO() };
+  change(s, settings);
+  settings.sessionToday = s;
+  await DB.put("settings", settings);
+}
+
+/** Quita (o devuelve) un ejercicio solo hoy. */
+function setSkippedToday(exerciseId, skipped) {
+  return updateTodaySession((s) => {
+    const list = (s.skipped || []).filter((id) => id !== exerciseId);
+    if (skipped) list.push(exerciseId);
+    s.skipped = list;
+  });
+}
+
+/** Series y reps solo para hoy (null = volver a las de la rutina). */
+function setTodayCustom(exerciseId, custom) {
+  return updateTodaySession((s) => {
+    s.custom = { ...(s.custom || {}) };
+    if (custom) s.custom[exerciseId] = custom;
+    else delete s.custom[exerciseId];
+  });
 }
 
 /** Pendiente de dias anteriores que aun vale (menos de 7 dias). */
@@ -254,29 +294,62 @@ function pendingCardHtml(settings, exercises) {
       <p class="hint">${pendingWhen(pending.since)} te faltaron ${groupsText(relevant)}. ¿Las sumamos hoy? Es opcional.</p>
       <div class="today-actions">
         <button class="primary-btn" id="pending-yes">Sí, sumarlas</button>
-        <button class="secondary-btn" id="pending-no">Hoy no</button>
+        <button class="secondary-btn" id="pending-no">No, olvídalas</button>
       </div>
     </div>
   `;
 }
 
+/** Tras contestar a la tarjeta de pendientes: linea para deshacerlo. */
+function pendingUndoHtml(settings) {
+  const s = todaySession(settings);
+  if (!s?.carryAnswered || !("carryUndo" in s)) return "";
+  const added = Object.values(s.carry || {}).reduce((a, n) => a + n, 0);
+  return `<div class="pending-undo">↩️ ${
+    added ? `Has sumado ${added} ${added === 1 ? "serie pendiente" : "series pendientes"}` : "Has descartado las series pendientes"
+  } <button class="link-btn" id="pending-undo">Deshacer</button></div>`;
+}
+
 function bindPendingCard(exercises, onChanged) {
   const yes = document.getElementById("pending-yes");
   if (!yes) return;
+  // Copia del pendiente de antes de contestar, para poder deshacerlo.
+  const snapshot = (settings) => (settings.pendingVolume ? JSON.parse(JSON.stringify(settings.pendingVolume)) : null);
   yes.addEventListener("click", async () => {
     const settings = await DB.get("settings", "main");
+    const carryUndo = snapshot(settings);
     const { carry, used } = distributePending(settings.pendingVolume, exercises);
     for (const [g, n] of Object.entries(used)) {
       settings.pendingVolume.groups[g] -= n;
       if (settings.pendingVolume.groups[g] <= 0) delete settings.pendingVolume.groups[g];
     }
-    settings.sessionToday = { ...(todaySession(settings) || {}), date: todayISO(), carry, carryAnswered: true };
+    settings.sessionToday = { ...(todaySession(settings) || {}), date: todayISO(), carry, carryAnswered: true, carryUndo };
     await DB.put("settings", settings);
     onChanged();
   });
+  // "No": se olvidan las de los musculos de hoy (ya no se vuelven a ofrecer).
   document.getElementById("pending-no").addEventListener("click", async () => {
     const settings = await DB.get("settings", "main");
-    settings.sessionToday = { ...(todaySession(settings) || {}), date: todayISO(), carryAnswered: true };
+    const carryUndo = snapshot(settings);
+    const groups = settings.pendingVolume?.groups || {};
+    for (const g of Object.keys(groups)) {
+      if (exercises.some((ex) => primaryGroupsOf(ex.name).includes(g))) delete groups[g];
+    }
+    settings.sessionToday = { ...(todaySession(settings) || {}), date: todayISO(), carry: {}, carryAnswered: true, carryUndo };
+    await DB.put("settings", settings);
+    onChanged();
+  });
+}
+
+function bindPendingUndo(onChanged) {
+  document.getElementById("pending-undo")?.addEventListener("click", async () => {
+    const settings = await DB.get("settings", "main");
+    const s = todaySession(settings);
+    if (!s) return;
+    settings.pendingVolume = s.carryUndo;
+    delete s.carryUndo;
+    delete s.carry;
+    delete s.carryAnswered;
     await DB.put("settings", settings);
     onChanged();
   });
@@ -287,5 +360,11 @@ window.sessionSetsFor = sessionSetsFor;
 window.openTimeSheet = openTimeSheet;
 window.pendingCardHtml = pendingCardHtml;
 window.bindPendingCard = bindPendingCard;
+window.pendingUndoHtml = pendingUndoHtml;
+window.bindPendingUndo = bindPendingUndo;
+window.todayCustom = todayCustom;
+window.isSkippedToday = isSkippedToday;
+window.setSkippedToday = setSkippedToday;
+window.setTodayCustom = setTodayCustom;
 window.todaySession = todaySession;
 window.resetTodayTime = resetTodayTime;

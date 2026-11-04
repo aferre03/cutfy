@@ -44,9 +44,9 @@ const TUTORIAL_STEPS = [
     openExercise: true,
     title: "✍️ Apuntar una serie",
     body: `
-      <p>Las series se cronometran solas, de corrido: cada una empieza a contar al acabar el descanso de la anterior (para la primera pulsa <strong>▶️ Empezar serie</strong>). Para cambiar series, reps o descanso toca el <strong>Objetivo ✏️</strong>. </p>
+      <p>Para cambiar series o reps <strong>solo hoy</strong> (o en la rutina para siempre) toca el <strong>Objetivo ✏️</strong>. </p>
       <p>Pones <strong>repeticiones y peso</strong> (solo los discos: la barra o la máquina la suma la app) y le das a <strong>Guardar serie</strong>. Empieza solo el descanso.</p>
-      <p>Arriba ves lo que hiciste la última vez y el <strong>💡 consejo</strong> (subir, mantener o bajar). En <strong>ℹ️ Info del ejercicio</strong> están los músculos que trabajas y el porqué del ejercicio.</p>
+      <p>Arriba ves lo que hiciste la última vez, tu <strong>🏆 PR</strong> (tu mejor serie) y el <strong>💡 consejo</strong> (subir, mantener o bajar). En <strong>ℹ️ Info del ejercicio</strong> están los músculos que trabajas y el porqué del ejercicio.</p>
       <p>Al acabar el día, <strong>✅ Hemos terminado</strong>.</p>
     `,
   },

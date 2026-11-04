@@ -69,9 +69,7 @@ function minimizeRestTimer() {
   if (activeRestTimer) activeRestTimer.minimize();
 }
 
-/** `onRestEnd(at)` (opcional): se llama con la hora real en que acaba el
- * descanso (al terminar, o ahora si lo saltas), antes de `onDone`. */
-function showRestTimer(initialSeconds, comparison, onDone, onRestEnd) {
+function showRestTimer(initialSeconds, comparison, onDone) {
   // Por si un doble tap en "Guardar serie" ya habia disparado un temporizador:
   // sin esto, el overlay viejo se queda apilado encima de todo (y su interval
   // sigue corriendo de fondo), bloqueando cualquier toque aunque no se vea
@@ -93,7 +91,13 @@ function showRestTimer(initialSeconds, comparison, onDone, onRestEnd) {
   // Aviso desde el servidor al acabar (llega aunque cierres la app).
   scheduleRestPush(endTime);
   let offerPush = false;
-  pushState().then((s) => (offerPush = s === "off"));
+  // Con los avisos activados ya avisa el servidor: no se manda otro desde aqui
+  // (si no, llegaban dos).
+  let pushOn = false;
+  pushState().then((s) => {
+    offerPush = s === "off";
+    pushOn = s === "on";
+  });
   let wakeLock = null;
   let minimized = false;
 
@@ -184,6 +188,7 @@ function showRestTimer(initialSeconds, comparison, onDone, onRestEnd) {
       try {
         await enablePush();
         offerPush = false;
+        pushOn = true;
         scheduleRestPush(endTime);
         paint();
       } catch (e) {
@@ -220,20 +225,17 @@ function showRestTimer(initialSeconds, comparison, onDone, onRestEnd) {
     if (activeRestTimer && activeRestTimer.discard === discard) activeRestTimer = null;
   }
 
-  async function close() {
-    const ending = finished ? null : onRestEnd?.(Date.now());
+  function close() {
     discard();
-    await ending;
     onDone();
   }
 
   const interval = setInterval(() => {
     if (remainingSeconds() <= 0 && !finished) {
       finished = true;
-      onRestEnd?.(endTime);
       playBeep();
       if (navigator.vibrate) navigator.vibrate([300, 100, 300]);
-      notifyRestDone();
+      if (!pushOn) notifyRestDone();
       if (wakeLock) {
         wakeLock.release().catch(() => {});
         wakeLock = null;

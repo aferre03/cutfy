@@ -1167,3 +1167,16 @@ body {
 .import-day { margin: 0.6rem 0; }
 .import-day .tips-list { margin: 0.2rem 0; }
 .routine-code { font-size: 2.2rem; font-weight: 800; letter-spacing: 0.25em; text-align: center; margin: 0.8rem 0; font-variant-numeric: tabular-nums; }
+
+/* Deslizar un ejercicio de hoy a la izquierda para quitarlo solo hoy */
+.exercise-row.swipeable { display: block; padding: 0; position: relative; overflow: hidden; touch-action: pan-y; }
+.swipe-content { display: flex; justify-content: space-between; align-items: center; padding: 0.7rem 0.85rem; background: var(--panel); position: relative; }
+.swipe-back { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; padding-right: 1rem; background: var(--border); color: var(--muted); font-weight: 700; font-size: 0.9rem; }
+.swipe-armed .swipe-back { background: var(--accent); color: #fff; }
+.swipe-hint { text-align: center; font-size: 0.78rem; margin: 0.4rem 0 0; }
+.unskip-btn { width: auto; margin: 0; padding: 0.4rem 0.7rem; font-size: 0.82rem; }
+.exercise-row.skipped:has(.unskip-btn) { opacity: 0.7; }
+.pending-undo { font-size: 0.84rem; color: var(--muted); margin: 0 0 0.6rem; }
+.pr-line .strip-label { color: var(--up); }
+.objective-steppers .stepper-row { margin-bottom: 0.4rem; }
+.alt-search { margin-bottom: 0.6rem; }

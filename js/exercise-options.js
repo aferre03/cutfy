@@ -116,7 +116,9 @@ async function openAlternativesSheet(exercise, onChanged) {
     place: settings.training?.place,
     dayNames: dayExercises.filter((e) => e.id !== exercise.id).map((e) => e.name),
   });
-  const options = [...ranked, ...custom];
+  const suggested = [...ranked, ...custom];
+  // Lo que se ve: las recomendadas o, si se busca, cualquier ejercicio.
+  let options = suggested;
 
   function cardHtml(alt, i) {
     const tags = [];
@@ -150,17 +152,42 @@ async function openAlternativesSheet(exercise, onChanged) {
              <button class="secondary-btn" id="revert-swap">Volver a ${escapeHtml(exercise.name)} hoy</button>`
           : ""
       }
-      ${
-        options.length
-          ? `<p class="hint">${options.length} alternativas, de la que más se parece a la que menos.</p>
-             <div class="sheet-options">${options.map(cardHtml).join("")}</div>`
-          : `<p class="hint">No hay alternativas para este ejercicio.</p>`
-      }
+      <input type="search" id="alt-search" class="note-input alt-search" placeholder="🔎 Buscar cualquier ejercicio..." maxlength="60" autocomplete="off" />
+      <div id="alt-list"></div>
       <button class="secondary-btn" id="alt-cancel">Cerrar</button>
     </div>
   `);
 
   overlay.querySelector("#alt-cancel").addEventListener("click", () => overlay.remove());
+
+  const listEl = overlay.querySelector("#alt-list");
+  const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  function paintList(query) {
+    const q = norm(query.trim());
+    if (!q) {
+      options = suggested;
+      listEl.innerHTML = options.length
+        ? `<p class="hint">${options.length} alternativas recomendadas, de la que más se parece a la que menos. ¿Quieres otra? Búscala arriba.</p>
+           <div class="sheet-options">${options.map(cardHtml).join("")}</div>`
+        : `<p class="hint">No hay alternativas recomendadas: busca arriba el que quieras.</p>`;
+    } else {
+      const words = q.split(/\s+/);
+      const names = Object.keys(EXERCISE_LIBRARY).filter((n) => n !== exercise.name && words.every((w) => norm(n).includes(w)));
+      // Tambien en ingles o como se diga en el gym ("bench press", "jalon"...).
+      const guess = matchExerciseName(query.trim());
+      const matched = guess.known ? guess.name : null;
+      if (matched && matched !== exercise.name && !names.includes(matched)) names.unshift(matched);
+      const typed = query.trim();
+      options = names.slice(0, 25).map((name) => {
+        const info = getExerciseInfo(name);
+        return { name, desc: info?.desc || "", custom: true };
+      });
+      if (!names.some((n) => norm(n) === q)) options.push({ name: typed, desc: "Nombre propio (no está en el catálogo).", custom: true });
+      listEl.innerHTML = `<div class="sheet-options">${options.map(cardHtml).join("")}</div>`;
+    }
+    bindAltButtons();
+  }
+  overlay.querySelector("#alt-search").addEventListener("input", (e) => paintList(e.target.value));
 
   const revertBtn = overlay.querySelector("#revert-swap");
   if (revertBtn) {
@@ -172,7 +199,8 @@ async function openAlternativesSheet(exercise, onChanged) {
     });
   }
 
-  overlay.querySelectorAll(".alt-btn").forEach((btn) => {
+  function bindAltButtons() {
+  listEl.querySelectorAll(".alt-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const chosen = { name: options[Number(btn.dataset.i)].name };
       if (btn.dataset.mode === "today") {
@@ -193,6 +221,8 @@ async function openAlternativesSheet(exercise, onChanged) {
       onChanged();
     });
   });
+  }
+  paintList("");
 }
 
 /** Hoja para marcar cuanto pesa la barra o el carro de la maquina propia
