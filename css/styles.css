@@ -1302,6 +1302,8 @@ button:focus:not(:focus-visible) { outline: none; }
 .yk-ear-l { transform-origin: var(--o-ear-l); }
 .yk-ear-r { transform-origin: var(--o-ear-r); }
 .yk-tail { transform-origin: var(--o-tail); }
+.yk-legs-back { transform-origin: var(--o-legs-back); }
+.yk-legs-front { transform-origin: var(--o-legs-front); }
 .yk-lid { transform: scaleY(0); }
 /* sentado: respira, parpadea, mueve la cola y de vez en cuando las orejas */
 .yk-idle .yk-dog { animation: yk-breathe 3s ease-in-out infinite; }
@@ -1323,6 +1325,8 @@ button:focus:not(:focus-visible) { outline: none; }
 .yk-zzz text:nth-child(3) { animation-delay: 2s; }
 /* corriendo: galope (sube y baja), lineas de velocidad y polvo */
 .yk-train .yk-dog { animation: yk-gallop 0.42s ease-in-out infinite; }
+.yk-train .yk-legs-front { animation: yk-leg-front 0.42s ease-in-out infinite; }
+.yk-train .yk-legs-back { animation: yk-leg-back 0.42s ease-in-out infinite; }
 .yk-speed path { animation: yk-speed 0.42s linear infinite; }
 .yk-speed path:nth-child(2) { animation-delay: 0.14s; }
 .yk-speed path:nth-child(3) { animation-delay: 0.28s; }
@@ -1340,6 +1344,8 @@ button:focus:not(:focus-visible) { outline: none; }
 @keyframes yk-fall { from { transform: translateY(-80px) rotate(0); } to { transform: translateY(1050px) rotate(320deg); } }
 @keyframes yk-zz { 0% { opacity: 0; transform: translate(0, 0) scale(0.7); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(60px, -110px) scale(1.1); } }
 @keyframes yk-gallop { 0%, 100% { transform: translateY(0) rotate(0); } 25% { transform: translateY(-36px) rotate(-3deg); } 50% { transform: translateY(0) rotate(0); } 75% { transform: translateY(-14px) rotate(2deg); } }
+@keyframes yk-leg-front { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(16deg); } }
+@keyframes yk-leg-back { 0%, 100% { transform: rotate(14deg); } 50% { transform: rotate(-12deg); } }
 @keyframes yk-speed { 0% { transform: translateX(40px); opacity: 0; } 30% { opacity: 0.9; } 100% { transform: translateX(-120px); opacity: 0; } }
 @keyframes yk-dust { 0% { transform: translateX(0) scale(0.4); opacity: 0.8; } 100% { transform: translateX(-120px) scale(1.4); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .yk *, .yk { animation: none !important; } }
@@ -1366,3 +1372,8 @@ button:focus:not(:focus-visible) { outline: none; }
 .exercise-row.ss-second { border-top-left-radius: 4px; border-top-right-radius: 4px; border-left: 4px solid var(--accent); margin-top: -0.25rem; }
 .ss-tag { font-size: 0.72rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--accent-text); margin-bottom: 0.1rem; }
 .ss-banner { background: rgba(var(--accent-rgb), 0.14); border: 1px solid var(--accent-dark); border-radius: 10px; padding: 0.5rem 0.7rem; margin: 0.4rem 0 0.6rem; font-size: 0.88rem; }
+.history-add-set-btn.link-btn { display: inline-block; margin: 0.2rem 0 0; min-height: 36px; font-size: 0.9rem; }
+.history-not-done { margin-top: 0.8rem; }
+.history-not-done-row { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; padding: 0.15rem 1rem; font-size: 0.92rem; }
+.history-not-done-row .history-add-set-btn { margin: 0; white-space: nowrap; }
+.rank-explain { margin: 0 0 0.4rem; }

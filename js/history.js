@@ -208,7 +208,7 @@ function renderHistoryDetail(container, date, summary, cardio = []) {
 
   function addSetBtn(exId, nextNumber) {
     if (!exById.has(exId)) return "";
-    return `<button class="secondary-btn history-add-set-btn" data-add-set-exercise="${exId}" data-add-set-number="${nextNumber}">+ Añadir serie</button>`;
+    return `<button class="link-btn history-add-set-btn" data-add-set-exercise="${exId}" data-add-set-number="${nextNumber}">+ Añadir serie</button>`;
   }
 
   const doneRows = doneGroups
@@ -225,18 +225,13 @@ function renderHistoryDetail(container, date, summary, cardio = []) {
     })
     .join("");
 
-  const notDoneRows = planExercises
-    .filter((ex) => !byExercise.has(ex.id))
-    .map(
-      (ex) => `
-        <div class="history-exercise">
-          <div class="history-exercise-name">${escapeHtml(ex.name)}</div>
-          <div class="history-exercise-sets">No hecho</div>
-          ${addSetBtn(ex.id, 1)}
-        </div>
-      `
-    )
-    .join("");
+  // Los que no se hicieron, juntos y plegados (una linea cada uno).
+  const notDone = planExercises.filter((ex) => !byExercise.has(ex.id));
+  const notDoneRows = notDone.length
+    ? `<details class="fold history-not-done"><summary>No hechos <span class="hint">${notDone.length}</span></summary>${notDone
+        .map((ex) => `<div class="history-not-done-row"><span>${escapeHtml(ex.name)}</span>${addSetBtn(ex.id, 1)}</div>`)
+        .join("")}</details>`
+    : "";
 
   container.innerHTML = `
     <div class="history-view">

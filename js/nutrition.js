@@ -323,11 +323,12 @@ async function renderNutritionView(container) {
 
       ${warnings.length ? `<div class="warn-list">${warnings.map((w) => warnItemHtml(w.level, w.text)).join("")}</div>` : ""}
 
-      <h3 class="section-subtitle">Consejos</h3>
-      <ul class="tips-list">${DIET_TIPS[plan.goal].map((t) => `<li>${t}</li>`).join("")}</ul>
+      <details class="fold"><summary>💡 Consejos</summary>
+        <ul class="tips-list">${DIET_TIPS[plan.goal].map((t) => `<li>${t}</li>`).join("")}</ul>
+      </details>
 
       <button class="secondary-btn" id="plan-edit">⚙️ Cambiar plan</button>
-      <p class="hint">${DIET_DISCLAIMER}</p>
+      <details class="fold-mini"><summary>🩺 Aviso de salud</summary><p class="hint">${DIET_DISCLAIMER}</p></details>
     </div>
   `;
 
@@ -409,11 +410,12 @@ function renderPlanForm(container, settings, latestWeight, existingPlan) {
   }
 
   function paint() {
+    const advancedOpen = Boolean(container.querySelector("#pf-advanced")?.open);
     const [pMin, pMax] = PROTEIN_RECOMMENDED[state.goal];
     container.innerHTML = `
       <div class="nutrition-view">
         <h2 class="section-title">Plan de dieta</h2>
-        <p class="hint health-note">🩺 Es una orientación general, no consejo médico. Si tienes alguna enfermedad, estás embarazada o has tenido problemas con la comida, consulta antes con un profesional.</p>
+        <details class="fold-mini health-note"><summary>🩺 Orientación general, no consejo médico</summary><p class="hint">Si tienes alguna enfermedad, estás embarazada o has tenido problemas con la comida, consulta antes con un profesional.</p></details>
 
         <label class="field-label">¿Qué quieres hacer?</label>
         <div class="choice-row">
@@ -449,16 +451,10 @@ function renderPlanForm(container, settings, latestWeight, existingPlan) {
         }
 
         <label class="field-label">Nivel de actividad</label>
-        <div class="choice-list">
-          ${ACTIVITY_LEVELS.map(
-            (a) => `
-            <button class="choice-item ${state.activity === a.value ? "active" : ""}" data-choice="activity" data-value="${a.value}">
-              <span class="choice-item-label">${a.label}</span>
-              <span class="choice-item-hint">${a.hint}</span>
-            </button>
-          `
-          ).join("")}
+        <div class="choice-row wrap">
+          ${ACTIVITY_LEVELS.map((a) => chip("activity", a.value, a.label)).join("")}
         </div>
+        <p class="hint">${ACTIVITY_LEVELS.find((a) => a.value === state.activity)?.hint || ""}</p>
 
         ${
           state.goal === "maintain"
@@ -478,6 +474,8 @@ function renderPlanForm(container, settings, latestWeight, existingPlan) {
         `
         }
 
+        <details class="fold" id="pf-advanced" ${advancedOpen ? "open" : ""}>
+        <summary>⚙️ Proteína y grasa <span class="hint">${fmtFactor(state.proteinFactor)} · ${fmtFactor(state.fatFactor)} g/kg</span></summary>
         <label class="field-label">Proteína (g por kg de peso)</label>
         <div class="choice-row">
           ${PROTEIN_OPTIONS.map((v) =>
@@ -491,6 +489,7 @@ function renderPlanForm(container, settings, latestWeight, existingPlan) {
           ${FAT_OPTIONS.map((v) => chip("fatFactor", v, fmtFactor(v))).join("")}
         </div>
         <p class="hint">0,8 es el mínimo saludable. Más grasa = menos carbohidratos.</p>
+        </details>
 
         <h3 class="section-subtitle">Tu plan</h3>
         <div id="pf-preview"></div>
@@ -576,7 +575,11 @@ function renderPlanForm(container, settings, latestWeight, existingPlan) {
     const errors = validatePlan(plan, curW);
     if (errors.length) {
       previewEl.innerHTML = "";
-      warnEl.innerHTML = errors.map((t) => warnItemHtml("error", t)).join("");
+      // Con el formulario a medias, un solo aviso (no una lista de errores en rojo).
+      warnEl.innerHTML =
+        errors.length >= 3
+          ? `<p class="hint pf-pending">✍️ Rellena tus datos de arriba y aquí verás tu plan (calorías y macros).</p>`
+          : errors.map((t) => warnItemHtml("error", t)).join("");
       ackRow.hidden = true;
       saveBtn.disabled = true;
       return;

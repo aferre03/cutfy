@@ -910,7 +910,7 @@ function renderLeagueRanking(el, data) {
           </details>`
         : ""
     }
-    <p class="hint">${explain}</p>
+    <details class="fold-mini rank-explain"><summary>¿Cómo se puntúa?</summary><p class="hint">${explain}</p></details>
     ${rankingHtml(rows, me)}
     ${
       data.pastSeasons.length

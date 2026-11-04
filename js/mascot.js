@@ -38,8 +38,9 @@ const YK_POSES = {
   },
   train: {
     w: 1225, h: 710,
-    layers: [["base", "run-base"]],
-    origins: { dog: "640px 680px" },
+    // Patas separadas del cuerpo para moverlas a la contra (galope).
+    layers: [["legs-back", "run-legs-back"], ["legs-front", "run-legs-front"], ["base", "run-base"]],
+    origins: { dog: "640px 680px", "legs-back": "300px 520px", "legs-front": "905px 560px" },
   },
 };
 const YK_DRAWN = Object.keys(YK_POSES);
