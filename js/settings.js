@@ -285,11 +285,13 @@ async function renameExerciseHistory(exerciseId, oldName, newName) {
   }
 }
 
-function openExerciseEditSheet(exercise, dayId, onSaved) {
+/** Crear o editar un ejercicio. Con `onlyToday` (al anadir desde Entrenar)
+ * el nuevo solo sale hoy y no cambia la rutina. */
+function openExerciseEditSheet(exercise, dayId, onSaved, { onlyToday = false } = {}) {
   const isNew = !exercise;
   const overlay = openSheetOverlay(`
     <div class="sheet">
-      <div class="sheet-title">${isNew ? "Nuevo ejercicio" : "Editar ejercicio"}</div>
+      <div class="sheet-title">${isNew ? (onlyToday ? "Ejercicio solo para hoy" : "Nuevo ejercicio") : "Editar ejercicio"}</div>
 
       <label class="field-label" for="f-name">Nombre</label>
       <input type="text" id="f-name" class="note-input" maxlength="60" value="${
@@ -412,6 +414,7 @@ function openExerciseEditSheet(exercise, dayId, onSaved) {
         machineValues: {},
         swapToday: null,
         alternatives: [],
+        ...(onlyToday ? { onlyDate: todayISO() } : {}),
       });
     } else {
       const oldName = exercise.name;
@@ -427,7 +430,7 @@ function openExerciseEditSheet(exercise, dayId, onSaved) {
       exercise.note = note;
       await DB.put("exercises", exercise);
     }
-    await markRoutineCustomized();
+    if (!onlyToday) await markRoutineCustomized();
     overlay.remove();
     onSaved();
   });

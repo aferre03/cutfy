@@ -16,7 +16,9 @@ function extraSetsKey(exerciseId, date) {
 }
 
 async function getDayExercises(dayId) {
-  return (await DB.getByIndex("exercises", "byDay", dayId)).sort((a, b) => a.order - b.order);
+  // Los anadidos "solo hoy" (onlyDate) solo salen ese dia.
+  const today = todayISO();
+  return (await DB.getByIndex("exercises", "byDay", dayId)).filter((e) => !e.onlyDate || e.onlyDate === today).sort((a, b) => a.order - b.order);
 }
 
 /** Al registrar una serie: apunta que dia se ha entrenado hoy y, si ese
@@ -439,14 +441,15 @@ async function renderWorkoutView(container) {
       const reps = custom ? custom : view;
       const tags = [];
       if (custom) tags.push(`<span class="swap-tag">✏️ solo hoy</span>`);
+      if (exercises.find((x) => x.id === it.id)?.onlyDate) tags.push(`<span class="swap-tag">➕ solo hoy</span>`);
       const ss = supersetPartner(exercises.find((x) => x.id === it.id), exercises);
       if (it.boost && !trimmed && !custom) tags.push(`<span class="boost-tag" title="Series añadidas para llegar al volumen semanal con tus días">+${it.boost} por tus días</span>`);
       if (carry) tags.push(`<span class="boost-tag">+${carry} pendiente${carry === 1 ? "" : "s"}</span>`);
       if (trimmed && sets < it.sets) tags.push(`<span class="swap-tag">⏱️ ${it.sets} → ${sets - carry}</span>`);
       return `
-        <li class="exercise-row ${complete ? "complete" : done > 0 ? "partial" : ""} ${ss ? (ss.first ? "ss-first" : "ss-second") : ""}" data-exercise-id="${it.id}">
+        <li class="exercise-row ${complete ? "complete" : done > 0 ? "partial" : ""} ${ss ? "ss-member" : ""}" data-exercise-id="${it.id}">
           <div class="exercise-row-main">
-            ${ss?.first ? `<div class="ss-tag">🔗 Superserie</div>` : ""}
+            ${ss ? `<div class="ss-tag">🔗 Superserie con ${escapeHtml(effectiveExercise(ss.partner).name)}</div>` : ""}
             <div class="exercise-name">${escapeHtml(view.name)}${
         view.isSwapped ? ' <span class="swap-tag">🔁 hoy</span>' : ""
       }</div>
@@ -484,11 +487,12 @@ async function renderWorkoutView(container) {
     ${plan.status === "finished" ? "" : pendingCardHtml(plan.settings, items) + pendingUndoHtml(plan.settings)}
     ${
       exercises.length
-        ? `<ul class="exercise-list">${rows.join("")}</ul>${
+        ? `<ul class="exercise-list">${rows.join("")}</ul>
+           ${plan.status === "finished" ? "" : `<button class="link-btn add-exercise-today" id="add-exercise-today">+ Añadir ejercicio</button>`}${
             plan.status === "finished" || plan.settings.swipeHintSeen ? "" : `<p class="hint swipe-hint">👈 Desliza un ejercicio para quitarlo hoy · mantenlo pulsado para más opciones.</p>`
           }`
         : plan.dayId
-        ? `<p class="hint">Este día no tiene ejercicios. Añádelos en Entrenar → Rutina → 🛠️ Editar rutina → Ejercicios.</p>`
+        ? `<p class="hint">Este día no tiene ejercicios.</p><button class="secondary-btn" id="add-exercise-today">+ Añadir ejercicio</button>`
         : ""
     }
   `;
@@ -552,6 +556,7 @@ async function renderWorkoutView(container) {
       openExerciseRowMenu(exercises.find((x) => x.id === it.id), it, setsToday(it), plan.settings, rerender, exercises);
     });
   });
+  document.getElementById("add-exercise-today")?.addEventListener("click", () => openAddExerciseSheet(plan.dayId, rerender));
   container.querySelectorAll("[data-unskip]").forEach((btn) =>
     btn.addEventListener("click", async (e) => {
       e.stopPropagation();
@@ -696,16 +701,95 @@ function repsText(low, high) {
   return low === high ? `${low}` : `${low}-${high}`;
 }
 
-/** Superserie: un ejercicio con `superset: true` va junto al siguiente del
- * dia (uno detras de otro y el descanso al final). Devuelve { partner, first }
- * (first = este es el primero de los dos) o null. */
+/** Superserie: dos ejercicios del dia (los que quieras, en cualquier orden)
+ * se hacen uno detras de otro y se descansa al final de los dos. Cada uno
+ * guarda el id del otro en `supersetWith`. (Las antiguas, `superset: true`,
+ * eran con el siguiente.) Devuelve { partner } o null. */
 function supersetPartner(exercise, dayExercises) {
   if (!exercise) return null;
-  const i = dayExercises.findIndex((e) => e.id === exercise.id);
-  if (i < 0) return null;
-  if (exercise.superset && dayExercises[i + 1]) return { partner: dayExercises[i + 1], first: true };
-  if (i > 0 && dayExercises[i - 1].superset) return { partner: dayExercises[i - 1], first: false };
-  return null;
+  let partner = exercise.supersetWith ? dayExercises.find((e) => e.id === exercise.supersetWith) : null;
+  if (!partner) partner = dayExercises.find((e) => e.supersetWith === exercise.id) || null;
+  if (!partner) {
+    const i = dayExercises.findIndex((e) => e.id === exercise.id);
+    if (i >= 0 && exercise.superset && dayExercises[i + 1]) partner = dayExercises[i + 1];
+    else if (i > 0 && dayExercises[i - 1].superset) partner = dayExercises[i - 1];
+  }
+  return partner ? { partner } : null;
+}
+
+/** Junta dos ejercicios en superserie (deshace las que tuvieran antes). */
+async function setSuperset(aId, bId) {
+  const all = await DB.getAll("exercises");
+  for (const ex of all) {
+    const touched = ex.id === aId || ex.id === bId || ex.supersetWith === aId || ex.supersetWith === bId;
+    if (!touched) continue;
+    delete ex.superset;
+    ex.supersetWith = ex.id === aId ? bId : ex.id === bId ? aId : null;
+    if (!ex.supersetWith) delete ex.supersetWith;
+    await DB.put("exercises", ex);
+  }
+  await markRoutineCustomized();
+}
+
+/** Deshace la superserie de un ejercicio (y la de su pareja). */
+async function clearSuperset(exId, partnerId) {
+  for (const id of [exId, partnerId]) {
+    const ex = await DB.get("exercises", id);
+    if (!ex) continue;
+    delete ex.superset;
+    delete ex.supersetWith;
+    await DB.put("exercises", ex);
+  }
+  await markRoutineCustomized();
+}
+
+/** Elegir con que ejercicio del dia hacer la superserie. */
+function openSupersetPicker(rawExercise, dayExercises, onChanged) {
+  const others = dayExercises.filter((e) => e.id !== rawExercise.id);
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">🔗 Superserie con…</div>
+      <p class="hint">${escapeHtml(effectiveExercise(rawExercise).name)} y el que elijas, uno detrás de otro (en el orden que quieras) y el descanso al final de los dos.</p>
+      <div class="sheet-options">
+        ${others
+          .map((e) => {
+            const busy = supersetPartner(e, dayExercises);
+            return `<button class="secondary-btn burger-item" data-ss="${e.id}">${escapeHtml(effectiveExercise(e).name)}${
+              busy ? `<span class="hint burger-sub">Ahora va con ${escapeHtml(effectiveExercise(busy.partner).name)} (se cambia)</span>` : ""
+            }</button>`;
+          })
+          .join("")}
+      </div>
+      <button class="secondary-btn" id="ss-close">Cerrar</button>
+    </div>`);
+  overlay.querySelector("#ss-close").addEventListener("click", () => overlay.remove());
+  overlay.querySelectorAll("[data-ss]").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      await setSuperset(rawExercise.id, Number(btn.dataset.ss));
+      overlay.remove();
+      onChanged();
+    })
+  );
+}
+
+/** Anadir un ejercicio desde Entrenar: solo hoy o para siempre en este dia. */
+function openAddExerciseSheet(dayId, onChanged) {
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">+ Añadir ejercicio</div>
+      <div class="sheet-options">
+        <button class="secondary-btn burger-item" data-add="today">📅 Solo hoy<span class="hint burger-sub">Por si te animas a hacer algo más. Mañana ya no sale</span></button>
+        <button class="secondary-btn burger-item" data-add="always">📌 Para siempre<span class="hint burger-sub">Se queda en ${escapeHtml(dayLabel(dayId))} de tu rutina</span></button>
+      </div>
+      <button class="secondary-btn" id="add-close">Cerrar</button>
+    </div>`);
+  overlay.querySelector("#add-close").addEventListener("click", () => overlay.remove());
+  overlay.querySelectorAll("[data-add]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      overlay.remove();
+      openExerciseEditSheet(null, dayId, onChanged, { onlyToday: btn.dataset.add === "today" });
+    })
+  );
 }
 
 async function supersetHasSetsLeft(ex, settings) {
@@ -751,9 +835,7 @@ function bindLongPress(row, onLongPress) {
 function openExerciseRowMenu(rawExercise, it, setsToday, settings, onChanged, dayExercises = []) {
   const skipped = isSkippedToday(settings, it.id);
   const ssInfo = supersetPartner(rawExercise, dayExercises);
-  const idx = dayExercises.findIndex((e) => e.id === rawExercise.id);
-  // Solo se puede juntar con el siguiente si ese no esta ya en otra superserie.
-  const nextEx = idx >= 0 && dayExercises[idx + 1] && !dayExercises[idx + 1].superset ? dayExercises[idx + 1] : null;
+  const canPair = dayExercises.length > 1;
   const custom = todayCustom(settings, it.id);
   const overlay = openSheetOverlay(`
     <div class="sheet">
@@ -764,9 +846,9 @@ function openExerciseRowMenu(rawExercise, it, setsToday, settings, onChanged, da
         <button class="secondary-btn burger-item" data-menu="swap">🔄 Cambiar ejercicio<span class="hint burger-sub">Por una alternativa o el que quieras</span></button>
         ${
           ssInfo
-            ? `<button class="secondary-btn burger-item" data-menu="unsuperset">✂️ Quitar superserie<span class="hint burger-sub">Con ${escapeHtml(ssInfo.partner.name)}</span></button>`
-            : nextEx
-            ? `<button class="secondary-btn burger-item" data-menu="superset">🔗 Superserie con el siguiente<span class="hint burger-sub">${escapeHtml(nextEx.name)}: uno detrás de otro, y el descanso al final</span></button>`
+            ? `<button class="secondary-btn burger-item" data-menu="unsuperset">✂️ Quitar superserie<span class="hint burger-sub">Con ${escapeHtml(effectiveExercise(ssInfo.partner).name)}</span></button>`
+            : canPair
+            ? `<button class="secondary-btn burger-item" data-menu="superset">🔗 Hacer superserie<span class="hint burger-sub">Con el ejercicio de hoy que quieras: uno detrás de otro y el descanso al final</span></button>`
             : ""
         }
         <button class="secondary-btn burger-item" data-menu="skip">${skipped ? "↩️ Recuperarlo hoy" : "🚫 Quitarlo solo hoy"}</button>
@@ -786,13 +868,9 @@ function openExerciseRowMenu(rawExercise, it, setsToday, settings, onChanged, da
         openTodayObjectiveSheet(rawExercise, view, Boolean(custom), onChanged);
       } else if (opt === "edit") openExerciseEditSheet(rawExercise, rawExercise.dayId, onChanged);
       else if (opt === "swap") openAlternativesSheet(rawExercise, onChanged);
-      else if (opt === "superset" || opt === "unsuperset") {
-        // La marca va en el primero de los dos.
-        const first = opt === "superset" ? rawExercise : ssInfo.first ? rawExercise : ssInfo.partner;
-        const fresh = await DB.get("exercises", first.id);
-        fresh.superset = opt === "superset";
-        await DB.put("exercises", fresh);
-        await markRoutineCustomized();
+      else if (opt === "superset") openSupersetPicker(rawExercise, dayExercises, onChanged);
+      else if (opt === "unsuperset") {
+        await clearSuperset(rawExercise.id, ssInfo.partner.id);
         onChanged();
       }
       else if (opt === "skip") {
@@ -1098,9 +1176,7 @@ async function renderLogSetScreen(container, exerciseId) {
         }
         ${
           superset
-            ? `<div class="ss-banner">🔗 Superserie con <strong>${escapeHtml(effectiveExercise(superset.partner).name)}</strong> · ${
-                superset.first ? "al guardar pasas directo a él, sin descanso" : "al guardar descansas y vuelves al primero"
-              }</div>`
+            ? `<div class="ss-banner">🔗 Superserie con <strong>${escapeHtml(effectiveExercise(superset.partner).name)}</strong> · una serie de cada uno y el descanso al final de los dos</div>`
             : ""
         }
         <div class="exercise-meta">
@@ -1310,14 +1386,20 @@ async function renderLogSetScreen(container, exerciseId) {
         repsLow: exercise.repsLow,
         base,
       });
-      // Superserie: del primero se pasa al segundo sin descanso.
-      if (superset?.first) {
-        workoutState.activeExerciseId = superset.partner.id;
-        renderLogSetScreen(container, superset.partner.id);
-        return;
+      // Superserie (en el orden que sea): si al otro le falta la serie de
+      // esta vuelta, se pasa a el sin descanso; si ya la hizo, descanso y
+      // vuelta al otro para empezar la siguiente.
+      let backTo = exerciseId;
+      if (superset) {
+        const partnerDone = (await getTodaySets(superset.partner.id, today)).length;
+        const partnerLeft = await supersetHasSetsLeft(superset.partner, settings);
+        if (partnerLeft && partnerDone < setNumber) {
+          workoutState.activeExerciseId = superset.partner.id;
+          renderLogSetScreen(container, superset.partner.id);
+          return;
+        }
+        if (partnerLeft) backTo = superset.partner.id;
       }
-      // Tras el segundo: descanso y vuelta al primero (si le quedan series).
-      const backTo = superset && !superset.first && (await supersetHasSetsLeft(superset.partner, settings)) ? superset.partner.id : exerciseId;
       showRestTimer(exercise.defaultRestSeconds, comparison, () => {
         // Si durante el descanso se ha ido a otra pestana (o a otro
         // ejercicio), no se le saca de donde esta.

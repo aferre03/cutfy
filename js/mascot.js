@@ -4,7 +4,7 @@
 // dibujan en SVG los parpados (parpadear) y los extras (zzz, confeti,
 // lineas de velocidad). Poses:
 //   idle  -> sentado, boca cerrada (lo normal)
-//   party -> lengua fuera, dando vueltas con confeti (record)
+//   party -> lengua fuera, saltando de alegria con confeti (record)
 //   sleep -> tumbado durmiendo (descanso)
 //   train -> corriendo (ya has empezado a entrenar)
 //   sad   -> triste (si llevas dias sin ir); hasta tener su dibujo, idle
@@ -124,34 +124,5 @@ const MASCOT_LABELS = {
   train: "El yorki corriendo contigo",
 };
 
-// --- Tocar al perro: cada vez una gracia distinta ---
-const YK_TRICKS = ["spin", "flip", "tilt", "shake", "bark"];
-let lastTrick = null;
-
-/** Hace una gracia al azar (nunca la misma dos veces seguidas). */
-function playMascotTrick(button) {
-  const svg = button.querySelector(".yk");
-  if (!svg || svg.dataset.trick) return null;
-  const options = YK_TRICKS.filter((t) => t !== lastTrick);
-  const trick = options[Math.floor(Math.random() * options.length)];
-  lastTrick = trick;
-  svg.dataset.trick = trick;
-  svg.classList.add(`yk-trick-${trick}`);
-  if (trick === "bark") {
-    const bubble = document.createElement("span");
-    bubble.className = "yk-bark";
-    bubble.textContent = ["¡Guau!", "¡Guau guau!", "¡Wof!"][Math.floor(Math.random() * 3)];
-    button.appendChild(bubble);
-    setTimeout(() => bubble.remove(), 1100);
-  }
-  if (navigator.vibrate) navigator.vibrate(15);
-  setTimeout(() => {
-    svg.classList.remove(`yk-trick-${trick}`);
-    delete svg.dataset.trick;
-  }, 1000);
-  return trick;
-}
-
-window.playMascotTrick = playMascotTrick;
 window.mascotSvg = mascotSvg;
 window.setMascotImages = setMascotImages;

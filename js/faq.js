@@ -115,7 +115,11 @@ const FAQ_SECTIONS = [
       },
       {
         q: "¿Qué es una superserie y cómo la hago?",
-        a: "Dos ejercicios seguidos sin descanso entre ellos, y el descanso al final (p. ej. bíceps y tríceps). Ahorras tiempo porque un músculo descansa mientras trabaja el otro. Mantén pulsado el primero en Hoy → 🔗 Superserie con el siguiente. Al guardar una serie del primero pasas directo al segundo; al guardar la del segundo descansas y vuelves al primero. Se quita igual (✂️ Quitar superserie).",
+        a: "Dos ejercicios seguidos sin descanso entre ellos, y el descanso al final (p. ej. bíceps y tríceps). Ahorras tiempo porque un músculo descansa mientras trabaja el otro. Mantén pulsado un ejercicio en Hoy → 🔗 Hacer superserie y elige con cuál (cualquiera del día, aunque no estén seguidos). Hazlos en el orden que quieras: al guardar la serie de uno pasas al otro sin descanso, y al completar la vuelta descansas. Se quita igual (✂️ Quitar superserie).",
+      },
+      {
+        q: "¿Puedo hacer un ejercicio que no está en mi rutina?",
+        a: "Sí: en Hoy, debajo de la lista, + Añadir ejercicio. Elige 📅 Solo hoy (mañana ya no sale y tu rutina no cambia) o 📌 Para siempre (se queda en ese día de tu rutina).",
       },
       {
         q: "¿Puedo saltarme un ejercicio o cambiarlo solo hoy?",

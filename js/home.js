@@ -94,7 +94,7 @@ async function renderHomeView(container) {
   const settings = plan.settings;
   container.innerHTML = `
     <section class="home-mascot mood-${mood}" aria-label="Tu compañero">
-      <button class="mascot-face" id="home-mascot" aria-label="Toca al yorki para que haga una gracia">${mascotSvg(mood)}</button>
+      <div class="mascot-face" id="home-mascot">${mascotSvg(mood)}</div>
       <p class="mascot-bubble">${mascotLine(mood, plan, daysOff)}</p>
     </section>
 
@@ -143,7 +143,6 @@ async function renderHomeView(container) {
   `;
 
   const rerender = () => renderHomeView(container);
-  container.querySelector("#home-mascot").addEventListener("click", (e) => playMascotTrick(e.currentTarget));
   container.querySelector("#home-go").addEventListener("click", () => switchToView("workout"));
   container.querySelector("#home-week").addEventListener("click", () => switchToView("history"));
   container.querySelector("#home-pr").addEventListener("click", () => switchToView("charts"));
