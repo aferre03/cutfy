@@ -107,7 +107,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: "¿Puedo saltarme un ejercicio o cambiarlo solo hoy?",
-        a: "Sí. En Hoy desliza el ejercicio a la izquierda y se quita solo hoy (con ↩️ Recuperar vuelve). Con 🔄 lo cambias por una alternativa recomendada o buscas cualquier ejercicio, solo hoy o para siempre. Y dentro del ejercicio, en «Objetivo ✏️», cambias series y reps solo para hoy.",
+        a: "Sí. Mantén pulsado un ejercicio en Hoy y te salen todas las opciones: series y reps solo hoy, editarlo en la rutina, cambiarlo, quitarlo hoy o eliminarlo. También puedes deslizarlo a la izquierda y se quita solo hoy (con ↩️ Recuperar vuelve). Con 🔄 lo cambias por una alternativa recomendada o buscas cualquier ejercicio, solo hoy o para siempre. Y dentro del ejercicio, en «Objetivo ✏️», cambias series y reps solo para hoy.",
       },
       {
         q: "¿Qué son las series pendientes?",

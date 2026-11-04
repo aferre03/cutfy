@@ -1180,3 +1180,5 @@ body {
 .pr-line .strip-label { color: var(--up); }
 .objective-steppers .stepper-row { margin-bottom: 0.4rem; }
 .alt-search { margin-bottom: 0.6rem; }
+.danger-item { color: #ff6b5e; }
+.exercise-row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

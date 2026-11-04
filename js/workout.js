@@ -481,7 +481,7 @@ async function renderWorkoutView(container) {
     ${
       exercises.length
         ? `<ul class="exercise-list">${rows.join("")}</ul>${
-            plan.status === "finished" || plan.settings.swipeHintSeen ? "" : `<p class="hint swipe-hint">👈 Desliza un ejercicio a la izquierda para quitarlo solo hoy.</p>`
+            plan.status === "finished" || plan.settings.swipeHintSeen ? "" : `<p class="hint swipe-hint">👈 Desliza un ejercicio para quitarlo hoy · mantenlo pulsado para más opciones.</p>`
           }`
         : plan.dayId
         ? `<p class="hint">Este día no tiene ejercicios. Añádelos en Entrenar → Rutina → 🛠️ Editar rutina → Ejercicios.</p>`
@@ -542,6 +542,11 @@ async function renderWorkoutView(container) {
         rerender();
       });
     }
+    // Mantener pulsado: editar, cambiar, quitar hoy o eliminar.
+    bindLongPress(row, () => {
+      const it = items.find((x) => x.id === Number(row.dataset.exerciseId));
+      openExerciseRowMenu(exercises.find((x) => x.id === it.id), it, setsToday(it), plan.settings, rerender);
+    });
   });
   container.querySelectorAll("[data-unskip]").forEach((btn) =>
     btn.addEventListener("click", async (e) => {
@@ -641,6 +646,79 @@ function openTodayObjectiveSheet(rawExercise, exercise, hasCustom, onSaved) {
 /** "8-12" o "10" si el minimo y el maximo son iguales. */
 function repsText(low, high) {
   return low === high ? `${low}` : `${low}-${high}`;
+}
+
+/** Mantener pulsado ~0,5 s (o clic derecho en el ordenador). Si se mueve el
+ * dedo (scroll o deslizar) se cancela. */
+function bindLongPress(row, onLongPress) {
+  let timer = null;
+  let startX = 0;
+  let startY = 0;
+  let firedAt = 0;
+  const fire = () => {
+    if (Date.now() - firedAt < 800) return;
+    firedAt = Date.now();
+    row._swiped = true; // que el "click" de al soltar no abra el ejercicio
+    setTimeout(() => (row._swiped = false), 600);
+    if (navigator.vibrate) navigator.vibrate(30);
+    onLongPress();
+  };
+  row.addEventListener("touchstart", (e) => {
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    clearTimeout(timer);
+    timer = setTimeout(fire, 500);
+  }, { passive: true });
+  row.addEventListener("touchmove", (e) => {
+    if (Math.abs(e.touches[0].clientX - startX) > 8 || Math.abs(e.touches[0].clientY - startY) > 8) clearTimeout(timer);
+  }, { passive: true });
+  row.addEventListener("touchend", () => clearTimeout(timer));
+  row.addEventListener("touchcancel", () => clearTimeout(timer));
+  row.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    clearTimeout(timer);
+    fire();
+  });
+}
+
+/** Menu de un ejercicio de hoy (al mantenerlo pulsado). */
+function openExerciseRowMenu(rawExercise, it, setsToday, settings, onChanged) {
+  const skipped = isSkippedToday(settings, it.id);
+  const custom = todayCustom(settings, it.id);
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">${escapeHtml(it.view.name)}</div>
+      <div class="sheet-options">
+        <button class="secondary-btn burger-item" data-menu="today">✏️ Series y reps solo hoy<span class="hint burger-sub">Mañana vuelve a lo de tu rutina</span></button>
+        <button class="secondary-btn burger-item" data-menu="edit">🛠️ Editar en la rutina<span class="hint burger-sub">Series, reps, descanso, nombre o nota, para siempre</span></button>
+        <button class="secondary-btn burger-item" data-menu="swap">🔄 Cambiar ejercicio<span class="hint burger-sub">Por una alternativa o el que quieras</span></button>
+        <button class="secondary-btn burger-item" data-menu="skip">${skipped ? "↩️ Recuperarlo hoy" : "🚫 Quitarlo solo hoy"}</button>
+        <button class="secondary-btn burger-item danger-item" data-menu="delete">🗑️ Eliminar de la rutina<span class="hint burger-sub">Las series ya hechas se quedan en el historial</span></button>
+      </div>
+      <button class="secondary-btn" id="menu-close">Cerrar</button>
+    </div>
+  `);
+  overlay.querySelector("#menu-close").addEventListener("click", () => overlay.remove());
+  overlay.querySelectorAll("[data-menu]").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      const opt = btn.dataset.menu;
+      if (opt === "delete" && !confirm(`¿Eliminar "${it.view.name}" de la rutina? Las series ya registradas se quedan en el historial.`)) return;
+      overlay.remove();
+      if (opt === "today") {
+        const view = { ...it.view, plannedSets: setsToday, ...(custom ? { repsLow: custom.repsLow, repsHigh: custom.repsHigh } : {}) };
+        openTodayObjectiveSheet(rawExercise, view, Boolean(custom), onChanged);
+      } else if (opt === "edit") openExerciseEditSheet(rawExercise, rawExercise.dayId, onChanged);
+      else if (opt === "swap") openAlternativesSheet(rawExercise, onChanged);
+      else if (opt === "skip") {
+        await setSkippedToday(it.id, !skipped);
+        onChanged();
+      } else if (opt === "delete") {
+        await DB.delete("exercises", it.id);
+        await markRoutineCustomized();
+        onChanged();
+      }
+    })
+  );
 }
 
 /** Deslizar una fila de ejercicio a la izquierda: se ve "🚫 Hoy no" detras y,
