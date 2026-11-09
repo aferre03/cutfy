@@ -44,6 +44,7 @@ const EQUIPMENT = {
   barbell: { label: "barra", trait: "permite mover más peso; pide más técnica" },
   bodyweight: { label: "peso corporal", trait: "sin material; se progresa con más reps o añadiendo lastre" },
   band: { label: "goma elástica", trait: "la tensión sube al estirar; ligera, barata y para casa" },
+  kettlebell: { label: "kettlebell", trait: "el peso cuelga fuera de la mano: ideal para balanceos y para casa" },
 };
 
 const GROUP_LABELS = {
@@ -362,7 +363,7 @@ const EXERCISE_LIBRARY = {
   // HIIT
   "HIIT: burpees": lib("hiit", "bodyweight", ["cardio"], ["quads", "chest"],
     "Flexión + salto: sube las pulsaciones a tope sin material."),
-  "HIIT: kettlebell swing": lib("hiit", "dumbbell", ["cardio", "glutes"], ["hamstrings", "lower_back"],
+  "HIIT: kettlebell swing": lib("hiit", "kettlebell", ["cardio", "glutes"], ["hamstrings", "lower_back"],
     "Balanceo de la pesa con golpe de cadera: cardio y glúteo a la vez."),
   "HIIT: bici sprints": lib("hiit", "machine", ["cardio"], ["quads"],
     "Sprints a tope en bici estática: el HIIT con menos impacto para las articulaciones."),
@@ -376,6 +377,75 @@ const EXERCISE_LIBRARY = {
     "Sprints en la máquina de remo: cardio de cuerpo completo."),
   "HIIT: cinta en cuesta sprints": lib("hiit", "machine", ["cardio"], ["glutes", "calves"],
     "Sprints en cinta inclinada: mucho cardio y menos impacto que en llano."),
+  // --- Ampliacion v5.2: abdomen, una pierna, dominadas, cuadriceps,
+  // aductores, femoral, gemelos y algunos pedidos ---
+  // Abdomen
+  "Plancha lateral": lib("core", "bodyweight", ["abs"], ["glute_med"],
+    "Plancha de lado, cadera alta: oblicuos y estabilidad. Apunta los segundos como reps."),
+  "Crunch abdominal": lib("core", "bodyweight", ["abs"], [],
+    "El clásico en el suelo: sube los hombros apretando el abdomen, sin tirar del cuello."),
+  "Crunch en máquina": lib("core", "machine", ["abs"], [],
+    "Encogerte contra la resistencia de la máquina: abdomen con carga y fácil de progresar."),
+  "Elevación de piernas colgado": lib("core", "bodyweight", ["abs"], ["forearms"],
+    "Colgado de una barra, sube las piernas sin balancearte: abdomen bajo (y agarre)."),
+  "Elevación de rodillas en paralelas": lib("core", "bodyweight", ["abs"], [],
+    "Apoyado en los antebrazos, sube las rodillas al pecho: más fácil que colgado."),
+  "Elevación de piernas en el suelo": lib("core", "bodyweight", ["abs"], [],
+    "Tumbado boca arriba, sube y baja las piernas sin despegar la zona lumbar."),
+  "Pallof press en polea": lib("core", "cable", ["abs"], ["glute_med"],
+    "De lado a la polea, empuja al frente sin dejar que te gire: antirrotación, muy bueno para la espalda."),
+  "Dead bug": lib("core", "bodyweight", ["abs"], [],
+    "Boca arriba, estira brazo y pierna contrarios sin arquear la espalda: control del core."),
+  "Russian twist": lib("core", "bodyweight", ["abs"], [],
+    "Sentado con los pies en el aire, gira el tronco de lado a lado (con o sin peso): oblicuos."),
+  // Zancadas y una pierna
+  "Zancadas caminando": lib("lunge", "dumbbell", ["quads", "glutes"], ["adductors", "hamstrings"],
+    "Zancadas avanzando paso a paso: más glúteo y equilibrio que en el sitio."),
+  "Zancada inversa": lib("lunge", "dumbbell", ["quads", "glutes"], ["hamstrings"],
+    "El paso hacia atrás: más suave para la rodilla y más glúteo."),
+  "Zancada lateral": lib("lunge", "dumbbell", ["quads", "adductors"], ["glutes"],
+    "Paso hacia el lado bajando sobre esa pierna: cuádriceps y aductores."),
+  "Zancada estática (split squat)": lib("lunge", "dumbbell", ["quads", "glutes"], ["adductors"],
+    "Sin dar pasos: bajas y subes en la posición de zancada. Más fácil de controlar."),
+  "Zancadas en multipower": lib("lunge", "machine", ["quads", "glutes"], ["adductors"],
+    "Zancada con la barra guiada: más estable, puedes cargar más."),
+  "Zancadas con peso corporal": lib("lunge", "bodyweight", ["quads", "glutes"], ["adductors", "hamstrings"],
+    "Sin material: pierna a pierna. Cuando sean fáciles, coge peso."),
+  // Dominadas y jalones
+  "Dominadas supinas": lib("vertical_pull", "bodyweight", ["lats", "biceps"], ["upper_back"],
+    "Palmas hacia ti: algo más fáciles que las normales y más bíceps."),
+  "Dominadas lastradas": lib("vertical_pull", "bodyweight", ["lats"], ["biceps", "upper_back"],
+    "Dominadas con peso colgado (cinturón o mochila): para seguir progresando. Apunta el lastre."),
+  "Jalón a una mano en polea": lib("vertical_pull", "cable", ["lats"], ["biceps"],
+    "Un brazo cada vez: más recorrido y corriges diferencias entre lados."),
+  // Cuadriceps
+  "Extensión de cuádriceps a una pierna": lib("knee_ext", "machine", ["quads"], [],
+    "La extensión pierna a pierna: igualas fuerzas entre lados."),
+  "Sissy squat": lib("knee_ext", "bodyweight", ["quads"], [],
+    "Echando el cuerpo atrás y las rodillas adelante: cuádriceps muy aislado, sin máquina."),
+  // Aductores
+  "Aductor con banda": lib("adductor", "band", ["adductors"], [],
+    "Cierra la pierna contra la goma: aductores en casa."),
+  "Plancha de Copenhague": lib("adductor", "bodyweight", ["adductors"], ["abs"],
+    "Plancha lateral con la pierna de arriba en un banco: aductores y core. Apunta los segundos."),
+  // Femoral
+  "Curl femoral de pie": lib("knee_flex", "machine", ["hamstrings"], [],
+    "Una pierna cada vez en la máquina de pie: femoral aislado."),
+  "Curl nórdico": lib("knee_flex", "bodyweight", ["hamstrings"], [],
+    "De rodillas con los talones sujetos, déjate caer frenando: muy duro y muy bueno para el femoral."),
+  // Gemelos
+  "Gemelo sentado en máquina": lib("calves", "machine", ["calves"], [],
+    "Sentado con las rodillas dobladas: trabaja más el sóleo (la parte baja del gemelo)."),
+  "Gemelo en prensa": lib("calves", "machine", ["calves"], [],
+    "Empujar con las puntas en la prensa: mucho peso y recorrido completo."),
+  // Pecho
+  "Aperturas en polea baja": lib("chest_fly", "cable", ["chest"], ["front_delt"],
+    "Cruce de poleas de abajo arriba: más parte alta del pecho."),
+  // Pedidos
+  "Hiperextensión 45º": lib("hinge", "bodyweight", ["hamstrings", "glutes"], ["lower_back"],
+    "En el banco a 45º: baja con la espalda neutra y sube apretando glúteo. Con un disco al pecho, más duro."),
+  "Curl bayesiano en polea": lib("biceps", "cable", ["biceps"], ["brachialis"],
+    "De espaldas a la polea con el brazo por detrás del cuerpo: el bíceps trabaja estirado, donde más crece."),
 };
 
 /** Nombres antiguos -> nombres actuales (unificados en octubre 2026). Se usan
@@ -568,6 +638,7 @@ const SIMPLE_WEIGHT_HINTS = {
   cable: "Apunta el número que marca la polea.",
   bodyweight: "Apunta solo el peso extra (lastre); 0 si es con tu cuerpo.",
   band: "Las gomas no tienen kg: apunta su nivel como peso (1 = la más suave).",
+  kettlebell: "Apunta el peso de la kettlebell.",
 };
 
 /** "del carro" / "de la barra". */
@@ -656,7 +727,7 @@ function programBonus(e, ctx) {
   if ((FOCUS_MUSCLES[ctx.focus] || []).some((m) => e.primary.includes(m))) bonus += 8;
   if ((ctx.goal === "strength" || ctx.goal === "powerbuilding") && e.equipment === "barbell") bonus += 8;
   if (ctx.goal === "conditioning" && e.primary.includes("cardio")) bonus += 8;
-  if (ctx.place === "home") bonus += ["dumbbell", "bodyweight", "band"].includes(e.equipment) ? 15 : -25;
+  if (ctx.place === "home") bonus += ["dumbbell", "bodyweight", "band", "kettlebell"].includes(e.equipment) ? 15 : -25;
   return bonus;
 }
 
