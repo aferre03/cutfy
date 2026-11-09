@@ -57,7 +57,7 @@ function sectionOf(viewId) {
 // grande = rediseno; mediano = algo nuevo; pequeno = arreglos. Tiene que
 // coincidir con CACHE_NAME en service-worker.js (se cambian los dos en cada
 // publicacion, para que los moviles descarguen la version nueva).
-const APP_VERSION = "v4.7.0";
+const APP_VERSION = "v4.7.1";
 
 const appState = { view: "home", lastView: {} };
 
@@ -180,7 +180,84 @@ const VIEW_RENDERERS = {
 async function renderView() {
   const container = document.getElementById("view-container");
   const render = VIEW_RENDERERS[appState.view];
-  if (render) await render(container);
+  if (!render) return;
+  try {
+    await render(container);
+  } catch (e) {
+    // Una pantalla que falla no deja la app en negro: se ve el error, se
+    // puede reintentar y copiar para mandarlo.
+    showViewError(container, e);
+  }
 }
 
-document.addEventListener("DOMContentLoaded", init);
+/** Texto del error para copiarlo y mandarlo (sin datos personales). */
+function errorReport(e) {
+  const stack = String((e && (e.stack || e.message)) || e).split("\n").slice(0, 4).join(" | ");
+  return `Cutfy ${APP_VERSION} · ${appState.view} · ${navigator.userAgent}\n${stack}`;
+}
+
+function showViewError(container, e) {
+  const report = errorReport(e);
+  container.innerHTML = `
+    <div class="error-card" role="alert">
+      <div class="error-title">😕 Algo ha fallado en esta pantalla</div>
+      <p class="hint">Tus datos están bien. Prueba a reintentar o ve a otra pestaña.</p>
+      <pre class="error-text">${escapeHtml(report)}</pre>
+      <button class="primary-btn" id="error-retry">Reintentar</button>
+      <button class="secondary-btn" id="error-copy">📋 Copiar error (para mandarlo)</button>
+    </div>`;
+  container.querySelector("#error-retry").addEventListener("click", () => renderView());
+  container.querySelector("#error-copy").addEventListener("click", async (ev) => {
+    const btn = ev.currentTarget;
+    try {
+      await navigator.clipboard.writeText(report);
+      btn.textContent = "✅ Copiado";
+    } catch (err) {
+      prompt("Copia el error:", report);
+    }
+  });
+}
+
+/** Si la app no llega a arrancar, se ve el error (no una pantalla negra). */
+async function safeInit() {
+  try {
+    await init();
+  } catch (e) {
+    try {
+      renderNav();
+    } catch (navErr) {
+      // sin barra: igual se ve el error
+    }
+    showViewError(document.getElementById("view-container"), e);
+  }
+}
+
+// Errores al tocar algo (no al pintar una pantalla): una barra arriba con el
+// error y un boton para copiarlo, en vez de fallar en silencio.
+function showErrorBar(e) {
+  if (document.querySelector(".error-bar")) return;
+  const report = errorReport(e);
+  const bar = document.createElement("div");
+  bar.className = "error-bar";
+  bar.setAttribute("role", "alert");
+  bar.innerHTML = `<span>😕 Algo ha fallado. </span><button class="link-btn" data-err="copy">Copiar error</button><button class="link-btn" data-err="close" aria-label="Cerrar">✕</button>`;
+  bar.querySelector('[data-err="close"]').addEventListener("click", () => bar.remove());
+  bar.querySelector('[data-err="copy"]').addEventListener("click", async (ev) => {
+    try {
+      await navigator.clipboard.writeText(report);
+      ev.currentTarget.textContent = "✅ Copiado";
+    } catch (err) {
+      prompt("Copia el error:", report);
+    }
+  });
+  document.body.appendChild(bar);
+}
+window.addEventListener("error", (ev) => showErrorBar(ev.error || ev.message));
+window.addEventListener("unhandledrejection", (ev) => {
+  // Sin conexion (ligas, copia...) no es un fallo de la app.
+  const msg = String(ev.reason && (ev.reason.message || ev.reason));
+  if (/conexión|Failed to fetch|NetworkError|Load failed/i.test(msg)) return;
+  showErrorBar(ev.reason);
+});
+
+document.addEventListener("DOMContentLoaded", safeInit);

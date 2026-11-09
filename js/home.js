@@ -47,6 +47,16 @@ function lastRecordSince(sets, since) {
   return last;
 }
 
+/** Tarjetas que no son imprescindibles: si fallan, no salen (Inicio sigue). */
+async function optionalCard(make) {
+  try {
+    return (await make()) || "";
+  } catch (e) {
+    console.error("Tarjeta de Inicio:", e);
+    return "";
+  }
+}
+
 async function renderHomeView(container) {
   const [plan, { sets }, weights] = await Promise.all([computeTodayPlan(), loadSetsForStats(), DB.getAll("bodyWeights")]);
   const today = todayISO();
@@ -94,7 +104,7 @@ async function renderHomeView(container) {
   const settings = plan.settings;
   container.innerHTML = `
     <section class="home-mascot mood-${mood}" aria-label="Tu compañero">
-      <div class="mascot-face" id="home-mascot">${mascotSvg(mood)}</div>
+      <div class="mascot-face" id="home-mascot">${await optionalCard(() => mascotSvg(mood))}</div>
       <p class="mascot-bubble">${mascotLine(mood, plan, daysOff)}</p>
     </section>
 
@@ -137,9 +147,9 @@ async function renderHomeView(container) {
       </button>
     </div>
 
-    ${await weekSummaryHtml(settings)}
-    ${backupNudgeHtml(settings, settings.cloudBackup ? 0 : sets.length)}
-    ${codeReminderHtml(settings)}
+    ${await optionalCard(() => weekSummaryHtml(settings))}
+    ${await optionalCard(() => backupNudgeHtml(settings, settings.cloudBackup ? 0 : sets.length))}
+    ${await optionalCard(() => codeReminderHtml(settings))}
   `;
 
   const rerender = () => renderHomeView(container);

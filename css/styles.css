@@ -1361,3 +1361,10 @@ button:focus:not(:focus-visible) { outline: none; }
 .history-not-done-row { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; padding: 0.15rem 1rem; font-size: 0.92rem; }
 .history-not-done-row .history-add-set-btn { margin: 0; white-space: nowrap; }
 .rank-explain { margin: 0 0 0.4rem; }
+
+/* --- Errores visibles (nunca pantalla en negro) --- */
+.error-card { background: var(--panel); border: 1px solid var(--down); border-radius: 14px; padding: 1rem; margin-top: 0.5rem; }
+.error-title { font-weight: 800; font-size: 1.1rem; margin-bottom: 0.3rem; }
+.error-text { white-space: pre-wrap; word-break: break-word; font-size: 0.75rem; color: var(--muted); background: var(--bg); border-radius: 8px; padding: 0.5rem; max-height: 9rem; overflow: auto; }
+.error-bar { position: fixed; left: 0; right: 0; top: calc(var(--safe-top) + 3.4rem); z-index: 2500; margin: 0 auto; max-width: 460px; display: flex; align-items: center; gap: 0.6rem; background: #3a1210; border: 1px solid var(--down); color: var(--text); border-radius: 12px; padding: 0.5rem 0.8rem; font-size: 0.9rem; }
+.error-bar span { flex: 1; }
