@@ -240,7 +240,7 @@ function renderHistoryDetail(container, date, summary, cardio = []) {
       <div class="exercise-meta">
         ${formatDateLabel(date)} · <span class="${percentClass(percent)}">${percent}% completado</span>${
     session ? " · ✅ cerrado" : ""
-  }${totalSec ? ` · ⏱️ ${fmtDuration(totalSec)}` : ""}
+  }${totalSec ? ` · ⏱️ ${fmtDuration(totalSec)}` : ""}${session?.partner ? ` · 👥 ${escapeHtml(session.partner)}` : ""}
       </div>
       ${doneGroups.length > 1 ? `<p class="hint">En el orden en que los hiciste.</p>` : ""}
       ${doneRows}

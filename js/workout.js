@@ -191,6 +191,7 @@ function todayHeroHtml(plan, zones = [], showFinish = false, time = null, cardio
   if (plan.restSuggested) notes.push(`😮‍💨 Llevas ${plan.streak} días seguidos: hoy mejor descanso o cardio suave.`);
   if (plan.weekOverride) notes.push(`✂️ Semana cambiada: te quedan ${slotNames(plan, plan.remaining) || "0 días"}.`);
   if (plan.comeback) notes.push(`🔁 Modo vuelta hasta el ${formatDateLabel(plan.training.comebackUntil)}.`);
+  if (plan.partnerNote) notes.push(plan.partnerNote);
   cardioToday.forEach((c) => notes.push(escapeHtml(cardioSummary(c))));
 
   return `
@@ -342,6 +343,9 @@ function openTodayOptions(plan, { time, onTime, onChanged }) {
                 plan.weekOverride ? "Semana cambiada · deshacer" : "Quitar uno, juntar dos o rehacer la semana"
               }</span></button>`
         }
+        <button class="secondary-btn burger-item" data-opt="partner">👥 ¿Con quién entrenas hoy?<span class="hint burger-sub">${
+          todaySession(plan.settings)?.partner ? `Con ${escapeHtml(todaySession(plan.settings).partner)}` : "Solo · para saber cuánto tardáis juntos"
+        }</span></button>
         <button class="secondary-btn burger-item" data-opt="summary">📊 Resumen de la semana<span class="hint burger-sub">Días, series, récords y tu peso</span></button>
         <button class="secondary-btn burger-item" data-opt="cardio">🏃 He hecho cardio<span class="hint burger-sub">No cuenta como día de entreno</span></button>
         <button class="secondary-btn burger-item" data-opt="days">${
@@ -361,6 +365,7 @@ function openTodayOptions(plan, { time, onTime, onChanged }) {
       else if (opt === "time") onTime();
       else if (opt === "cardio") openCardioSheet(onChanged);
       else if (opt === "summary") openWeekSummarySheet();
+      else if (opt === "partner") openPartnerSheet(onChanged);
       else if (opt === "skip") openSkipDaySheet(plan, onChanged);
       else if (opt === "days") plan.cycle ? switchToView("routine") : openWeekDaysSheet(plan, onChanged);
       else if (opt === "routine") switchToView("routine");
@@ -381,6 +386,7 @@ async function renderWorkoutView(container) {
 
   const today = todayISO();
   const plan = await computeTodayPlan();
+  plan.partnerNote = await partnerNoteFor(plan);
   // Se apunta que hoy se ha sugerido descanso (si luego se entrena, la cuenta
   // de dias seguidos empieza hoy; ver updateDayCycleBookkeeping).
   if ((plan.restSuggested || plan.status === "restDay") && plan.settings.restSuggestedDate !== today) {
@@ -587,33 +593,66 @@ async function renderWorkoutView(container) {
   }
 }
 
-const PLATES = { kg: [25, 20, 15, 10, 5, 2.5, 1.25], lb: [45, 35, 25, 10, 5, 2.5] };
+const PLATES = { kg: [25, 20, 15, 10, 5, 2.5, 1.25, 0.5], lb: [45, 35, 25, 10, 5, 2.5] };
 const fmtPlateNum = (n) => (Math.round(n * 100) / 100).toLocaleString("es-ES");
 
-/** "🏋️ Por lado: 20 + 5 + 1,25" para lo apuntado (solo discos, en la unidad
- * elegida): se reparte en los dos lados con los discos tipicos del gym. */
-function platesText(total) {
-  let side = total / 2;
-  const plates = [];
-  for (const p of PLATES[wUnit()]) {
-    while (side >= p - 1e-9) {
-      plates.push(p);
-      side -= p;
+// Discos que hay en tu gym ({ kg: [...], lb: [...] }, de Ajustes) y como se
+// ven: "plates" = los discos (20 + 5) o "total" = solo lo que va por lado.
+let gymPlates = null;
+let plateDisplay = "plates";
+function setPlateSettings(settings) {
+  gymPlates = settings?.gymPlates || null;
+  plateDisplay = settings?.plateDisplay === "total" ? "total" : "plates";
+}
+
+function availablePlates() {
+  const list = gymPlates?.[wUnit()];
+  return (list && list.length ? list : PLATES[wUnit()]).slice().sort((a, b) => b - a);
+}
+
+/** Discos para un lado con los que hay: los menos posibles que den el peso
+ * exacto o, si no se puede, lo mas cerca por debajo. { plates, rest }. */
+function splitPlates(side, plates) {
+  const U = 4; // cuartos (0,25) para que 1,25 o 0,5 sean enteros
+  // Hacia abajo: nunca discos que pasen del peso puesto.
+  const target = Math.floor(side * U + 1e-9);
+  const units = plates.map((p) => Math.round(p * U)).filter((p) => p > 0);
+  const best = new Array(target + 1).fill(Infinity);
+  const from = new Array(target + 1).fill(-1);
+  best[0] = 0;
+  for (let w = 1; w <= target; w++) {
+    for (const p of units) {
+      if (p <= w && best[w - p] + 1 < best[w]) {
+        best[w] = best[w - p] + 1;
+        from[w] = p;
+      }
     }
   }
-  const rest = Math.round(side * 100) / 100;
-  if (!plates.length) return `🏋️ ${fmtPlateNum(total / 2)} ${wUnit()} por lado (no hay disco tan pequeño)`;
+  let w = target;
+  while (w > 0 && best[w] === Infinity) w--;
+  const out = [];
+  for (let x = w; x > 0; x -= from[x]) out.push(from[x] / U);
+  return { plates: out.sort((a, b) => b - a), rest: Math.round((side - w / U) * 100) / 100 };
+}
+
+/** "🏋️ Por lado: 20 + 5 + 1,25" (o "🏋️ 26,25 kg por lado") para lo apuntado
+ * (solo discos, en la unidad elegida), con los discos de tu gym. */
+function platesText(total) {
+  const side = total / 2;
+  if (plateDisplay === "total") return `🏋️ ${fmtPlateNum(side)} ${wUnit()} por lado`;
+  const { plates, rest } = splitPlates(side, availablePlates());
+  if (!plates.length) return `🏋️ ${fmtPlateNum(side)} ${wUnit()} por lado (no tienes disco tan pequeño)`;
   return `🏋️ Por lado: ${plates.map(fmtPlateNum).join(" + ")}${rest > 0.01 ? ` <span class="hint">(+${fmtPlateNum(rest)} sin disco)</span>` : ""}`;
 }
 
 /** Series de calentamiento hacia el peso de trabajo (no se apuntan).
  * work = lo que se apunta (discos), base = barra/carro, ambos en la unidad elegida. */
-function warmupHtml(work, base, plateLoaded, open) {
+function warmupHtml(work, base, plateLoaded, open, compound = true) {
   if (!(work > 0)) return "";
   const total = work + base;
   const step = wUnit() === "lb" ? 5 : 2.5;
   const light = kgToUnit(40) > total;
-  const scheme = light ? [[0.5, 10], [0.75, 5]] : [[0.4, 10], [0.6, 6], [0.8, 3]];
+  const scheme = !compound ? [[0.5, 12]] : light ? [[0.5, 10], [0.75, 5]] : [[0.4, 10], [0.6, 6], [0.8, 3]];
   const rows = scheme.map(([pct, reps]) => {
     const t = Math.round((total * pct) / step) * step;
     const plates = Math.max(0, t - base);
@@ -625,7 +664,7 @@ function warmupHtml(work, base, plateLoaded, open) {
   });
   return `
     <details class="warmup-box" ${open ? "open" : ""}>
-      <summary>🔥 Calentamiento (${scheme.length} series suaves)</summary>
+      <summary>🔥 Calentamiento (${scheme.length === 1 ? "1 serie suave" : `${scheme.length} series suaves`})</summary>
       ${rows.join("")}
       <p class="hint">Antes de tu primera serie, sin llegar al fallo y descansando ~1 min. No se apuntan.</p>
     </details>`;
@@ -699,6 +738,68 @@ function openTodayObjectiveSheet(rawExercise, exercise, hasCustom, onSaved) {
 /** "8-12" o "10" si el minimo y el maximo son iguales. */
 function repsText(low, high) {
   return low === high ? `${low}` : `${low}-${high}`;
+}
+
+// --- Con quien entrenas ---
+/** Companeros con los que ya has entrenado (los mas frecuentes primero). */
+async function knownPartners() {
+  const count = new Map();
+  for (const s of await DB.getAll("sessions")) if (s.partner) count.set(s.partner, (count.get(s.partner) || 0) + 1);
+  return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n);
+}
+
+/** Cuanto soleis tardar juntos: media de ese dia de la rutina con esa
+ * persona (o de todos los dias con ella si aun no habeis hecho ese). */
+async function partnerEstimate(dayId, partner) {
+  const withThem = (await DB.getAll("sessions")).filter((s) => s.partner === partner && s.durationSec > 0);
+  const sameDay = withThem.filter((s) => s.dayId === dayId);
+  const list = sameDay.length ? sameDay : withThem;
+  if (!list.length) return null;
+  return { minutes: Math.round(list.reduce((a, s) => a + s.durationSec, 0) / list.length / 60), times: list.length, sameDay: sameDay.length > 0 };
+}
+
+async function partnerNoteFor(plan) {
+  const partner = todaySession(plan.settings)?.partner;
+  if (!partner) return "";
+  const est = plan.dayId ? await partnerEstimate(plan.dayId, partner) : null;
+  return `👥 Con ${escapeHtml(partner)}${
+    est ? ` · soléis tardar ~${est.minutes} min${est.sameDay ? "" : " (otros días)"}` : " · aún no hay tiempos juntos"
+  }`;
+}
+
+/** Elegir con quien entrenas hoy (o solo). */
+async function openPartnerSheet(onChanged) {
+  const settings = await DB.get("settings", "main");
+  const current = todaySession(settings)?.partner || null;
+  const names = await knownPartners();
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">👥 ¿Con quién entrenas hoy?</div>
+      <div class="choice-row">
+        <button class="choice-chip ${current ? "" : "active"}" data-partner="">Solo</button>
+        ${names.map((n) => `<button class="choice-chip ${n === current ? "active" : ""}" data-partner="${escapeHtml(n)}">${escapeHtml(n)}</button>`).join("")}
+      </div>
+      <div class="plate-add">
+        <input type="text" id="partner-new" class="note-input" maxlength="24" placeholder="Otro nombre" aria-label="Nombre de con quien entrenas" />
+        <button class="secondary-btn" id="partner-add">Añadir</button>
+      </div>
+      <p class="hint">Se guarda solo en tu móvil. Con el tiempo la app sabe cuánto tardáis juntos en cada día.</p>
+      <button class="secondary-btn" id="partner-close">Cerrar</button>
+    </div>`);
+  const choose = async (name) => {
+    await updateTodaySession((s) => {
+      if (name) s.partner = name;
+      else delete s.partner;
+    });
+    overlay.remove();
+    onChanged();
+  };
+  overlay.querySelector("#partner-close").addEventListener("click", () => overlay.remove());
+  overlay.querySelectorAll("[data-partner]").forEach((b) => b.addEventListener("click", () => choose(b.dataset.partner || null)));
+  overlay.querySelector("#partner-add").addEventListener("click", () => {
+    const name = overlay.querySelector("#partner-new").value.trim().slice(0, 24);
+    if (name) choose(name);
+  });
 }
 
 /** Superserie: dos ejercicios del dia (los que quieras, en cualquier orden)
@@ -974,6 +1075,7 @@ async function finishDay(dayId, date, onDone) {
     exerciseCount: exerciseIds.size,
     startedAt: new Date(startedAt).toISOString(),
     durationSec,
+    partner: todaySession(startSettings)?.partner || null,
   });
 
   const settings = await DB.get("settings", "main");
@@ -983,7 +1085,9 @@ async function finishDay(dayId, date, onDone) {
   const session = todaySession(settings);
   const dayItems = (await getDayExercises(dayId)).map((ex) => {
     const view = effectiveExercise(ex);
-    const planned = effectivePlannedSets(view.plannedSets, ex.id, boosts, comeback) + (session?.carry?.[ex.id] || 0);
+    // Solo lo que tocaba de tu rutina: las series pendientes que aceptaste
+    // hoy y no hiciste se pierden (no se arrastran otra vez).
+    const planned = effectivePlannedSets(view.plannedSets, ex.id, boosts, comeback);
     return { name: view.name, planned, done: todaySets.filter((s) => s.exerciseId === ex.id).length };
   });
   pendingFromDay(settings, dayItems);
@@ -995,7 +1099,7 @@ async function finishDay(dayId, date, onDone) {
   syncAllLeagues(); // sube las marcas nuevas a las ligas (si hay conexion)
   autoCloudBackup({ force: true }); // copia en la nube (si esta activada)
 
-  await showWorkoutComplete({ dayId, date, durationSec, onClose: onDone, onHistory: () => switchToView("history") });
+  await showWorkoutComplete({ dayId, date, durationSec, onClose: onDone, onHistory: () => switchToView("history"), partner: todaySession(startSettings)?.partner || null });
 }
 
 async function renderLogSetScreen(container, exerciseId) {
@@ -1004,6 +1108,7 @@ async function renderLogSetScreen(container, exerciseId) {
   const today = todayISO();
   const todaySets = await getTodaySets(exerciseId, today);
   const settings = await DB.get("settings", "main");
+  setPlateSettings(settings);
   const inCut = isInCut(settings);
   window.workoutStartedAt = workoutClockOf(settings)?.startedAt || null;
   // Series de hoy: las del ejercicio + el ajuste al volumen de la semana,
@@ -1046,8 +1151,10 @@ async function renderLogSetScreen(container, exerciseId) {
 
   // Discos por lado (ejercicios de barra o de cargar discos) y calentamiento
   // (antes de la primera serie de un ejercicio grande).
-  const plateLoaded = Boolean(baseInfo(exercise.name));
-  const showWarmup = todaySets.length === 0 && isCompoundExercise(exercise.name);
+  // Discos a dos lados: lo que digas tu en ⚙️ del ejercicio o, si no, lo que asume la app.
+  const plateLoaded = typeof rawExercise.plateLoaded === "boolean" ? rawExercise.plateLoaded : Boolean(baseInfo(exercise.name));
+  // Calentamiento en todos (plegado): tu decides si lo haces.
+  const showWarmup = todaySets.length === 0;
 
   // Tu PR (mejor serie de siempre, contando las de hoy).
   const pr = bestSetOf([...history.sessions.flatMap((x) => x.sets), ...todaySets], base);
@@ -1189,7 +1296,7 @@ async function renderLogSetScreen(container, exerciseId) {
 
         <div class="log-strip">${lastLine}${prLine}</div>
         <div class="advice-box advice-${advice.kind}">💡 ${advice.text}</div>
-        ${showWarmup ? warmupHtml(segmentsState[0].weight, displayW(base), plateLoaded, false) : ""}
+        ${showWarmup ? warmupHtml(segmentsState[0].weight, displayW(base), plateLoaded, false, isCompoundExercise(exercise.name)) : ""}
 
         ${renderMachineSettingsBox(rawExercise)}
 

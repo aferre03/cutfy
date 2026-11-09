@@ -66,7 +66,7 @@ function statCard(icon, value, label, extra = "") {
 }
 
 /** Pantalla de fin de entreno. */
-async function showWorkoutComplete({ dayId, date, durationSec, onClose, onHistory }) {
+async function showWorkoutComplete({ dayId, date, durationSec, onClose, onHistory, partner = null }) {
   const { settings, sets } = await loadSetsForStats();
   const today = sets.filter((s) => s.date === date);
   const prs = prsBetween(sets, date, date);
@@ -83,7 +83,7 @@ async function showWorkoutComplete({ dayId, date, durationSec, onClose, onHistor
     <div class="celebrate-body">
       <div class="celebrate-hero">${mascotSvg(prs.length ? "party" : "idle", prs.length ? "El yorki celebra tu récord" : "El yorki contento por tu entreno")}</div>
       <h1 class="celebrate-title">${prs.length ? "¡Entreno con récord!" : "¡Entreno completado!"}</h1>
-      <p class="celebrate-sub">${escapeHtml(dayLabel(dayId))} · ${formatDateLabel(date)}</p>
+      <p class="celebrate-sub">${escapeHtml(dayLabel(dayId))} · ${formatDateLabel(date)}${partner ? ` · 👥 con ${escapeHtml(partner)}` : ""}</p>
       <div class="stat-grid">
         ${statCard("⏱️", fmtDuration(durationSec), "duración")}
         ${statCard("🏋️", today.length, `series · ${exercises} ejercicios`)}

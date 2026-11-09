@@ -29,11 +29,15 @@ const FAQ_SECTIONS = [
       },
       {
         q: "¿Tengo que calentar?",
-        a: "Sí: 5 minutos de algo suave (bici, cinta) y, en el primer ejercicio de cada zona, 1-2 series ligeras de aproximación antes de las de verdad. Esas series de calentamiento no hace falta apuntarlas. En los ejercicios grandes, antes de tu primera serie, la app te propone el calentamiento (🔥) con el peso de cada serie.",
+        a: "Sí: 5 minutos de algo suave (bici, cinta) y, en el primer ejercicio de cada zona, 1-2 series ligeras de aproximación antes de las de verdad. Esas series de calentamiento no hace falta apuntarlas. Antes de la primera serie de cada ejercicio la app te propone el calentamiento (🔥, plegado): 3 series suaves en los grandes y 1 en los de aislamiento. Tú decides si lo haces.",
       },
       {
         q: "¿Qué discos pongo en la barra?",
-        a: "En los ejercicios de barra o de cargar discos, debajo del peso sale 🏋️ Por lado: los discos que van en cada lado para el peso que has puesto (lo que apuntas son solo los discos; la barra la suma la app).",
+        a: "En los ejercicios de discos, debajo del peso sale 🏋️ Por lado: los que van en cada lado, con los discos que tiene tu gym (márcalos en ⚙️ Ajustes → 🏋️ Discos de tu gym, y añade los que falten). Ahí eliges también si ver los discos (20 + 5) o solo el total por lado. Si un ejercicio no lleva discos a los lados (o sí y la app no lo sabe), cámbialo en el ⚙️ de ese ejercicio.",
+      },
+      {
+        q: "¿Puedo apuntar con quién entreno?",
+        a: "Sí: en Hoy → ⋯ → 👥 ¿Con quién entrenas hoy?. Se guarda en el entreno y, con el tiempo, la app te dice cuánto soléis tardar juntos en ese día de la rutina.",
       },
       {
         q: "¿Y si me estanco?",
@@ -127,7 +131,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: "¿Qué son las series pendientes?",
-        a: "Al pulsar Hemos terminado, lo que te ha quedado sin hacer ese día (por tiempo, por quitar un ejercicio o por hacer menos series) se guarda, y el próximo día que trabajes esos músculos (en 7 días) te pregunto una sola vez si lo sumas. Cuenta solo lo de ese último día, no lo que arrastraras de antes. Si te equivocas al contestar, sale «Deshacer» justo debajo.",
+        a: "Al pulsar Hemos terminado, lo que te ha quedado sin hacer ese día (por tiempo, por quitar un ejercicio o por hacer menos series) se guarda, y el próximo día que trabajes esos músculos (en 7 días) te pregunto una sola vez si lo sumas. Cuenta solo lo que te tocaba de tu rutina ese día: si aceptas sumar series pendientes y luego no las haces, se pierden (no se vuelven a arrastrar). Si te equivocas al contestar, sale «Deshacer» justo debajo.",
       },
       {
         q: "¿Cómo cambio las series, reps o el orden de los ejercicios?",

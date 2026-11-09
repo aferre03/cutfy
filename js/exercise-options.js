@@ -66,10 +66,13 @@ function bindMachineSettingsBox(container, exercise) {
 
 function openMachineConfigSheet(exercise, onSaved) {
   const active = new Set(exercise.machineFields || []);
+  const assumed = Boolean(baseInfo(exercise.name));
+  const plateLoaded = typeof exercise.plateLoaded === "boolean" ? exercise.plateLoaded : assumed;
 
   const overlay = openSheetOverlay(`
     <div class="sheet">
-      <div class="sheet-title">¿Qué ajustes tiene esta máquina?</div>
+      <div class="sheet-title">⚙️ ${escapeHtml(exercise.name)}</div>
+      <div class="field-label">Ajustes de la máquina</div>
       <p class="hint">Marca los que apliquen. Se recordará el valor (1-${MACHINE_VALUE_MAX}) que pongas cada vez que entrenes este ejercicio.</p>
       <div class="sheet-options">
         ${MACHINE_FIELDS.map(
@@ -81,6 +84,12 @@ function openMachineConfigSheet(exercise, onSaved) {
         `
         ).join("")}
       </div>
+      <div class="field-label">Discos</div>
+      <label class="check-row">
+        <input type="checkbox" id="plate-loaded" ${plateLoaded ? "checked" : ""} />
+        Se carga con discos a los dos lados
+      </label>
+      <p class="hint">Si está marcado, al poner el peso te dice qué discos van en cada lado.</p>
       <button class="primary-btn" id="machine-save">Guardar</button>
       <button class="secondary-btn" id="machine-cancel">Cancelar</button>
     </div>
@@ -96,6 +105,10 @@ function openMachineConfigSheet(exercise, onSaved) {
   overlay.querySelector("#machine-save").addEventListener("click", async () => {
     exercise.machineFields = Array.from(active);
     exercise.machineValues = exercise.machineValues || {};
+    const checked = overlay.querySelector("#plate-loaded").checked;
+    // Solo se guarda si cambia lo que asume la app.
+    if (checked === assumed) delete exercise.plateLoaded;
+    else exercise.plateLoaded = checked;
     await DB.put("exercises", exercise);
     overlay.remove();
     onSaved();

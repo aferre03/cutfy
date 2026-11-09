@@ -1370,3 +1370,7 @@ button:focus:not(:focus-visible) { outline: none; }
 .error-bar span { flex: 1; }
 a.secondary-btn { display: block; text-align: center; text-decoration: none; }
 .error-bar a.link-btn { text-decoration: underline; }
+.plate-chips .choice-chip { flex: 0 0 auto; min-width: 3.2rem; }
+.plate-add { display: flex; gap: 0.5rem; margin-bottom: 0.6rem; }
+.plate-add .note-input { flex: 1; margin: 0; }
+.plate-add .secondary-btn { width: auto; margin: 0; }

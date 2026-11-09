@@ -51,7 +51,7 @@ async function equipmentSettingsRows(settings) {
 // Ajustes plegados por secciones (para que no sea una lista eterna). Se
 // recuerda cuales has abierto mientras usas la app.
 const openSettingsSections = new Set(["👤 Tu perfil"]);
-const FOLD_TITLES = { "push-settings": "🔔 Avisos", "cloud-backup-settings": "☁️ Copia en la nube" };
+const FOLD_TITLES = { "push-settings": "🔔 Avisos", "cloud-backup-settings": "☁️ Copia en la nube", "plates-settings": "🏋️ Discos de tu gym" };
 
 function foldSettingsSections(container) {
   for (const section of [...container.querySelectorAll(":scope > .theme-section")]) {
@@ -67,6 +67,59 @@ function foldSettingsSections(container) {
     details.appendChild(section);
     details.addEventListener("toggle", () => (details.open ? openSettingsSections.add(title) : openSettingsSections.delete(title)));
   }
+}
+
+/** Discos que hay en tu gym (para "por lado") y como verlos. */
+async function renderPlatesSettings(el) {
+  const settings = await DB.get("settings", "main");
+  const unit = wUnit();
+  const mine = settings.gymPlates?.[unit] || PLATES[unit];
+  const all = [...new Set([...PLATES[unit], ...mine])].sort((a, b) => b - a);
+  el.innerHTML = `
+    <h2 class="section-title">🏋️ Discos de tu gym</h2>
+    <p class="hint">Marca los que hay (en ${unit}). Al poner el peso te dice qué discos van en cada lado con estos.</p>
+    <div class="choice-row plate-chips">
+      ${all.map((p) => `<button class="choice-chip ${mine.includes(p) ? "active" : ""}" data-plate="${p}" aria-pressed="${mine.includes(p)}">${fmtPlateNum(p)}</button>`).join("")}
+    </div>
+    <div class="plate-add">
+      <input type="text" inputmode="decimal" id="plate-new" class="note-input" placeholder="Otro (p. ej. 7,5)" aria-label="Añadir otro disco (${unit})" />
+      <button class="secondary-btn" id="plate-add-btn">Añadir</button>
+    </div>
+    <div class="field-label">Cómo verlo</div>
+    <div class="choice-row">
+      <button class="choice-chip ${settings.plateDisplay === "total" ? "" : "active"}" data-plate-display="plates">Los discos (20 + 5)</button>
+      <button class="choice-chip ${settings.plateDisplay === "total" ? "active" : ""}" data-plate-display="total">El total por lado (25 ${unit})</button>
+    </div>`;
+  const save = async (change) => {
+    const s = await DB.get("settings", "main");
+    change(s);
+    await DB.put("settings", s);
+    setPlateSettings(s);
+    renderPlatesSettings(el);
+  };
+  el.querySelectorAll("[data-plate]").forEach((b) =>
+    b.addEventListener("click", () =>
+      save((s) => {
+        const v = Number(b.dataset.plate);
+        const list = new Set(s.gymPlates?.[unit] || PLATES[unit]);
+        if (list.has(v)) list.delete(v);
+        else list.add(v);
+        s.gymPlates = { ...(s.gymPlates || {}), [unit]: [...list].sort((a, b2) => b2 - a) };
+      })
+    )
+  );
+  el.querySelector("#plate-add-btn").addEventListener("click", () => {
+    const v = Math.round(Number(el.querySelector("#plate-new").value.replace(",", ".")) * 100) / 100;
+    if (!(v > 0 && v <= 100)) return;
+    save((s) => {
+      const list = new Set(s.gymPlates?.[unit] || PLATES[unit]);
+      list.add(v);
+      s.gymPlates = { ...(s.gymPlates || {}), [unit]: [...list].sort((a, b2) => b2 - a) };
+    });
+  });
+  el.querySelectorAll("[data-plate-display]").forEach((b) =>
+    b.addEventListener("click", () => save((s) => (s.plateDisplay = b.dataset.plateDisplay)))
+  );
 }
 
 async function renderSettingsView(container) {
@@ -116,6 +169,7 @@ async function renderSettingsView(container) {
       ${equipmentRows.length ? equipmentRows.map((r) => `<div class="equip-row"><div><div class="alt-name">${escapeHtml(r.name)}</div><div class="hint">${r.value}</div></div><button class="secondary-btn" data-equip="${escapeHtml(r.name)}">Cambiar</button></div>`).join("") : `<p class="hint">Tu rutina no tiene ejercicios con barra o máquina de cargar discos.</p>`}
     </div>
 
+    <div class="theme-section" id="plates-settings"></div>
     <div class="theme-section" id="cloud-backup-settings"></div>
     <div class="theme-section">
       <h2 class="section-title">💾 Copia en un archivo</h2>
@@ -182,6 +236,7 @@ async function renderSettingsView(container) {
   bindPrivacySettings(container, () => renderSettingsView(container));
   renderPushSettings(container.querySelector("#push-settings"));
   renderCloudBackupSettings(container.querySelector("#cloud-backup-settings"));
+  renderPlatesSettings(container.querySelector("#plates-settings"));
   container.querySelector("#repair-app-btn").addEventListener("click", async (e) => {
     if (!confirm("¿Reparar la app? Se vuelve a descargar entera. Tus datos no se tocan.")) return;
     e.currentTarget.disabled = true;
