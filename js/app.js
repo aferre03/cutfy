@@ -57,7 +57,7 @@ function sectionOf(viewId) {
 // grande = rediseno; mediano = algo nuevo; pequeno = arreglos. Tiene que
 // coincidir con CACHE_NAME en service-worker.js (se cambian los dos en cada
 // publicacion, para que los moviles descarguen la version nueva).
-const APP_VERSION = "v4.7.1";
+const APP_VERSION = "v4.8.0";
 
 const appState = { view: "home", lastView: {} };
 
@@ -196,8 +196,36 @@ function errorReport(e) {
   return `Cutfy ${APP_VERSION} · ${appState.view} · ${navigator.userAgent}\n${stack}`;
 }
 
+/** Guarda los ultimos 20 errores en el movil (los ve la pagina de rescate). */
+function logAppError(report) {
+  try {
+    const list = JSON.parse(localStorage.getItem("cutfy-errors") || "[]");
+    list.push({ at: new Date().toLocaleString("es-ES"), text: report });
+    localStorage.setItem("cutfy-errors", JSON.stringify(list.slice(-20)));
+  } catch (err) {
+    // sin almacenamiento: no pasa nada
+  }
+}
+
+/** Reparar: borra la copia sin conexion y el service worker y recarga
+ * (los datos de IndexedDB no se tocan). */
+async function repairAppCache() {
+  // Cada paso por separado: si uno falla, el otro se hace igual.
+  try {
+    if ("serviceWorker" in navigator) {
+      for (const reg of await navigator.serviceWorker.getRegistrations()) await reg.unregister();
+    }
+  } catch (e) {
+    // sin service worker (o el navegador no deja): seguimos con la cache
+  }
+  if (window.caches) {
+    for (const key of await caches.keys()) await caches.delete(key);
+  }
+}
+
 function showViewError(container, e) {
   const report = errorReport(e);
+  logAppError(report);
   container.innerHTML = `
     <div class="error-card" role="alert">
       <div class="error-title">😕 Algo ha fallado en esta pantalla</div>
@@ -205,6 +233,7 @@ function showViewError(container, e) {
       <pre class="error-text">${escapeHtml(report)}</pre>
       <button class="primary-btn" id="error-retry">Reintentar</button>
       <button class="secondary-btn" id="error-copy">📋 Copiar error (para mandarlo)</button>
+      <a class="secondary-btn error-rescue" href="rescate.html">🛟 Página de rescate</a>
     </div>`;
   container.querySelector("#error-retry").addEventListener("click", () => renderView());
   container.querySelector("#error-copy").addEventListener("click", async (ev) => {
@@ -235,12 +264,13 @@ async function safeInit() {
 // Errores al tocar algo (no al pintar una pantalla): una barra arriba con el
 // error y un boton para copiarlo, en vez de fallar en silencio.
 function showErrorBar(e) {
-  if (document.querySelector(".error-bar")) return;
   const report = errorReport(e);
+  logAppError(report);
+  if (document.querySelector(".error-bar")) return;
   const bar = document.createElement("div");
   bar.className = "error-bar";
   bar.setAttribute("role", "alert");
-  bar.innerHTML = `<span>😕 Algo ha fallado. </span><button class="link-btn" data-err="copy">Copiar error</button><button class="link-btn" data-err="close" aria-label="Cerrar">✕</button>`;
+  bar.innerHTML = `<span>😕 Algo ha fallado. </span><button class="link-btn" data-err="copy">Copiar error</button><a class="link-btn" href="rescate.html">Rescate</a><button class="link-btn" data-err="close" aria-label="Cerrar">✕</button>`;
   bar.querySelector('[data-err="close"]').addEventListener("click", () => bar.remove());
   bar.querySelector('[data-err="copy"]').addEventListener("click", async (ev) => {
     try {

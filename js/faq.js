@@ -233,6 +233,10 @@ const FAQ_SECTIONS = [
         a: "Creas una liga, eliges qué ejercicios cuentan y pasas el enlace a tus amigos. Cada mes se compite en fuerza para tu peso, en progreso y en días entrenados. Hay chat y puedes dar un 🔔 toque a quien no va al gym. Los ejercicios salen de la rutina de quien crea la liga. Al unirte eliges: adaptar toda tu rutina, solo una parte, o competir solo en los que ya haces; y puedes compartir ejercicios tuyos (a los demás les llega un aviso). Basta con apuntar tus series en el día: se suben solas. Puede haber varios admins (⭐), que cambian el nombre y los ejercicios. Con los avisos activados (Liga → Activar avisos) los toques y quién entra te llegan al momento, aunque tengas la app cerrada.",
       },
       {
+        q: "¿Qué hago si la app falla o no abre?",
+        a: "1) Ciérrala del todo y vuelve a abrirla. 2) Si sale un aviso de error, pulsa Reintentar o ve a otra pestaña. 3) En ⚙️ Ajustes → 🛟 Si algo falla → Reparar la app (se vuelve a descargar entera; tus datos no se tocan). 4) Si ni abre, entra desde el navegador en cutfy.aferre2003.workers.dev/rescate.html: puedes reparar, descargar una copia de tus datos y copiar los errores para mandarlos.",
+      },
+      {
         q: "¿Puedo volver a ver el tutorial?",
         a: "Sí: Ajustes → 🎓 Ver el tutorial otra vez.",
       },

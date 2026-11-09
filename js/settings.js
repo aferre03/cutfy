@@ -125,6 +125,13 @@ async function renderSettingsView(container) {
       <input type="file" id="backup-file-input" accept=".json,application/json" hidden />
     </div>
     <div class="theme-section" id="push-settings"></div>
+    <div class="theme-section" id="rescue-settings">
+      <h2 class="section-title">🛟 Si algo falla</h2>
+      <p class="hint">Si la app se queda en blanco, no responde o algo no carga: repárala. Borra la copia de la app guardada en el móvil y la descarga otra vez. Tus datos no se tocan.</p>
+      <button class="secondary-btn" id="repair-app-btn">🔧 Reparar la app</button>
+      <a class="secondary-btn rescue-link" href="rescate.html">🛟 Página de rescate (errores y copia)</a>
+      <p class="hint">Si la app ni abre, entra en <strong>cutfy.aferre2003.workers.dev/rescate.html</strong> desde el navegador.</p>
+    </div>
     ${privacySettingsHtml(settings)}
     <button class="secondary-btn" id="tutorial-again-btn">🎓 Ver el tutorial otra vez</button>
     <p class="hint app-version">Cutfy ${APP_VERSION}</p>
@@ -175,6 +182,12 @@ async function renderSettingsView(container) {
   bindPrivacySettings(container, () => renderSettingsView(container));
   renderPushSettings(container.querySelector("#push-settings"));
   renderCloudBackupSettings(container.querySelector("#cloud-backup-settings"));
+  container.querySelector("#repair-app-btn").addEventListener("click", async (e) => {
+    if (!confirm("¿Reparar la app? Se vuelve a descargar entera. Tus datos no se tocan.")) return;
+    e.currentTarget.disabled = true;
+    await repairAppCache();
+    location.reload();
+  });
   foldSettingsSections(container);
   container.querySelectorAll("[data-unit]").forEach((btn) =>
     btn.addEventListener("click", async () => {

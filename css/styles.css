@@ -1368,3 +1368,5 @@ button:focus:not(:focus-visible) { outline: none; }
 .error-text { white-space: pre-wrap; word-break: break-word; font-size: 0.75rem; color: var(--muted); background: var(--bg); border-radius: 8px; padding: 0.5rem; max-height: 9rem; overflow: auto; }
 .error-bar { position: fixed; left: 0; right: 0; top: calc(var(--safe-top) + 3.4rem); z-index: 2500; margin: 0 auto; max-width: 460px; display: flex; align-items: center; gap: 0.6rem; background: #3a1210; border: 1px solid var(--down); color: var(--text); border-radius: 12px; padding: 0.5rem 0.8rem; font-size: 0.9rem; }
 .error-bar span { flex: 1; }
+a.secondary-btn { display: block; text-align: center; text-decoration: none; }
+.error-bar a.link-btn { text-decoration: underline; }
