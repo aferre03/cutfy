@@ -130,6 +130,10 @@ const FAQ_SECTIONS = [
         a: "Sí. Mantén pulsado un ejercicio en Hoy y te salen todas las opciones: series y reps solo hoy, editarlo en la rutina, cambiarlo, quitarlo hoy o eliminarlo. También puedes deslizarlo a la izquierda y se quita solo hoy (con ↩️ Recuperar vuelve). Con 🔄 lo cambias por una alternativa recomendada o buscas cualquier ejercicio, solo hoy o para siempre. Y dentro del ejercicio, en «Objetivo ✏️», cambias series y reps solo para hoy.",
       },
       {
+        q: "¿Qué es el «+1 por tus días»?",
+        a: "Con los días que entrenas a la semana, a algún músculo le faltarían series para llegar a lo recomendado, así que la app le suma alguna a un ejercicio (siempre el mismo mientras entrenes esos días). Tócalo para quitarlo en ese ejercicio (se lo pasa a otro del mismo músculo si lo hay) o en toda la rutina. Se vuelve a activar en el ⚙️ del ejercicio o en Rutina → Editar rutina → Programa.",
+      },
+      {
         q: "¿Qué son las series pendientes?",
         a: "Al pulsar Hemos terminado, lo que te ha quedado sin hacer ese día (por tiempo, por quitar un ejercicio o por hacer menos series) se guarda, y el próximo día que trabajes esos músculos (en 7 días) te pregunto una sola vez si lo sumas. Cuenta solo lo que te tocaba de tu rutina ese día: si aceptas sumar series pendientes y luego no las haces, se pierden (no se vuelven a arrastrar). Si te equivocas al contestar, sale «Deshacer» justo debajo.",
       },

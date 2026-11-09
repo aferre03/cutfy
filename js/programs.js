@@ -629,6 +629,8 @@ function balanceWeeklySets(days, t) {
         const info = getExerciseInfo(ex.name);
         if (!info || !info.primary.some((m) => VOLUME_GROUP_OF[m] === worst)) continue;
         if (setsOf(ex) >= MAX_SETS_PER_EXERCISE) continue;
+        // Ejercicios en los que has quitado el "+1 por tus dias".
+        if ((t.noBoost || []).includes(ex.id)) continue;
         const sameEverywhere = days.every((d) => !d.exercises.includes(ex) || sessionSets(d) < MAX_SETS_PER_SESSION);
         if (!sameEverywhere) continue;
         if (!best || setsOf(ex) < setsOf(best)) best = ex;

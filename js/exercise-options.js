@@ -64,10 +64,12 @@ function bindMachineSettingsBox(container, exercise) {
   });
 }
 
-function openMachineConfigSheet(exercise, onSaved) {
+async function openMachineConfigSheet(exercise, onSaved) {
   const active = new Set(exercise.machineFields || []);
   const assumed = Boolean(baseInfo(exercise.name));
   const plateLoaded = typeof exercise.plateLoaded === "boolean" ? exercise.plateLoaded : assumed;
+  const settingsNow = await DB.get("settings", "main");
+  const allowBoost = !(settingsNow.training.noBoost || []).includes(exercise.id);
 
   const overlay = openSheetOverlay(`
     <div class="sheet">
@@ -90,6 +92,11 @@ function openMachineConfigSheet(exercise, onSaved) {
         Se carga con discos a los dos lados
       </label>
       <p class="hint">Si está marcado, al poner el peso te dice qué discos van en cada lado.</p>
+      <div class="field-label">Series</div>
+      <label class="check-row">
+        <input type="checkbox" id="allow-boost" ${allowBoost ? "checked" : ""} />
+        Sumar series extra si con tus días te falta volumen («+1 por tus días»)
+      </label>
       <button class="primary-btn" id="machine-save">Guardar</button>
       <button class="secondary-btn" id="machine-cancel">Cancelar</button>
     </div>
@@ -109,6 +116,12 @@ function openMachineConfigSheet(exercise, onSaved) {
     // Solo se guarda si cambia lo que asume la app.
     if (checked === assumed) delete exercise.plateLoaded;
     else exercise.plateLoaded = checked;
+    const s = await DB.get("settings", "main");
+    const off = new Set(s.training.noBoost || []);
+    if (overlay.querySelector("#allow-boost").checked) off.delete(exercise.id);
+    else off.add(exercise.id);
+    s.training.noBoost = [...off];
+    await DB.put("settings", s);
     await DB.put("exercises", exercise);
     overlay.remove();
     onSaved();

@@ -453,7 +453,7 @@ async function renderWorkoutView(container) {
       if (custom) tags.push(`<span class="swap-tag">✏️ solo hoy</span>`);
       if (exercises.find((x) => x.id === it.id)?.onlyDate) tags.push(`<span class="swap-tag">➕ solo hoy</span>`);
       const ss = supersetPartner(exercises.find((x) => x.id === it.id), exercises);
-      if (it.boost && !trimmed && !custom) tags.push(`<span class="boost-tag" title="Series añadidas para llegar al volumen semanal con tus días">+${it.boost} por tus días</span>`);
+      if (it.boost && !trimmed && !custom) tags.push(`<button class="boost-tag boost-btn" data-boost-id="${it.id}" aria-label="+${it.boost} serie por tus días: qué es">+${it.boost} por tus días</button>`);
       if (carry) tags.push(`<span class="boost-tag">+${carry} pendiente${carry === 1 ? "" : "s"}</span>`);
       if (trimmed && sets < it.sets) tags.push(`<span class="swap-tag">⏱️ ${it.sets} → ${sets - carry}</span>`);
       return `
@@ -568,6 +568,7 @@ async function renderWorkoutView(container) {
     });
   });
   document.getElementById("add-exercise-today")?.addEventListener("click", () => openAddExerciseSheet(plan.dayId, rerender));
+  bindBoostTags(container, rerender);
   document.getElementById("joint-cant")?.addEventListener("click", async () => {
     if (!confirm("¿No puedes ir hoy? Se avisa al grupo y vuelves a tu rutina normal.")) return;
     await cancelJointToday();
@@ -748,6 +749,45 @@ function openTodayObjectiveSheet(rawExercise, exercise, hasCustom, onSaved) {
 /** "8-12" o "10" si el minimo y el maximo son iguales. */
 function repsText(low, high) {
   return low === high ? `${low}` : `${low}-${high}`;
+}
+
+// --- "+1 por tus dias": que es y como quitarlo ---
+function bindBoostTags(container, onChanged) {
+  container.querySelectorAll("[data-boost-id]").forEach((b) =>
+    b.addEventListener("click", (e) => {
+      e.stopPropagation(); // que no abra el ejercicio
+      openBoostSheet(Number(b.dataset.boostId), b.textContent.trim(), onChanged);
+    })
+  );
+}
+
+async function openBoostSheet(exerciseId, tag, onChanged) {
+  const ex = await DB.get("exercises", exerciseId);
+  const settings = await DB.get("settings", "main");
+  const groups = primaryGroupsOf(ex.name).join(", ") || "este músculo";
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">${escapeHtml(tag)}</div>
+      <p>Con los <strong>${settings.training.daysPerWeek} días</strong> que entrenas a la semana, ${escapeHtml(groups)} se quedaba corto de las series que se recomiendan por semana. Por eso la app suma series a <strong>${escapeHtml(ex.name)}</strong>, todas las semanas mientras entrenes esos días.</p>
+      <p class="hint">No es obligatorio: si prefieres hacer tus series de siempre, quítalo.</p>
+      <div class="sheet-options">
+        <button class="secondary-btn burger-item" data-boost-off="one">Quitarlo en este ejercicio<span class="hint burger-sub">Si hay otro ejercicio de ${escapeHtml(groups)}, se lo pasa a ese; si no, se queda sin él</span></button>
+        <button class="secondary-btn burger-item" data-boost-off="all">Quitar el ajuste en toda la rutina<span class="hint burger-sub">Haces tus series tal cual, sin series extra por tus días</span></button>
+      </div>
+      <p class="hint">Se vuelve a activar en el ⚙️ del ejercicio o en Rutina → Editar rutina → Programa.</p>
+      <button class="secondary-btn" id="boost-close">Dejarlo</button>
+    </div>`);
+  overlay.querySelector("#boost-close").addEventListener("click", () => overlay.remove());
+  overlay.querySelectorAll("[data-boost-off]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const s = await DB.get("settings", "main");
+      if (b.dataset.boostOff === "all") s.training.autoVolume = false;
+      else s.training.noBoost = [...new Set([...(s.training.noBoost || []), exerciseId])];
+      await DB.put("settings", s);
+      overlay.remove();
+      onChanged();
+    })
+  );
 }
 
 // --- Con quien entrenas ---
@@ -1298,7 +1338,7 @@ async function renderLogSetScreen(container, exerciseId) {
         }
         <div class="exercise-meta">
           <button class="link-btn objective-btn" id="edit-objective-btn" title="Cambiar series, reps y descanso">Objetivo: ${exercise.plannedSets}×${repsText(exercise.repsLow, exercise.repsHigh)} ✏️</button>${
-            custom ? ` <span class="swap-tag">solo hoy</span>` : boostExtra ? ` <span class="boost-tag">+${boostExtra} por tus días</span>` : ""
+            custom ? ` <span class="swap-tag">solo hoy</span>` : boostExtra ? ` <button class="boost-tag boost-btn" data-boost-id="${exerciseId}" aria-label="+${boostExtra} serie por tus días: qué es">+${boostExtra} por tus días</button>` : ""
           }${
       exercise.note ? " · " + escapeHtml(exercise.note) : ""
     }
@@ -1376,6 +1416,7 @@ async function renderLogSetScreen(container, exerciseId) {
       openTodayObjectiveSheet(rawExercise, exercise, Boolean(custom), () => renderLogSetScreen(container, exerciseId))
     );
 
+    bindBoostTags(container, () => renderLogSetScreen(container, exerciseId));
     document.getElementById("machine-gear-btn").addEventListener("click", () => {
       openMachineConfigSheet(rawExercise, () => renderLogSetScreen(container, exerciseId));
     });
