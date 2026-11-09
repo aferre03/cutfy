@@ -1388,3 +1388,10 @@ a.secondary-btn { display: block; text-align: center; text-decoration: none; }
 .gcal-legend { font-size: 0.78rem; }
 .joint-banner { background: rgba(var(--done-rgb), 0.1); border: 1px solid var(--done); border-radius: 12px; padding: 0.6rem 0.8rem; margin: 0 0 0.7rem; display: flex; flex-direction: column; gap: 0.2rem; }
 .joint-title { font-weight: 700; font-size: 0.95rem; }
+.gcal-range .choice-chip { flex: 1 1 0; padding-left: 0; padding-right: 0; }
+.gcal-wds { margin-bottom: 0.15rem; }
+.gcal-wds span { text-align: center; font-size: 0.7rem; font-weight: 700; color: var(--muted); }
+.gcal-day { min-height: 46px; }
+.gcal-day.past { opacity: 0.35; cursor: default; justify-content: center; }
+.gcal-day.today .gcal-num { text-decoration: underline; text-underline-offset: 3px; }
+.joint-cant { align-self: flex-start; min-height: 36px; font-size: 0.88rem; padding: 0; }

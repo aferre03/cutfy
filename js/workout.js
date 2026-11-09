@@ -568,6 +568,11 @@ async function renderWorkoutView(container) {
     });
   });
   document.getElementById("add-exercise-today")?.addEventListener("click", () => openAddExerciseSheet(plan.dayId, rerender));
+  document.getElementById("joint-cant")?.addEventListener("click", async () => {
+    if (!confirm("¿No puedes ir hoy? Se avisa al grupo y vuelves a tu rutina normal.")) return;
+    await cancelJointToday();
+    rerender();
+  });
   container.querySelectorAll("[data-unskip]").forEach((btn) =>
     btn.addEventListener("click", async (e) => {
       e.stopPropagation();

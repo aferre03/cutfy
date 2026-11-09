@@ -687,8 +687,27 @@ async function handleApi(request, env, path, ctx) {
         }
         return json(await groupDetail(db, group, user.id));
       }
+      // POST /api/groups/:id/sessions/:sid/move {date} -> mover a otro dia
+      // (percances): se queda solo quien la mueve y los demas vuelven a confirmar.
+      if (parts[3] === "sessions" && parts[4] && parts[5] === "move" && method === "POST") {
+        const body = await readJson(request);
+        const date = String(body.date || "");
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpError(400, "Fecha no válida");
+        const s = await db.prepare("SELECT * FROM train_sessions WHERE id = ? AND group_id = ?").bind(parts[4], gid).first();
+        if (!s) throw new HttpError(404, "Sesión no encontrada");
+        if (s.date !== date) {
+          const taken = await db.prepare("SELECT 1 FROM train_sessions WHERE group_id = ? AND date = ?").bind(gid, date).first();
+          if (taken) throw new HttpError(400, "Ese día ya hay otra sesión");
+          const old = JSON.parse(s.responses);
+          const responses = { [user.id]: { ...(old[user.id] || cleanResponse({})), answer: "yes", at: Date.now() } };
+          await db.prepare("UPDATE train_sessions SET date = ?, responses = ? WHERE id = ?").bind(date, JSON.stringify(responses), s.id).run();
+          const others = Object.keys(old).filter((id) => id !== user.id);
+          later(notifyUsers(db, others, `📅 ${me.nickname} ha movido la sesión`, `Del ${s.date} al ${date} · ${group.name}. Entra para confirmar si vas.`, "./"));
+        }
+        return json(await groupDetail(db, group, user.id));
+      }
       // POST /api/groups/:id/sessions/:sid {answer, dayId?, dayLabel?, mode?} -> responder
-      if (parts[3] === "sessions" && parts[4] && method === "POST") {
+      if (parts[3] === "sessions" && parts[4] && parts.length === 5 && method === "POST") {
         const body = await readJson(request);
         const s = await db.prepare("SELECT * FROM train_sessions WHERE id = ? AND group_id = ?").bind(parts[4], gid).first();
         if (!s) throw new HttpError(404, "Sesión no encontrada");
@@ -696,9 +715,10 @@ async function handleApi(request, env, path, ctx) {
         responses[user.id] = cleanResponse(body);
         const mode = JOINT_MODES.includes(body.mode) ? body.mode : s.mode;
         await db.prepare("UPDATE train_sessions SET responses = ?, mode = ? WHERE id = ?").bind(JSON.stringify(responses), mode, s.id).run();
-        if (s.created_by !== user.id) {
-          later(notifyUsers(db, [s.created_by], `👥 ${me.nickname} ${responses[user.id].answer === "yes" ? "se apunta" : "no puede"}`, `Sesión del ${s.date} · ${group.name}`, "./"));
-        }
+        // Avisa a los que van (si alguien se borra por un percance, lo saben).
+        const others = Object.entries(responses).filter(([id, r]) => id !== user.id && r.answer === "yes").map(([id]) => id);
+        const notify = [...new Set([...others, s.created_by].filter((id) => id !== user.id))];
+        later(notifyUsers(db, notify, `👥 ${me.nickname} ${responses[user.id].answer === "yes" ? "se apunta" : "no puede ir"}`, `Sesión del ${s.date} · ${group.name}`, "./"));
         return json(await groupDetail(db, group, user.id));
       }
       // DELETE /api/groups/:id/sessions/:sid -> cancelar (quien la propuso)

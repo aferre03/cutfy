@@ -20,7 +20,13 @@ const JOINT_MODE_INFO = {
   middle: { icon: "🔀", label: "A mitad", hint: "Cada uno empieza con lo suyo y os juntáis en medio" },
   end: { icon: "🎯", label: "Terminar juntos", hint: "Cada uno a lo suyo y lo compartido al final" },
 };
-const CALENDAR_DAYS = 21;
+// Cuanto calendario ver (se recuerda en el movil): de 1 semana a 1 mes.
+const CAL_RANGES = [
+  { weeks: 1, label: "1 sem" },
+  { weeks: 2, label: "2 sem" },
+  { weeks: 3, label: "3 sem" },
+  { weeks: 5, label: "1 mes" },
+];
 
 function weekdayOf(iso) {
   return (new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7;
@@ -195,17 +201,20 @@ async function renderGroupDetail(container) {
   await cacheJointToday([data]);
   const me = data.members.find((m) => m.id === data.me);
   const today = todayISO();
-  const dates = Array.from({ length: CALENDAR_DAYS }, (_, i) => addDaysISO(today, i));
+  const settings = await DB.get("settings", "main");
+  const weeks = CAL_RANGES.some((r) => r.weeks === settings.groupCalWeeks) ? settings.groupCalWeeks : 3;
+  const start = weekStartISO(today);
+  const dates = Array.from({ length: weeks * 7 }, (_, i) => addDaysISO(start, i));
   const sessionsByDate = new Map(data.sessions.map((s) => [s.date, s]));
   const cell = (iso) => {
+    if (iso < today) return `<span class="gcal-day past" aria-hidden="true"><span class="gcal-num">${new Date(`${iso}T00:00:00Z`).getUTCDate()}</span></span>`;
     const who = data.members.filter((m) => isAvailable(m, iso));
     const meIn = isAvailable(me, iso);
     const common = meIn && who.length >= 2;
     const s = sessionsByDate.get(iso);
     const yes = s ? Object.values(s.responses).filter((r) => r.answer === "yes").length : 0;
     const d = new Date(`${iso}T00:00:00Z`);
-    return `<button class="gcal-day ${common ? "common" : ""} ${meIn ? "me" : ""} ${s ? "has-session" : ""}" data-date="${iso}" aria-label="${WEEKDAY_NAMES[weekdayOf(iso)]} ${d.getUTCDate()}: ${who.length} pueden${s ? `, sesión conjunta (${yes} van)` : ""}">
-      <span class="gcal-wd">${WEEKDAYS[weekdayOf(iso)]}</span>
+    return `<button class="gcal-day ${common ? "common" : ""} ${meIn ? "me" : ""} ${s ? "has-session" : ""} ${iso === today ? "today" : ""}" data-date="${iso}" aria-label="${WEEKDAY_NAMES[weekdayOf(iso)]} ${d.getUTCDate()}: ${who.length} pueden${s ? `, sesión conjunta (${yes} van)` : ""}">
       <span class="gcal-num">${d.getUTCDate()}</span>
       <span class="gcal-mark">${s ? (yes >= 2 ? "🤝" : "❓") : common ? `${who.length}👥` : ""}</span>
     </button>`;
@@ -224,7 +233,13 @@ async function renderGroupDetail(container) {
         ${WEEKDAYS.map((w, i) => `<button class="choice-chip ${(me.availability?.weekly || []).includes(i) ? "active" : ""}" data-weekday="${i}" aria-pressed="${(me.availability?.weekly || []).includes(i)}" aria-label="${WEEKDAY_NAMES[i]}">${w}</button>`).join("")}
       </div>
 
-      <div class="field-label">Próximas 3 semanas <span class="hint">· toca un día para cambiarlo o quedar</span></div>
+      <div class="gcal-head">
+        <span class="field-label">Calendario <span class="hint">· toca un día para cambiarlo o quedar</span></span>
+      </div>
+      <div class="choice-row gcal-range" role="group" aria-label="Cuánto ver">
+        ${CAL_RANGES.map((r) => `<button class="choice-chip ${r.weeks === weeks ? "active" : ""}" data-weeks="${r.weeks}" aria-pressed="${r.weeks === weeks}">${r.label}</button>`).join("")}
+      </div>
+      <div class="gcal gcal-wds" aria-hidden="true">${WEEKDAYS.map((w) => `<span>${w}</span>`).join("")}</div>
       <div class="gcal">${dates.map(cell).join("")}</div>
       <p class="hint gcal-legend">Resaltado: coincidís · 🤝 sesión juntos · ❓ propuesta</p>
     </div>`;
@@ -244,6 +259,14 @@ async function renderGroupDetail(container) {
     })
   );
   container.querySelectorAll("[data-date]").forEach((b) => b.addEventListener("click", () => openGroupDay(container, data, b.dataset.date)));
+  container.querySelectorAll("[data-weeks]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const s = await DB.get("settings", "main");
+      s.groupCalWeeks = Number(b.dataset.weeks);
+      await DB.put("settings", s);
+      renderGroupDetail(container);
+    })
+  );
 }
 
 async function saveMyAvailability(availability) {
@@ -312,6 +335,7 @@ function openGroupDay(container, data, iso) {
              ${session && myResp?.answer !== "no" ? `<button class="secondary-btn" id="gday-no">❌ Esta vez no</button>` : ""}`
           : ""
       }
+      ${session && myResp?.answer === "yes" ? `<button class="secondary-btn" id="gday-move">📅 Mover a otro día</button>` : ""}
       ${session && session.createdBy === data.me ? `<button class="secondary-btn" id="gday-cancel">Cancelar la sesión</button>` : ""}
       <button class="secondary-btn" id="gday-close">Cerrar</button>`;
     el.querySelector("#gday-close").addEventListener("click", () => overlay.remove());
@@ -323,6 +347,10 @@ function openGroupDay(container, data, iso) {
         if (want === (me.availability?.weekly || []).includes(weekdayOf(iso))) delete exceptions[iso];
         else exceptions[iso] = want;
         await saveMyAvailability({ ...me.availability, exceptions });
+        // Percance: si ibas a la sesion de ese dia, se avisa de que no vas.
+        if (!want && session && myResp?.answer === "yes") {
+          groupState.data = await api(`groups/${groupState.openId}/sessions/${session.id}`, { method: "POST", body: { answer: "no" } });
+        }
         overlay.remove();
         renderGroupDetail(container);
       })
@@ -347,6 +375,10 @@ function openGroupDay(container, data, iso) {
       overlay.remove();
       renderGroupDetail(container);
     });
+    el.querySelector("#gday-move")?.addEventListener("click", () => {
+      overlay.remove();
+      openMoveSession(container, data, session);
+    });
     el.querySelector("#gday-cancel")?.addEventListener("click", async () => {
       if (!confirm("¿Cancelar la sesión conjunta de ese día?")) return;
       groupState.data = await api(`groups/${groupState.openId}/sessions/${session.id}`, { method: "DELETE" });
@@ -355,6 +387,45 @@ function openGroupDay(container, data, iso) {
     });
   }
   paint();
+}
+
+/** Mover una sesion: los dias que coincidis (y sin otra sesion) en el proximo mes. */
+function openMoveSession(container, data, session) {
+  const me = data.members.find((m) => m.id === data.me);
+  const today = todayISO();
+  const going = data.members.filter((m) => session.responses[m.id]?.answer === "yes" && m.id !== data.me);
+  const taken = new Set(data.sessions.map((s) => s.date));
+  const options = Array.from({ length: 35 }, (_, i) => addDaysISO(today, i)).filter(
+    (iso) => iso !== session.date && !taken.has(iso) && isAvailable(me, iso)
+  );
+  const label = (iso) => {
+    const d = new Date(`${iso}T00:00:00Z`);
+    const all = going.every((m) => isAvailable(m, iso));
+    return `<button class="secondary-btn burger-item" data-move="${iso}">${WEEKDAY_NAMES[weekdayOf(iso)]} ${d.getUTCDate()}${
+      all ? `<span class="hint burger-sub">✅ Pueden todos los que iban</span>` : `<span class="hint burger-sub">No todos pueden: tendrán que confirmar</span>`
+    }</button>`;
+  };
+  const best = options.filter((iso) => going.every((m) => isAvailable(m, iso)));
+  const rest = options.filter((iso) => !best.includes(iso));
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">📅 Mover la sesión</div>
+      <p class="hint">A los demás les llega un aviso para que vuelvan a confirmar.</p>
+      <div class="sheet-options">${[...best, ...rest].slice(0, 12).map(label).join("") || `<p class="hint">No hay otros días en que puedas en el próximo mes.</p>`}</div>
+      <button class="secondary-btn" id="move-close">Cerrar</button>
+    </div>`);
+  overlay.querySelector("#move-close").addEventListener("click", () => overlay.remove());
+  overlay.querySelectorAll("[data-move]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      try {
+        groupState.data = await api(`groups/${groupState.openId}/sessions/${session.id}/move`, { method: "POST", body: { date: b.dataset.move } });
+        overlay.remove();
+        renderGroupDetail(container);
+      } catch (e) {
+        alert(e.message);
+      }
+    })
+  );
 }
 
 function openGroupMenu(container, data) {
@@ -395,7 +466,7 @@ async function cacheJointToday(details) {
       .filter((m) => m.id !== data.me && s.responses[m.id]?.answer === "yes")
       .map((m) => ({ nickname: m.nickname, day: m.routine.days?.find((x) => x.id === s.responses[m.id].dayId) || null }));
     if (!partners.length) continue;
-    found = { date: today, groupId: data.group.id, groupName: data.group.name, mode: s.mode, dayId: mine.dayId, partners };
+    found = { date: today, groupId: data.group.id, groupName: data.group.name, sessionId: s.id, mode: s.mode, dayId: mine.dayId, partners };
     break;
   }
   const settings = await DB.get("settings", "main");
@@ -462,7 +533,28 @@ function jointBannerHtml(joint, exercises) {
       <div class="joint-title">👥 Hoy con ${joint.partners.map((p) => escapeHtml(p.nickname)).join(" y ")} · ${info.icon} ${info.label}</div>
       ${shared.length ? `<div class="hint">🤝 Juntos: ${shared.map((e) => escapeHtml(e.name)).join(", ")}</div>` : `<div class="hint">Hoy no compartís músculos: cada uno a lo suyo.</div>`}
       ${arrive ? `<div class="hint">⏰ ${arrive}</div>` : ""}
+      <button class="link-btn joint-cant" id="joint-cant">No puedo ir hoy</button>
     </div>`;
+}
+
+/** Percance el mismo dia: te borras de la sesion (se avisa a los demas) y
+ * vuelves a tu rutina normal de hoy. */
+async function cancelJointToday() {
+  const settings = await DB.get("settings", "main");
+  const joint = jointTodayOf(settings);
+  if (!joint) return;
+  try {
+    if (joint.sessionId) await api(`groups/${joint.groupId}/sessions/${joint.sessionId}`, { method: "POST", body: { answer: "no" } });
+  } catch (e) {
+    alert(`${e.message}\n\nNo se ha podido avisar al grupo; inténtalo con conexión.`);
+    return;
+  }
+  const fresh = await DB.get("settings", "main");
+  if (fresh.suggestedDayOverride === joint.dayId) fresh.suggestedDayOverride = null;
+  const s = todaySession(fresh);
+  if (s && s.partner === joint.partners.map((p) => p.nickname).join(" y ")) delete s.partner;
+  fresh.jointToday = null;
+  await DB.put("settings", fresh);
 }
 
 /** Ordena los ejercicios de hoy segun el modo de la sesion conjunta. */
@@ -476,3 +568,4 @@ window.refreshJointToday = refreshJointToday;
 window.jointTodayOf = jointTodayOf;
 window.jointBannerHtml = jointBannerHtml;
 window.jointSortExercises = jointSortExercises;
+window.cancelJointToday = cancelJointToday;
