@@ -67,7 +67,7 @@ function sectionOf(viewId) {
 // grande = rediseno; mediano = algo nuevo; pequeno = arreglos. Tiene que
 // coincidir con CACHE_NAME en service-worker.js (se cambian los dos en cada
 // publicacion, para que los moviles descarguen la version nueva).
-const APP_VERSION = "v5.1.2";
+const APP_VERSION = "v5.1.3";
 
 const appState = { view: "home", lastView: {} };
 
@@ -134,7 +134,11 @@ async function switchToView(viewId) {
   leagueState.openId = null;
   groupState.openId = null;
   renderNav();
-  document.getElementById("view-container").scrollTop = 0;
+  const container = document.getElementById("view-container");
+  container.scrollTop = 0;
+  // Al tocar una pestana la pantalla vieja se va al momento (si la nueva
+  // tarda, se ve un indicador suave en vez de la anterior "congelada").
+  container.innerHTML = `<div class="view-loading" aria-busy="true" aria-label="Cargando"></div>`;
   await renderView();
 }
 
@@ -194,8 +198,12 @@ async function renderView() {
   const container = document.getElementById("view-container");
   const render = VIEW_RENDERERS[appState.view];
   if (!render) return;
+  const view = appState.view;
   try {
     await render(container);
+    // Si mientras se pintaba se ha cambiado a otra pestana, se pinta esa
+    // (que no se quede la pantalla vieja encima de la nueva).
+    if (appState.view !== view) return renderView();
   } catch (e) {
     // Una pantalla que falla no deja la app en negro: se ve el error, se
     // puede reintentar y copiar para mandarlo.

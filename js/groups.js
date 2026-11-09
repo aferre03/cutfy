@@ -97,15 +97,23 @@ function minutesOf(exs) {
 async function renderGroupsView(container) {
   if (groupState.openId) return renderGroupDetail(container);
   const profile = await getLeagueProfile();
-  let groups = [];
+  if (!profile) return paintGroupsList(container, [], "");
+  // Lo ultimo que se vio, al instante; luego se actualiza con el servidor.
+  if (groupState.listCache) paintGroupsList(container, groupState.listCache, "");
+  let groups = groupState.listCache || [];
   let error = "";
-  if (profile) {
-    try {
-      groups = await api("groups");
-    } catch (e) {
-      error = e.message;
-    }
+  try {
+    groups = await api("groups");
+  } catch (e) {
+    error = groupState.listCache ? "" : e.message;
   }
+  const changed = JSON.stringify(groups) !== JSON.stringify(groupState.listCache);
+  groupState.listCache = groups;
+  if (changed || error || !container.querySelector("#group-create")) paintGroupsList(container, groups, error);
+}
+
+function paintGroupsList(container, groups, error) {
+  if (appState.view !== "groups" || groupState.openId) return;
   container.innerHTML = `
     <div class="groups-view">
       <h2 class="section-title">👥 Grupos de entreno</h2>

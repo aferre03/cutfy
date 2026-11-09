@@ -89,10 +89,28 @@ function reqToPromise(req) {
   });
 }
 
+// Las series se leen enteras muchas veces al pintar una pantalla (Inicio,
+// Hoy, graficas...): se guardan en memoria tras leerlas y se vuelven a leer
+// solo cuando se escribe algo en ese almacen. Cada llamada recibe su propia
+// copia, para que nadie modifique sin querer lo guardado.
+const READ_CACHED = new Set(["sets", "exercises", "sessions"]);
+const readCache = new Map();
+const copyOf = (v) => (typeof structuredClone === "function" ? structuredClone(v) : JSON.parse(JSON.stringify(v)));
+function invalidateRead(store) {
+  readCache.delete(store);
+}
+
 const DB = {
   async getAll(store) {
+    if (READ_CACHED.has(store) && readCache.has(store)) return copyOf(await readCache.get(store));
     const db = await getDB();
-    return reqToPromise(db.transaction(store).objectStore(store).getAll());
+    const read = reqToPromise(db.transaction(store).objectStore(store).getAll());
+    if (READ_CACHED.has(store)) {
+      readCache.set(store, read);
+      read.catch(() => invalidateRead(store));
+      return copyOf(await read);
+    }
+    return read;
   },
 
   async get(store, key) {
@@ -101,6 +119,7 @@ const DB = {
   },
 
   async put(store, value) {
+    invalidateRead(store);
     const db = await getDB();
     return reqToPromise(
       db.transaction(store, "readwrite").objectStore(store).put(value)
@@ -108,6 +127,7 @@ const DB = {
   },
 
   async add(store, value) {
+    invalidateRead(store);
     const db = await getDB();
     return reqToPromise(
       db.transaction(store, "readwrite").objectStore(store).add(value)
@@ -115,6 +135,7 @@ const DB = {
   },
 
   async delete(store, key) {
+    invalidateRead(store);
     const db = await getDB();
     return reqToPromise(
       db.transaction(store, "readwrite").objectStore(store).delete(key)
@@ -141,6 +162,7 @@ const DB = {
   /** Sustituye todos los datos por los de una copia, en una sola transaccion:
    * si algo falla a medias no se queda nada a medio importar. */
   async replaceAll(data) {
+    readCache.clear();
     const db = await getDB();
     const stores = Array.from(db.objectStoreNames);
     const tx = db.transaction(stores, "readwrite");
