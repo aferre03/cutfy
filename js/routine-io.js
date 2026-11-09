@@ -168,8 +168,61 @@ async function routineToText() {
   return `// Rutina de Cutfy (${programLabel(t)}). Para usarla: Rutina → Importar.\n\n${blocks.join("\n\n")}\n`;
 }
 
+// ---- Rutinas guardadas (⭐): textos con nombre en settings.savedRoutines ----
+const SAVED_ROUTINES_MAX = 30;
+
+async function getSavedRoutines() {
+  const s = await DB.get("settings", "main");
+  return Array.isArray(s.savedRoutines) ? s.savedRoutines : [];
+}
+
+/** Nombre por defecto: los nombres de sus dias ("Upper · Lower · ..."). */
+function defaultRoutineName(text) {
+  const days = parseRoutineText(text).days.map((d) => d.name.replace(/^[^:]*:\s*/, "") || d.name);
+  const name = days.join(" · ");
+  return (name.length > 40 ? `${name.slice(0, 39)}…` : name) || "Mi rutina";
+}
+
+/** Guarda una rutina (texto). Si ya hay una igual, solo le cambia el nombre. */
+async function saveRoutine(name, text) {
+  const s = await DB.get("settings", "main");
+  const list = Array.isArray(s.savedRoutines) ? s.savedRoutines : [];
+  const clean = String(text || "").trim();
+  if (!parseRoutineText(clean).days.length) return null;
+  const finalName = String(name || "").trim().slice(0, 40) || defaultRoutineName(clean);
+  const same = list.find((r) => r.text.trim() === clean);
+  if (same) same.name = finalName;
+  else list.unshift({ id: `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, name: finalName, text: clean, at: todayISO() });
+  s.savedRoutines = list.slice(0, SAVED_ROUTINES_MAX);
+  await DB.put("settings", s);
+  return same || s.savedRoutines[0];
+}
+
+async function deleteSavedRoutine(id) {
+  const s = await DB.get("settings", "main");
+  s.savedRoutines = (s.savedRoutines || []).filter((r) => r.id !== id);
+  await DB.put("settings", s);
+}
+
+async function renameSavedRoutine(id, name) {
+  const s = await DB.get("settings", "main");
+  const r = (s.savedRoutines || []).find((x) => x.id === id);
+  if (r && String(name || "").trim()) r.name = String(name).trim().slice(0, 40);
+  await DB.put("settings", s);
+}
+
 /** Sustituye la rutina propia por la importada y la pone como tu rutina. */
 async function applyImportedRoutine(parsed) {
+  // La rutina propia que se va a sustituir se guarda en ⭐ Guardadas (por si
+  // te arrepientes). Las de la app no hace falta: se recuperan en Programa.
+  const before = await DB.get("settings", "main");
+  if (before.training.mode === "custom" && getDays().some((d) => d.program === CUSTOM_PROGRAM)) {
+    const prevText = await routineToText();
+    if (parseRoutineText(prevText).days.length) {
+      const exists = (before.savedRoutines || []).some((r) => r.text.trim() === prevText.trim());
+      if (!exists) await saveRoutine(`Rutina anterior (${formatDateLabel(todayISO())})`, prevText);
+    }
+  }
   for (const old of getDays().filter((d) => d.program === CUSTOM_PROGRAM)) {
     for (const ex of await getDayExercises(old.id)) await DB.delete("exercises", ex.id);
     await DB.delete("days", old.id);
@@ -241,12 +294,19 @@ function openImportPreview(parsed, sourceText, onDone) {
         )
         .join("")}
       <button class="primary-btn" id="imp-use">Usar esta rutina en este móvil</button>
+      <button class="secondary-btn" id="imp-save">⭐ Guardarla para luego</button>
       <button class="secondary-btn" id="imp-code">📲 Pasarla a otro móvil (código)</button>
       <button class="secondary-btn" id="imp-back">Volver</button>
-      <p class="hint">Al usarla pasa a ser tu <strong>rutina propia</strong>. Tu historial no se toca y puedes volver a una rutina de la app en Editar rutina → Programa.</p>
+      <p class="hint">Al usarla pasa a ser tu <strong>rutina propia</strong>. Tu historial no se toca, la que tenías se guarda en ⭐ Guardadas y puedes volver a una rutina de la app en Editar rutina → Programa.</p>
     </div>
   `);
   overlay.querySelector("#imp-back").addEventListener("click", () => overlay.remove());
+  overlay.querySelector("#imp-save").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    await saveRoutine("", sourceText);
+    btn.textContent = "⭐ Guardada en Guardadas";
+  });
   overlay.querySelector("#imp-use").addEventListener("click", async (e) => {
     e.currentTarget.disabled = true;
     await applyImportedRoutine(parsed);
@@ -284,16 +344,50 @@ async function openRoutineIOSheet(onDone, { tab = "import" } = {}) {
   const sheet = overlay.querySelector("#rio-sheet");
   let current = tab;
   const exportText = await routineToText();
+  let saved = await getSavedRoutines();
+  const repaint = async () => {
+    saved = await getSavedRoutines();
+    paint();
+  };
+
+  function savedHtml() {
+    return `<p class="hint">Rutinas que te gustan, para cambiar de una a otra cuando quieras. Al usar una, la que tienes se guarda aquí también.</p>
+      <div class="field-row-inline">
+        <input type="text" id="rio-save-name" class="note-input" maxlength="40" placeholder="Nombre (opcional)" />
+        <button class="secondary-btn" id="rio-save-current">⭐ Guardar la mía</button>
+      </div>
+      ${
+        saved.length
+          ? `<ul class="saved-routines">${saved
+              .map((r) => {
+                const days = parseRoutineText(r.text).days.length;
+                return `<li class="saved-routine" data-saved="${r.id}">
+                  <div><strong>${escapeHtml(r.name)}</strong> <span class="hint">${days} ${days === 1 ? "día" : "días"} · ${formatDateLabel(r.at)}</span></div>
+                  <div class="field-row-inline">
+                    <button class="secondary-btn" data-saved-use="${r.id}">Usar</button>
+                    <button class="secondary-btn" data-saved-share="${r.id}" aria-label="Compartir ${escapeHtml(r.name)}">📤</button>
+                    <button class="secondary-btn" data-saved-rename="${r.id}" aria-label="Renombrar ${escapeHtml(r.name)}">✏️</button>
+                    <button class="secondary-btn" data-saved-del="${r.id}" aria-label="Borrar ${escapeHtml(r.name)}">🗑️</button>
+                  </div>
+                </li>`;
+              })
+              .join("")}</ul>`
+          : `<p class="hint">Aún no tienes ninguna guardada.</p>`
+      }`;
+  }
 
   function paint() {
     sheet.innerHTML = `
-      <div class="sheet-title">📋 Importar o compartir rutina</div>
+      <div class="sheet-title">📋 Tus rutinas</div>
       <div class="choice-row">
         <button class="choice-chip ${current === "import" ? "active" : ""}" data-rio="import">📥 Importar</button>
-        <button class="choice-chip ${current === "export" ? "active" : ""}" data-rio="export">📤 Compartir la mía</button>
+        <button class="choice-chip ${current === "saved" ? "active" : ""}" data-rio="saved">⭐ Guardadas${saved.length ? ` (${saved.length})` : ""}</button>
+        <button class="choice-chip ${current === "export" ? "active" : ""}" data-rio="export">📤 Compartir</button>
       </div>
       ${
-        current === "import"
+        current === "saved"
+          ? savedHtml()
+          : current === "import"
           ? `<p class="hint">Pega o escribe la rutina: el nombre de cada día en una línea y debajo sus ejercicios con <strong>series x reps</strong> (y el descanso si quieres). También vale copiar una tabla de Excel.</p>
              <textarea id="rio-text" class="note-input rio-text" rows="10" placeholder="${escapeHtml(ROUTINE_EXAMPLE)}"></textarea>
              <button class="primary-btn" id="rio-preview">Ver cómo queda</button>
@@ -332,7 +426,49 @@ async function openRoutineIOSheet(onDone, { tab = "import" } = {}) {
         onDone();
       });
     };
-    if (current === "import") {
+    if (current === "saved") {
+      const byId = (id) => saved.find((r) => r.id === id);
+      sheet.querySelector("#rio-save-current").addEventListener("click", async () => {
+        if (!(await saveRoutine(sheet.querySelector("#rio-save-name").value, exportText))) return alert("Tu rutina está vacía.");
+        repaint();
+      });
+      sheet.querySelectorAll("[data-saved-use]").forEach((b) =>
+        b.addEventListener("click", () => preview(byId(b.dataset.savedUse).text))
+      );
+      sheet.querySelectorAll("[data-saved-share]").forEach((b) =>
+        b.addEventListener("click", async () => {
+          const r = byId(b.dataset.savedShare);
+          if (navigator.share) {
+            try {
+              return await navigator.share({ title: r.name, text: r.text });
+            } catch (e) {
+              if (e.name === "AbortError") return;
+            }
+          }
+          try {
+            await navigator.clipboard.writeText(r.text);
+            alert("Copiada ✅");
+          } catch (e) {
+            prompt("Copia la rutina:", r.text);
+          }
+        })
+      );
+      sheet.querySelectorAll("[data-saved-rename]").forEach((b) =>
+        b.addEventListener("click", async () => {
+          const name = prompt("Nombre de la rutina:", byId(b.dataset.savedRename).name);
+          if (name === null) return;
+          await renameSavedRoutine(b.dataset.savedRename, name);
+          repaint();
+        })
+      );
+      sheet.querySelectorAll("[data-saved-del]").forEach((b) =>
+        b.addEventListener("click", async () => {
+          if (!confirm(`¿Borrar «${byId(b.dataset.savedDel).name}» de Guardadas? Tu rutina actual no cambia.`)) return;
+          await deleteSavedRoutine(b.dataset.savedDel);
+          repaint();
+        })
+      );
+    } else if (current === "import") {
       sheet.querySelector("#rio-preview").addEventListener("click", () => preview(sheet.querySelector("#rio-text").value));
       sheet.querySelector("#rio-example").addEventListener("click", () => (sheet.querySelector("#rio-text").value = ROUTINE_EXAMPLE));
       const fileInput = sheet.querySelector("#rio-file-input");
@@ -389,3 +525,7 @@ window.applyImportedRoutine = applyImportedRoutine;
 window.useCustomRoutine = useCustomRoutine;
 window.openRoutineIOSheet = openRoutineIOSheet;
 window.matchExerciseName = matchExerciseName;
+window.saveRoutine = saveRoutine;
+window.getSavedRoutines = getSavedRoutines;
+window.deleteSavedRoutine = deleteSavedRoutine;
+window.renameSavedRoutine = renameSavedRoutine;

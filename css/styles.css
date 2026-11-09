@@ -1172,6 +1172,10 @@ body {
 
 /* Importar / compartir rutina */
 .rio-text { min-height: 11rem; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.85rem; line-height: 1.4; resize: vertical; }
+.saved-routines { list-style: none; padding: 0; margin: 0.5rem 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.saved-routine { padding: 0.6rem 0.75rem; border: 1px solid var(--border, rgba(127,127,127,0.25)); border-radius: 12px; display: flex; flex-direction: column; gap: 0.4rem; }
+.saved-routine .field-row-inline .secondary-btn { flex: 0 0 auto; min-width: 44px; }
+.saved-routine [data-saved-use] { flex: 1 1 auto; }
 .import-day { margin: 0.6rem 0; }
 .import-day .tips-list { margin: 0.2rem 0; }
 .routine-code { font-size: 2.2rem; font-weight: 800; letter-spacing: 0.25em; text-align: center; margin: 0.8rem 0; font-variant-numeric: tabular-nums; }

@@ -107,11 +107,19 @@ const FAQ_SECTIONS = [
     items: [
       {
         q: "¿Puedo meter mi propia rutina o crearla desde cero?",
-        a: "Sí. En Rutina → 📋 Importar o compartir rutina puedes pegarla escrita así: el nombre de cada día en una línea y debajo sus ejercicios con series x reps (y el descanso si quieres), p. ej. «Press banca 4x6-8 3:00». También vale una tabla copiada de Excel o un archivo .txt. Para hacerla desde cero: Editar rutina → Programa → ✍️ La creo yo. Si la escribes en el ordenador, abre ahí cutfy.aferre2003.workers.dev, impórtala y pulsa «Pasarla a otro móvil»: te da un código de 24 h que metes en el móvil.",
+        a: "Sí. En Rutina → 📋 Importar, guardar o compartir puedes pegarla escrita así: el nombre de cada día en una línea y debajo sus ejercicios con series x reps (y el descanso si quieres), p. ej. «Press banca 4x6-8 3:00». También vale una tabla copiada de Excel o un archivo .txt. Para hacerla desde cero: Editar rutina → Programa → ✍️ La creo yo. Si la escribes en el ordenador, abre ahí cutfy.aferre2003.workers.dev, impórtala y pulsa «Pasarla a otro móvil»: te da un código de 24 h que metes en el móvil.",
       },
       {
         q: "¿Puedo pasarle mi rutina a un amigo?",
-        a: "Sí: Rutina → 📋 Importar o compartir → Compartir la mía. Se la mandas por WhatsApp como texto (o con un código de 24 h) y él la importa en su móvil.",
+        a: "Sí: Rutina → 📋 Importar, guardar o compartir → 📤 Compartir. Se la mandas por WhatsApp como texto (o con un código de 24 h) y él la importa en su móvil.",
+      },
+      {
+        q: "¿Puedo guardar varias rutinas y cambiar entre ellas?",
+        a: "Sí: Rutina → 📋 Importar, guardar o compartir → ⭐ Guardadas. «Guardar la mía» guarda la que tienes ahora, y al importar una puedes pulsar «Guardarla para luego». Con «Usar» cambias a esa cuando quieras. Cuando cambias de rutina, la que tenías se guarda sola en Guardadas, así que no pierdes ninguna. Tu historial y tus pesos no se tocan.",
+      },
+      {
+        q: "Si un día no voy, ¿qué pasa con ese entreno?",
+        a: "Con «📅 Por semanas» la app no va por día de la semana sino por orden: te propone el primer día de tu rutina que aún no has hecho esta semana. Si el lunes no vas, el martes te toca el del lunes y todo se corre uno. Si al final de la semana no te da tiempo a todos, el último se queda sin hacer y el lunes empiezas de nuevo por el primero. Si sabes que vas a faltar, en Entrenar → «😕 Voy a faltar un día» puedes quitar uno o juntar dos en uno exprés. Y siempre puedes elegir otro día a mano. Con «🔁 Ciclo seguido» no hay semanas: sigue por donde lo dejaste.",
       },
       {
         q: "¿Cómo cronometro el entreno?",

@@ -148,7 +148,7 @@ async function renderMyRoutineView(container) {
       <div class="program-summary-title">${programLabel(training)}</div>
       ${comebackActive(training) ? `<p class="hint">🔁 Modo vuelta hasta el ${formatDateLabel(training.comebackUntil)}.</p>` : ""}
       <button class="secondary-btn" id="go-edit-routine">🛠️ Editar rutina</button>
-      <button class="secondary-btn" id="go-routine-io">📋 Importar o compartir rutina</button>
+      <button class="secondary-btn" id="go-routine-io">📋 Importar, guardar o compartir</button>
     </div>
 
     <details class="fold" id="week-settings">
