@@ -234,7 +234,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: "¿Cómo quedo para entrenar con amigos?",
-        a: "En Amigos → Grupos crea un grupo y pasa el código. Cada uno marca los días de la semana que puede ir (y en el calendario, excepciones de días concretos). Los días que coincidís salen resaltados: toca uno para proponer una sesión juntos, elige cómo coincidir (toda la sesión, empezar juntos, a mitad o terminar juntos) y qué día de tu rutina haces. Nadie está obligado: cada uno dice si va. Ese día, Entrenar te pone ese día de tu rutina (el resto de la semana se recoloca sola), ordena tus ejercicios para que lo compartido caiga en el tramo elegido y te dice a qué hora llegar.",
+        a: "En Amigos → Grupos crea un grupo y pasa el código. Cada uno marca los días de la semana que puede ir (y en el calendario, excepciones de días concretos). Los días que coincidís salen resaltados: toca uno para proponer una sesión juntos, elige cómo coincidir (toda la sesión, empezar juntos, a mitad o terminar juntos) y qué día de tu rutina haces. Nadie está obligado: cada uno dice si va. Ese día, Entrenar te pone ese día de tu rutina (el resto de la semana se recoloca sola), ordena tus ejercicios para que lo compartido caiga en el tramo elegido y te dice a qué hora llegar. El calendario se ve de 1 semana a 1 mes. Si surge algo: marca «No puedo» ese día (te borra de la sesión y se avisa), 📅 mueve la sesión a otro día (los demás vuelven a confirmar) o, el mismo día, «No puedo ir hoy» en Entrenar.",
       },
       {
         q: "¿Cómo funciona la Liga?",
