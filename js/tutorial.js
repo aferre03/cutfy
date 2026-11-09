@@ -42,7 +42,7 @@ const TUTORIAL_STEPS = [
     view: "charts",
     title: "📈 Y además",
     body: `
-      <p>En <strong>Progreso</strong> ves tus gráficas y récords; en <strong>Comida</strong>, tus calorías; en <strong>Liga</strong>, compites con amigos.</p>
+      <p>En <strong>Progreso</strong> ves tus gráficas y récords; en <strong>Comida</strong>, tus calorías; en <strong>Amigos</strong>, quedas para entrenar juntos y compites en ligas.</p>
       <p>¿Dudas? <strong>⚙️ → Preguntas</strong>. ¡A entrenar! 💪</p>
     `,
   },

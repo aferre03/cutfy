@@ -21,6 +21,9 @@ const MAX_LEAGUE_EXERCISES = 12;
 const APP_URL = "https://cutfy.aferre2003.workers.dev";
 const NUDGES_PER_MINUTE = 10;
 const MAX_BACKUP_CHARS = 1900000; // una fila de D1 admite hasta ~2 MB
+const MAX_GROUP_MEMBERS = 12;
+const MAX_GROUPS_PER_USER = 20;
+const JOINT_MODES = ["all", "start", "middle", "end"];
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // sin 0/O/1/I para no confundir
 
 const SCHEMA = [
@@ -42,6 +45,13 @@ const SCHEMA = [
   // Copias de seguridad CIFRADAS en el movil: el servidor solo guarda un
   // bloque ilegible; la clave es el codigo de recuperacion, que no sale del movil.
   `CREATE TABLE IF NOT EXISTS backups (id TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at INTEGER NOT NULL)`,
+  // Grupos de entreno: calendario conjunto y sesiones juntos. Se guarda la
+  // disponibilidad (dias de la semana + excepciones) y un resumen de la
+  // rutina (dias, musculos y nombres de ejercicios; nada de pesos).
+  `CREATE TABLE IF NOT EXISTS train_groups (id TEXT PRIMARY KEY, name TEXT NOT NULL, code TEXT NOT NULL UNIQUE, owner_id TEXT NOT NULL, created_at INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS train_group_members (group_id TEXT NOT NULL, user_id TEXT NOT NULL, nickname TEXT NOT NULL, availability TEXT NOT NULL, routine TEXT NOT NULL, joined_at INTEGER NOT NULL, PRIMARY KEY (group_id, user_id))`,
+  `CREATE TABLE IF NOT EXISTS train_sessions (id TEXT PRIMARY KEY, group_id TEXT NOT NULL, date TEXT NOT NULL, mode TEXT NOT NULL, created_by TEXT NOT NULL, responses TEXT NOT NULL, created_at INTEGER NOT NULL, UNIQUE (group_id, date))`,
+  `CREATE INDEX IF NOT EXISTS idx_tgm_user ON train_group_members (user_id)`,
   `CREATE INDEX IF NOT EXISTS idx_push_subs_user ON push_subs (user_id)`,
   `CREATE INDEX IF NOT EXISTS idx_push_queue_user ON push_queue (user_id, id)`,
 ];
@@ -132,6 +142,78 @@ async function readJson(request) {
     return await request.json();
   } catch {
     throw new HttpError(400, "JSON no válido");
+  }
+}
+
+// --- Grupos de entreno ---
+function cleanAvailability(a) {
+  const weekly = Array.isArray(a?.weekly) ? [...new Set(a.weekly.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : [];
+  const exceptions = {};
+  for (const [date, v] of Object.entries(a?.exceptions || {}).slice(0, 120)) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) exceptions[date] = Boolean(v);
+  }
+  return { weekly, exceptions };
+}
+
+function cleanRoutine(r) {
+  const str = (v, n) => String(v ?? "").slice(0, n);
+  const days = (Array.isArray(r?.days) ? r.days : []).slice(0, 8).map((d) => ({
+    id: str(d.id, 40),
+    label: str(d.label, 40),
+    groups: (Array.isArray(d.groups) ? d.groups : []).slice(0, 20).map((g) => str(g, 30)),
+    exercises: (Array.isArray(d.exercises) ? d.exercises : []).slice(0, 15).map((e) => ({
+      name: str(e.name, 80),
+      sets: Math.min(10, Math.max(0, Math.round(Number(e.sets) || 0))),
+      rest: Math.min(600, Math.max(0, Math.round(Number(e.rest) || 0))),
+      groups: (Array.isArray(e.groups) ? e.groups : []).slice(0, 6).map((g) => str(g, 30)),
+    })),
+  }));
+  return { days };
+}
+
+function cleanResponse(r) {
+  const answer = r?.answer === "no" ? "no" : "yes";
+  return { answer, dayId: String(r?.dayId ?? "").slice(0, 40) || null, dayLabel: String(r?.dayLabel ?? "").slice(0, 40) || null, at: Date.now() };
+}
+
+async function requireGroupMember(db, groupId, userId) {
+  const group = await db.prepare("SELECT * FROM train_groups WHERE id = ?").bind(groupId).first();
+  if (!group) throw new HttpError(404, "Grupo no encontrado");
+  const me = await db.prepare("SELECT * FROM train_group_members WHERE group_id = ? AND user_id = ?").bind(groupId, userId).first();
+  if (!me) throw new HttpError(403, "No estás en este grupo");
+  return { group, me };
+}
+
+async function groupDetail(db, group, userId) {
+  const since = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const [members, sessions] = await Promise.all([
+    db.prepare("SELECT user_id, nickname, availability, routine, joined_at FROM train_group_members WHERE group_id = ? ORDER BY joined_at").bind(group.id).all(),
+    db.prepare("SELECT * FROM train_sessions WHERE group_id = ? AND date >= ? ORDER BY date").bind(group.id, since).all(),
+  ]);
+  return {
+    group: { id: group.id, name: group.name, code: group.code, isOwner: group.owner_id === userId },
+    me: userId,
+    members: members.results.map((m) => ({ id: m.user_id, nickname: m.nickname, availability: JSON.parse(m.availability), routine: JSON.parse(m.routine) })),
+    sessions: sessions.results.map((s) => ({ id: s.id, date: s.date, mode: s.mode, createdBy: s.created_by, responses: JSON.parse(s.responses) })),
+  };
+}
+
+/** Sale del grupo (si era el creador, pasa al mas antiguo; si no queda nadie, se borra). */
+async function leaveGroup(db, groupId, userId) {
+  await db.prepare("DELETE FROM train_group_members WHERE group_id = ? AND user_id = ?").bind(groupId, userId).run();
+  const next = await db.prepare("SELECT user_id FROM train_group_members WHERE group_id = ? ORDER BY joined_at LIMIT 1").bind(groupId).first();
+  if (!next) {
+    await db.batch([db.prepare("DELETE FROM train_sessions WHERE group_id = ?").bind(groupId), db.prepare("DELETE FROM train_groups WHERE id = ?").bind(groupId)]);
+    return;
+  }
+  await db.prepare("UPDATE train_groups SET owner_id = ? WHERE id = ? AND owner_id = ?").bind(next.user_id, groupId, userId).run();
+  // Sus respuestas en las sesiones dejan de contar.
+  for (const s of (await db.prepare("SELECT id, responses FROM train_sessions WHERE group_id = ?").bind(groupId).all()).results) {
+    const r = JSON.parse(s.responses);
+    if (r[userId]) {
+      delete r[userId];
+      await db.prepare("UPDATE train_sessions SET responses = ? WHERE id = ?").bind(JSON.stringify(r), s.id).run();
+    }
   }
 }
 
@@ -425,6 +507,9 @@ async function handleApi(request, env, path, ctx) {
   if (parts[1] === "profile" && parts.length === 2 && method === "DELETE") {
     const leagues = await db.prepare("SELECT l.* FROM leagues l JOIN members m ON m.league_id = l.id WHERE m.user_id = ?").bind(user.id).all();
     for (const l of leagues.results) await removeFromLeague(db, l, user.id);
+    for (const g of (await db.prepare("SELECT group_id FROM train_group_members WHERE user_id = ?").bind(user.id).all()).results) {
+      await leaveGroup(db, g.group_id, user.id);
+    }
     await db.batch([
       db.prepare("DELETE FROM nudges WHERE from_id = ? OR to_id = ?").bind(user.id, user.id),
       db.prepare("DELETE FROM stats WHERE user_id = ?").bind(user.id),
@@ -479,6 +564,10 @@ async function handleApi(request, env, path, ctx) {
 
   // GET /api/profile/export -> todo lo que hay de mi en el servidor
   if (parts[1] === "profile" && parts[2] === "export" && method === "GET") {
+    const groups = await db
+      .prepare("SELECT m.group_id, g.name AS group_name, m.nickname, m.availability, m.routine, m.joined_at FROM train_group_members m JOIN train_groups g ON g.id = m.group_id WHERE m.user_id = ?")
+      .bind(user.id)
+      .all();
     const [u, members, stats, messages, nudges] = await Promise.all([
       db.prepare("SELECT id, nickname, created_at FROM users WHERE id = ?").bind(user.id).first(),
       db.prepare("SELECT m.league_id, l.name AS league_name, m.nickname, m.joined_at FROM members m JOIN leagues l ON l.id = m.league_id WHERE m.user_id = ?").bind(user.id).all(),
@@ -493,7 +582,134 @@ async function handleApi(request, env, path, ctx) {
       stats: stats.results.map((s) => ({ ...s, data: JSON.parse(s.data) })),
       messages: messages.results,
       nudges: nudges.results,
+      groups: groups.results.map((g) => ({ ...g, availability: JSON.parse(g.availability), routine: JSON.parse(g.routine) })),
     });
+  }
+
+  // --- Grupos de entreno ---
+  if (parts[1] === "groups") {
+    // GET /api/groups -> mis grupos
+    if (parts.length === 2 && method === "GET") {
+      const rows = await db
+        .prepare(
+          `SELECT g.id, g.name, (SELECT COUNT(*) FROM train_group_members x WHERE x.group_id = g.id) AS members
+           FROM train_groups g JOIN train_group_members m ON m.group_id = g.id WHERE m.user_id = ? ORDER BY m.joined_at`
+        )
+        .bind(user.id)
+        .all();
+      return json(rows.results);
+    }
+    // POST /api/groups {name, nickname} -> crear
+    if (parts.length === 2 && method === "POST") {
+      const body = await readJson(request);
+      const mine = await db.prepare("SELECT COUNT(*) AS n FROM train_group_members WHERE user_id = ?").bind(user.id).first();
+      if (mine.n >= MAX_GROUPS_PER_USER) throw new HttpError(400, "Ya estás en demasiados grupos");
+      const id = randomId(8);
+      const code = randomCode(8);
+      const now = Date.now();
+      await db.batch([
+        db.prepare("INSERT INTO train_groups (id, name, code, owner_id, created_at) VALUES (?, ?, ?, ?, ?)").bind(id, cleanText(body.name, MAX_LEAGUE_NAME), code, user.id, now),
+        db.prepare("INSERT INTO train_group_members (group_id, user_id, nickname, availability, routine, joined_at) VALUES (?, ?, ?, ?, ?, ?)")
+          .bind(id, user.id, cleanText(body.nickname || user.nickname, 24), JSON.stringify(cleanAvailability(body.availability)), JSON.stringify(cleanRoutine(body.routine)), now),
+      ]);
+      return json(await groupDetail(db, { id, name: body.name, code, owner_id: user.id }, user.id));
+    }
+    // GET /api/groups/preview?code= -> nombre antes de unirse
+    if (parts[2] === "preview" && method === "GET") {
+      const code = String(new URL(request.url).searchParams.get("code") || "").toUpperCase();
+      const g = await db.prepare("SELECT id, name FROM train_groups WHERE code = ?").bind(code).first();
+      if (!g) throw new HttpError(404, "Código no válido");
+      const n = await db.prepare("SELECT COUNT(*) AS n FROM train_group_members WHERE group_id = ?").bind(g.id).first();
+      return json({ name: g.name, members: n.n });
+    }
+    // POST /api/groups/join {code, nickname, availability, routine}
+    if (parts[2] === "join" && method === "POST") {
+      const body = await readJson(request);
+      const g = await db.prepare("SELECT * FROM train_groups WHERE code = ?").bind(String(body.code || "").toUpperCase()).first();
+      if (!g) throw new HttpError(404, "Código no válido");
+      const n = await db.prepare("SELECT COUNT(*) AS n FROM train_group_members WHERE group_id = ?").bind(g.id).first();
+      const already = await db.prepare("SELECT 1 FROM train_group_members WHERE group_id = ? AND user_id = ?").bind(g.id, user.id).first();
+      if (!already) {
+        if (n.n >= MAX_GROUP_MEMBERS) throw new HttpError(400, "El grupo está lleno");
+        const nickname = cleanText(body.nickname || user.nickname, 24);
+        await db
+          .prepare("INSERT INTO train_group_members (group_id, user_id, nickname, availability, routine, joined_at) VALUES (?, ?, ?, ?, ?, ?)")
+          .bind(g.id, user.id, nickname, JSON.stringify(cleanAvailability(body.availability)), JSON.stringify(cleanRoutine(body.routine)), Date.now())
+          .run();
+        const others = (await db.prepare("SELECT user_id FROM train_group_members WHERE group_id = ? AND user_id != ?").bind(g.id, user.id).all()).results.map((r) => r.user_id);
+        later(notifyUsers(db, others, `👥 ${nickname} se ha unido a ${g.name}`, "Marca tu disponibilidad para entrenar juntos.", "./"));
+      }
+      return json(await groupDetail(db, g, user.id));
+    }
+    const gid = parts[2];
+    if (gid && parts.length >= 3) {
+      const { group, me } = await requireGroupMember(db, gid, user.id);
+      // GET /api/groups/:id
+      if (parts.length === 3 && method === "GET") return json(await groupDetail(db, group, user.id));
+      // PATCH /api/groups/:id/me {nickname?, availability?, routine?}
+      if (parts[3] === "me" && method === "PATCH") {
+        const body = await readJson(request);
+        await db
+          .prepare("UPDATE train_group_members SET nickname = ?, availability = ?, routine = ? WHERE group_id = ? AND user_id = ?")
+          .bind(
+            body.nickname !== undefined ? cleanText(body.nickname, 24) : me.nickname,
+            body.availability !== undefined ? JSON.stringify(cleanAvailability(body.availability)) : me.availability,
+            body.routine !== undefined ? JSON.stringify(cleanRoutine(body.routine)) : me.routine,
+            gid,
+            user.id
+          )
+          .run();
+        return json(await groupDetail(db, group, user.id));
+      }
+      // POST /api/groups/:id/leave
+      if (parts[3] === "leave" && method === "POST") {
+        await leaveGroup(db, gid, user.id);
+        return json({ ok: true });
+      }
+      // POST /api/groups/:id/sessions {date, mode, dayId, dayLabel} -> proponer
+      if (parts[3] === "sessions" && parts.length === 4 && method === "POST") {
+        const body = await readJson(request);
+        const date = String(body.date || "");
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpError(400, "Fecha no válida");
+        const mode = JOINT_MODES.includes(body.mode) ? body.mode : "all";
+        const existing = await db.prepare("SELECT * FROM train_sessions WHERE group_id = ? AND date = ?").bind(gid, date).first();
+        const responses = existing ? JSON.parse(existing.responses) : {};
+        responses[user.id] = cleanResponse({ answer: "yes", dayId: body.dayId, dayLabel: body.dayLabel });
+        if (existing) {
+          await db.prepare("UPDATE train_sessions SET mode = ?, responses = ? WHERE id = ?").bind(mode, JSON.stringify(responses), existing.id).run();
+        } else {
+          await db
+            .prepare("INSERT INTO train_sessions (id, group_id, date, mode, created_by, responses, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            .bind(randomId(8), gid, date, mode, user.id, JSON.stringify(responses), Date.now())
+            .run();
+          const others = (await db.prepare("SELECT user_id FROM train_group_members WHERE group_id = ? AND user_id != ?").bind(gid, user.id).all()).results.map((r) => r.user_id);
+          later(notifyUsers(db, others, `👥 ${me.nickname} propone entrenar juntos`, `${date} · ${group.name}. Entra para decir si vas.`, "./"));
+        }
+        return json(await groupDetail(db, group, user.id));
+      }
+      // POST /api/groups/:id/sessions/:sid {answer, dayId?, dayLabel?, mode?} -> responder
+      if (parts[3] === "sessions" && parts[4] && method === "POST") {
+        const body = await readJson(request);
+        const s = await db.prepare("SELECT * FROM train_sessions WHERE id = ? AND group_id = ?").bind(parts[4], gid).first();
+        if (!s) throw new HttpError(404, "Sesión no encontrada");
+        const responses = JSON.parse(s.responses);
+        responses[user.id] = cleanResponse(body);
+        const mode = JOINT_MODES.includes(body.mode) ? body.mode : s.mode;
+        await db.prepare("UPDATE train_sessions SET responses = ?, mode = ? WHERE id = ?").bind(JSON.stringify(responses), mode, s.id).run();
+        if (s.created_by !== user.id) {
+          later(notifyUsers(db, [s.created_by], `👥 ${me.nickname} ${responses[user.id].answer === "yes" ? "se apunta" : "no puede"}`, `Sesión del ${s.date} · ${group.name}`, "./"));
+        }
+        return json(await groupDetail(db, group, user.id));
+      }
+      // DELETE /api/groups/:id/sessions/:sid -> cancelar (quien la propuso)
+      if (parts[3] === "sessions" && parts[4] && method === "DELETE") {
+        const s = await db.prepare("SELECT * FROM train_sessions WHERE id = ? AND group_id = ?").bind(parts[4], gid).first();
+        if (!s) throw new HttpError(404, "Sesión no encontrada");
+        if (s.created_by !== user.id) throw new HttpError(403, "Solo la puede cancelar quien la propuso");
+        await db.prepare("DELETE FROM train_sessions WHERE id = ?").bind(s.id).run();
+        return json(await groupDetail(db, group, user.id));
+      }
+    }
   }
 
   // GET /api/nudges) -> toques pendientes (y los marca como vistos)

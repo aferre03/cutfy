@@ -25,6 +25,7 @@ function isInSubView() {
     Boolean(workoutState.activeExerciseId) ||
     Boolean(historyState.openDate) ||
     Boolean(leagueState.openId) ||
+    Boolean(groupState.openId) ||
     appState.view === "routineEdit"
   );
 }
@@ -37,6 +38,9 @@ function exitSubView() {
   } else if (historyState.openDate) {
     historyState.openDate = null;
     if (appState.view === "history") renderHistoryView(container);
+  } else if (groupState.openId) {
+    groupState.openId = null;
+    if (appState.view === "groups") renderGroupsView(container);
   } else if (leagueState.openId) {
     leagueState.openId = null;
     if (appState.view === "league") renderLeagueView(container);

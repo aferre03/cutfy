@@ -233,6 +233,10 @@ const FAQ_SECTIONS = [
         a: "Sí: ⚙️ Ajustes → ☁️ Copia en la nube → 🔄 Cambiar mi código. Se sube tu copia con el código nuevo y la del viejo se borra, así que el de antes deja de servir. Además, cada 3 meses Inicio te pregunta si sigues teniendo tu código guardado.",
       },
       {
+        q: "¿Cómo quedo para entrenar con amigos?",
+        a: "En Amigos → Grupos crea un grupo y pasa el código. Cada uno marca los días de la semana que puede ir (y en el calendario, excepciones de días concretos). Los días que coincidís salen resaltados: toca uno para proponer una sesión juntos, elige cómo coincidir (toda la sesión, empezar juntos, a mitad o terminar juntos) y qué día de tu rutina haces. Nadie está obligado: cada uno dice si va. Ese día, Entrenar te pone ese día de tu rutina (el resto de la semana se recoloca sola), ordena tus ejercicios para que lo compartido caiga en el tramo elegido y te dice a qué hora llegar.",
+      },
+      {
         q: "¿Cómo funciona la Liga?",
         a: "Creas una liga, eliges qué ejercicios cuentan y pasas el enlace a tus amigos. Cada mes se compite en fuerza para tu peso, en progreso y en días entrenados. Hay chat y puedes dar un 🔔 toque a quien no va al gym. Los ejercicios salen de la rutina de quien crea la liga. Al unirte eliges: adaptar toda tu rutina, solo una parte, o competir solo en los que ya haces; y puedes compartir ejercicios tuyos (a los demás les llega un aviso). Basta con apuntar tus series en el día: se suben solas. Puede haber varios admins (⭐), que cambian el nombre y los ejercicios. Con los avisos activados (Liga → Activar avisos) los toques y quién entra te llegan al momento, aunque tengas la app cerrada.",
       },

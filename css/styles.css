@@ -1374,3 +1374,17 @@ a.secondary-btn { display: block; text-align: center; text-decoration: none; }
 .plate-add { display: flex; gap: 0.5rem; margin-bottom: 0.6rem; }
 .plate-add .note-input { flex: 1; margin: 0; }
 .plate-add .secondary-btn { width: auto; margin: 0; }
+
+/* --- Grupos de entreno --- */
+.weekday-row .choice-chip { flex: 1 1 0; min-width: 0; padding-left: 0; padding-right: 0; }
+.gcal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.3rem; margin-bottom: 0.4rem; }
+.gcal-day { display: flex; flex-direction: column; align-items: center; gap: 0.05rem; min-height: 58px; padding: 0.3rem 0; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; color: var(--muted); font: inherit; cursor: pointer; }
+.gcal-day.me { color: var(--text); }
+.gcal-day.common { border-color: var(--done); background: rgba(var(--done-rgb), 0.12); }
+.gcal-day.has-session { border-color: var(--accent); }
+.gcal-wd { font-size: 0.68rem; font-weight: 700; opacity: 0.8; }
+.gcal-num { font-size: 1rem; font-weight: 800; }
+.gcal-mark { font-size: 0.7rem; min-height: 1em; }
+.gcal-legend { font-size: 0.78rem; }
+.joint-banner { background: rgba(var(--done-rgb), 0.1); border: 1px solid var(--done); border-radius: 12px; padding: 0.6rem 0.8rem; margin: 0 0 0.7rem; display: flex; flex-direction: column; gap: 0.2rem; }
+.joint-title { font-weight: 700; font-size: 0.95rem; }

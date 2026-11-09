@@ -31,7 +31,17 @@ const SECTIONS = [
     ],
   },
   { id: "nutrition", label: "Nutrición", short: "Comida", icon: "🍽️", tab: true, views: [{ id: "nutrition", label: "Nutrición" }] },
-  { id: "league", label: "Liga", short: "Liga", icon: "🏆", tab: true, views: [{ id: "league", label: "Liga" }] },
+  {
+    id: "league",
+    label: "Amigos",
+    short: "Amigos",
+    icon: "👥",
+    tab: true,
+    views: [
+      { id: "groups", label: "Grupos" },
+      { id: "league", label: "Liga" },
+    ],
+  },
   {
     id: "more",
     label: "Más",
@@ -57,7 +67,7 @@ function sectionOf(viewId) {
 // grande = rediseno; mediano = algo nuevo; pequeno = arreglos. Tiene que
 // coincidir con CACHE_NAME en service-worker.js (se cambian los dos en cada
 // publicacion, para que los moviles descarguen la version nueva).
-const APP_VERSION = "v4.9.0";
+const APP_VERSION = "v5.0.0";
 
 const appState = { view: "home", lastView: {} };
 
@@ -85,6 +95,7 @@ async function init() {
     startNudgeWatch();
   };
   autoCloudBackup(); // si toca (cada 14 dias), en segundo plano
+  refreshJointToday(); // sesion conjunta de hoy (grupos), en segundo plano
   if (openedFromInvite) afterIntro();
   else if (await needsOnboarding()) {
     // Primera vez: lo primero es crear la rutina; despues, el tutorial.
@@ -121,6 +132,7 @@ async function switchToView(viewId) {
   workoutState.activeExerciseId = null;
   historyState.openDate = null;
   leagueState.openId = null;
+  groupState.openId = null;
   renderNav();
   document.getElementById("view-container").scrollTop = 0;
   await renderView();
@@ -164,6 +176,7 @@ function renderNav() {
 
 const VIEW_RENDERERS = {
   home: renderHomeView,
+  groups: renderGroupsView,
   workout: renderWorkoutView,
   history: renderHistoryView,
   nutrition: renderNutritionView,

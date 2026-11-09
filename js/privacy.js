@@ -41,6 +41,9 @@ function renderPrivacyView(container) {
       <h3>📋 Rutinas con código</h3>
       <p>Si pasas una rutina con un código, su texto se guarda en el servidor <strong>24 horas</strong> y luego se borra. No lleva tu nombre ni ningún otro dato.</p>
 
+      <h3>👥 Grupos de entreno</h3>
+      <p>Solo si creas o te unes a un grupo (y lo aceptas): el grupo ve tu nombre, los días que puedes ir y un resumen de tu rutina (días, músculos y nombres de ejercicios), y las sesiones conjuntas que propongáis. Tus pesos y tu historial no se envían. Se borra al salir del grupo o al borrar tus datos del servidor.</p>
+
       <h3>☁️ Copia en la nube</h3>
       <p>Solo si la activas. Antes de subirse, tus datos se <strong>cifran en tu móvil</strong> con tu código de recuperación, que no se envía nunca: en el servidor solo hay un bloque ilegible y una huella del código para encontrarlo. Ni Cutfy ni Cloudflare pueden leerla, y por eso sin el código no se puede recuperar. Se borra cuando la desactivas, al borrar todos tus datos, o sola si pasa un año sin actualizarse.</p>
 

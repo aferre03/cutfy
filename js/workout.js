@@ -393,7 +393,11 @@ async function renderWorkoutView(container) {
     plan.settings.restSuggestedDate = today;
     await DB.put("settings", plan.settings);
   }
-  const exercises = plan.dayId ? await getDayExercises(plan.dayId) : [];
+  let exercises = plan.dayId ? await getDayExercises(plan.dayId) : [];
+  // Sesion conjunta (Grupos): los ejercicios compartidos en el tramo elegido.
+  const joint = jointTodayOf(plan.settings);
+  const jointHere = joint && joint.dayId === plan.dayId && plan.status !== "finished";
+  if (jointHere) exercises = jointSortExercises(joint, exercises);
   const cardioToday = await DB.getByIndex("cardio", "byDate", today);
 
   // Series de hoy de cada ejercicio: las suyas + ajuste semanal (o menos en
@@ -490,6 +494,7 @@ async function renderWorkoutView(container) {
       exercises.length && plan.status !== "finished" ? { minutes, version: session?.sets ? session.minutes : null } : null,
       cardioToday
     )}
+    ${jointHere ? jointBannerHtml(joint, exercises) : ""}
     ${plan.status === "finished" ? "" : pendingCardHtml(plan.settings, items) + pendingUndoHtml(plan.settings)}
     ${
       exercises.length
