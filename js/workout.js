@@ -179,8 +179,7 @@ function weekBlockCardHtml(plan) {
   return inner ? `<div class="week-card" id="block-card">${inner}</div>` : "";
 }
 
-function bindWeekBlockCard(plan, rerender) {
-  const card = document.getElementById("block-card");
+function bindWeekBlockCard(plan, rerender, card = document.getElementById("block-card")) {
   if (!card) return;
   const bindForm = () => {
     let days = plan.training.daysPerWeek;
@@ -223,6 +222,22 @@ function bindWeekBlockCard(plan, rerender) {
     bindForm();
   });
   bindForm();
+}
+
+/** Reiniciar la semana propia: lo hecho se queda en el historial, pero la
+ * semana vuelve a empezar (hoy u otro dia) con los dias que elijas. */
+function openRestartWeekSheet(plan, onChanged) {
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="week-card restart-card">${newWeekFormHtml(plan, "🔄 Reiniciar la semana", "Tus entrenos se quedan en el historial, pero la semana empieza de cero.")}</div>
+      <button class="secondary-btn" id="restart-cancel">Cancelar</button>
+    </div>
+  `);
+  overlay.querySelector("#restart-cancel").addEventListener("click", () => overlay.remove());
+  bindWeekBlockCard(plan, () => {
+    overlay.remove();
+    onChanged();
+  }, overlay.querySelector(".restart-card"));
 }
 
 function weekDaysChipsHtml(plan) {
@@ -473,6 +488,11 @@ function openTodayOptions(plan, { time, onTime, onChanged }) {
                 plan.weekOverride ? "Semana cambiada · deshacer" : "Quitar uno, juntar dos o rehacer la semana"
               }</span></button>`
         }
+        ${
+          plan.block?.own
+            ? `<button class="secondary-btn burger-item" data-opt="restart">🔄 Reiniciar la semana<span class="hint burger-sub">Empezar de cero hoy u otro día, con los días que quieras</span></button>`
+            : ""
+        }
         <button class="secondary-btn burger-item" data-opt="partner">👥 ¿Con quién entrenas hoy?<span class="hint burger-sub">${
           todaySession(plan.settings)?.partner ? `Con ${escapeHtml(todaySession(plan.settings).partner)}` : "Solo · para saber cuánto tardáis juntos"
         }</span></button>
@@ -497,6 +517,7 @@ function openTodayOptions(plan, { time, onTime, onChanged }) {
       else if (opt === "summary") openWeekSummarySheet();
       else if (opt === "partner") openPartnerSheet(onChanged);
       else if (opt === "skip") openSkipDaySheet(plan, onChanged);
+      else if (opt === "restart") openRestartWeekSheet(plan, onChanged);
       else if (opt === "days") plan.cycle ? switchToView("routine") : openWeekDaysSheet(plan, onChanged);
       else if (opt === "routine") switchToView("routine");
       else if (opt === "edit") {

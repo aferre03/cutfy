@@ -123,7 +123,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: "¿Puede empezar mi semana otro día que no sea lunes?",
-        a: "Sí: Rutina → 🗓️ Organizar la semana → Mi semana empieza → «El día que yo elija». Tu semana empieza ese día y dura 7 días. Al acabar, si lo hiciste todo, te pregunta cuántos días vas los 7 siguientes y qué día empiezas (hoy, mañana u otro). Si te quedó algo, eliges: ▶️ Continuar con lo que falta (sigue hasta acabarlo, tarde lo que tarde) o 🔄 Semana nueva (lo que quedó se olvida). Al terminar lo que quedaba te vuelve a preguntar días y fecha de inicio. Si entrenas antes de la fecha elegida, la semana empieza ese día.",
+        a: "Sí: Rutina → 🗓️ Organizar la semana → Mi semana empieza → «El día que yo elija». Tu semana empieza ese día y dura 7 días. Al acabar, si lo hiciste todo, te pregunta cuántos días vas los 7 siguientes y qué día empiezas (hoy, mañana u otro). Si te quedó algo, eliges: ▶️ Continuar con lo que falta (sigue hasta acabarlo, tarde lo que tarde) o 🔄 Semana nueva (lo que quedó se olvida). Al terminar lo que quedaba te vuelve a preguntar días y fecha de inicio. Si entrenas antes de la fecha elegida, la semana empieza ese día. Y en cualquier momento: Entrenar → ⋯ → «🔄 Reiniciar la semana» para empezar de cero (hoy u otro día), o «📅 N días esta semana» para bajar o subir los días sin perder lo que ya has hecho.",
       },
       {
         q: "¿Puede cambiar mi rutina según los días que vaya?",
