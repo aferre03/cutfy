@@ -60,7 +60,7 @@ const GOAL_SPLITS = {
 
 /** Reparto de la semana para un programa y unos dias. */
 function splitFor(t, n) {
-  if (t.mode === "custom") return customSplit(n);
+  if (t.mode === "custom") return customSplit(n, t);
   const split =
     (t.level === "beginner" && BEGINNER_SPLITS[n]) ||
     FOCUS_SPLITS[t.focus]?.[n] ||
@@ -71,12 +71,16 @@ function splitFor(t, n) {
 }
 
 /** Rutina propia: sus dias en el orden que tengan; si la semana tiene mas
- * dias que la rutina, se repiten (A B A B...), y si menos, los primeros. */
-function customSplit(n) {
+ * dias que la rutina, se repiten (A B A B...), y si menos, los primeros.
+ * Si has dicho que hacer con N dias (t.customSplits[N], p.ej. con 5 dias
+ * Push · Pull · Pierna A · Torso · Pierna B), se usa eso. */
+function customSplit(n, t = null) {
   const slots = getDays()
     .filter((d) => d.program === CUSTOM_PROGRAM && d.slot)
     .map((d) => d.slot);
   if (!slots.length) return [];
+  const own = t?.customSplits?.[n || slots.length];
+  if (Array.isArray(own) && own.length && own.every((sl) => slots.includes(sl))) return own.slice();
   return Array.from({ length: n || slots.length }, (_, i) => slots[i % slots.length]);
 }
 
@@ -684,6 +688,31 @@ function weekStartISO(dateISO) {
   return d.toISOString().slice(0, 10);
 }
 
+/** Tu semana (modo "por semanas"):
+ *  - Sin training.blockStart: de lunes a domingo, como siempre.
+ *  - Con blockStart: empieza ese dia y dura 7. Al acabar, si te quedo algo,
+ *    eliges continuar (blockContinue: sigue hasta hacerlo todo) o empezar
+ *    otra; al terminar lo que quedaba eliges cuantos dias y que dia empiezas.
+ * kind: monday | notStarted | active | continuing | expired. */
+const WEEK_BLOCK_DAYS = 7;
+function weekBlockOf(t, today, trainedToday = false) {
+  const start = t.blockStart;
+  if (!start) {
+    const monday = weekStartISO(today);
+    return { kind: "monday", start: monday, countFrom: monday, own: false };
+  }
+  if (today < start) {
+    // Si entrena antes del dia elegido, la semana empieza hoy.
+    if (trainedToday) return { kind: "active", start: today, end: addDaysISO(today, WEEK_BLOCK_DAYS - 1), countFrom: today, own: true, startedEarly: true };
+    return { kind: "notStarted", start, countFrom: start, own: true };
+  }
+  if (t.blockContinue) return { kind: "continuing", start, countFrom: start, own: true };
+  const end = addDaysISO(start, WEEK_BLOCK_DAYS - 1);
+  if (today <= end) return { kind: "active", start, end, countFrom: start, own: true };
+  // Acabada y sin responder: mientras tanto se sigue con lo que quedaba.
+  return { kind: "expired", start, end, countFrom: start, own: true };
+}
+
 function dayIdForSlot(program, slot) {
   return getDays().find((d) => d.program === program && d.slot === slot)?.id || null;
 }
@@ -763,12 +792,16 @@ async function computeTodayPlan() {
   const { daysPerWeek } = training;
   const split = splitFor(training, daysPerWeek);
   const today = todayISO();
-  const weekStart = weekStartISO(today);
   const exerciseDay = new Map(exercises.map((e) => [e.id, e.dayId]));
+  // Tu semana: de lunes a domingo o, si la empiezas tu, 7 dias desde ese dia
+  // (ver weekBlockOf). countFrom = desde cuando cuentan los entrenos.
+  const block = training.schedule === "cycle" ? null : weekBlockOf(training, today, sets.some((s) => s.date === today));
+  const weekStart = block ? block.start : weekStartISO(today);
+  const countFrom = block ? block.countFrom : weekStart;
 
   const byDate = new Map();
   for (const s of sets) {
-    if (s.date < weekStart || s.date > today) continue;
+    if (s.date < countFrom || s.date > today) continue;
     if (!byDate.has(s.date)) byDate.set(s.date, []);
     byDate.get(s.date).push(s);
   }
@@ -920,8 +953,40 @@ async function computeTodayPlan() {
     status = "weekDone";
   }
 
+  // Semana propia: preguntas al acabarla (ver blockQuestion en workout.js).
+  let blockQuestion = null;
+  let prevRemaining = [];
+  if (block?.kind === "expired") {
+    // Lo que quedo sin hacer en la semana que acaba de terminar.
+    const done = [];
+    const prevByDate = new Map();
+    for (const st of sets) {
+      if (st.date < block.start || st.date > block.end) continue;
+      if (!prevByDate.has(st.date)) prevByDate.set(st.date, []);
+      prevByDate.get(st.date).push(st);
+    }
+    for (const [date, ds] of prevByDate) done.push(getDays().find((d) => d.id === trainedDayIdForDate(date, ds, exerciseDay, sessions, false))?.slot || null);
+    prevRemaining = remainingAfter(split, done);
+    const prevOverride = settings.weekOverride?.weekStart === block.start ? settings.weekOverride : null;
+    if (prevOverride?.type === "skip") {
+      const idx = prevRemaining.indexOf(prevOverride.slot);
+      if (idx !== -1) prevRemaining.splice(idx, 1);
+    }
+    blockQuestion = prevRemaining.length ? "ended" : "new";
+  } else if (block?.kind === "continuing" && !remaining.length) {
+    blockQuestion = "next";
+    if (status === "weekDone") status = "blockDone";
+  } else if (block?.kind === "notStarted") {
+    blockQuestion = "notStarted";
+    status = "notStarted";
+    dayId = null;
+  }
+
   const doneCount = trainedDates.length;
   return {
+    block,
+    blockQuestion,
+    prevRemaining,
     settings,
     training,
     program,
@@ -943,7 +1008,7 @@ async function computeTodayPlan() {
     boosts: await weeklySetBoosts(training),
     dayNumber: trainedToday ? doneCount : doneCount + 1,
     nextDayId: nextAvailable(trainedToday || status === "override" ? remaining : remaining.slice(1)),
-    weekQuestionPending: training.weekAsked !== weekStart,
+    weekQuestionPending: !block?.own && training.weekAsked !== weekStart,
     routineDayIds: merged && dayIdForSlot(program, "fusion") ? [...routineDayIds(training, daysPerWeek), dayIdForSlot(program, "fusion")] : routineDayIds(training, daysPerWeek),
   };
 }
@@ -980,6 +1045,7 @@ window.splitReason = splitReason;
 window.isRecommendedDays = isRecommendedDays;
 window.RECOMMENDED_DAYS = RECOMMENDED_DAYS;
 window.weekStartISO = weekStartISO;
+window.weekBlockOf = weekBlockOf;
 window.programKey = programKey;
 window.programLabel = programLabel;
 window.createFusionDay = createFusionDay;

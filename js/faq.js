@@ -119,7 +119,15 @@ const FAQ_SECTIONS = [
       },
       {
         q: "Si un día no voy, ¿qué pasa con ese entreno?",
-        a: "Con «📅 Por semanas» la app no va por día de la semana sino por orden: te propone el primer día de tu rutina que aún no has hecho esta semana. Si el lunes no vas, el martes te toca el del lunes y todo se corre uno. Si al final de la semana no te da tiempo a todos, el último se queda sin hacer y el lunes empiezas de nuevo por el primero. Si sabes que vas a faltar, en Entrenar → «😕 Voy a faltar un día» puedes quitar uno o juntar dos en uno exprés. Y siempre puedes elegir otro día a mano. Con «🔁 Ciclo seguido» no hay semanas: sigue por donde lo dejaste.",
+        a: "Con «📅 Por semanas» la app no va por día de la semana sino por orden: te propone el primer día de tu rutina que aún no has hecho esta semana. Si el lunes no vas, el martes te toca el del lunes y todo se corre uno. Si al final de la semana no te da tiempo a todos, el último se queda sin hacer y el lunes empiezas de nuevo por el primero. Si sabes que vas a faltar, en Entrenar → «😕 Voy a faltar un día» puedes quitar uno o juntar dos en uno exprés. Y siempre puedes elegir otro día a mano. Con «🔁 Ciclo seguido» no hay semanas: sigue por donde lo dejaste. Si eliges que tu semana empiece el día que tú digas, al acabarla puedes continuar con lo que te quedó (mira la pregunta siguiente).",
+      },
+      {
+        q: "¿Puede empezar mi semana otro día que no sea lunes?",
+        a: "Sí: Rutina → 🗓️ Organizar la semana → Mi semana empieza → «El día que yo elija». Tu semana empieza ese día y dura 7 días. Al acabar, si lo hiciste todo, te pregunta cuántos días vas los 7 siguientes y qué día empiezas (hoy, mañana u otro). Si te quedó algo, eliges: ▶️ Continuar con lo que falta (sigue hasta acabarlo, tarde lo que tarde) o 🔄 Semana nueva (lo que quedó se olvida). Al terminar lo que quedaba te vuelve a preguntar días y fecha de inicio. Si entrenas antes de la fecha elegida, la semana empieza ese día.",
+      },
+      {
+        q: "¿Puede cambiar mi rutina según los días que vaya?",
+        a: "Sí, con tu rutina propia. En Rutina → 🗓️ Organizar la semana → «✏️ Qué días hacer con N días» eliges qué toca cada día para ese número de días: p. ej. con 6 Push · Pull · Pierna A · Push · Pull · Pierna B y con 5 Push · Pull · Pierna A · Torso · Pierna B. Al importar también puedes escribirlo así, en una línea por cada número de días: «Con 5 días: Push, Pull, Pierna A, Torso, Pierna B». Cuando eliges cuántos días vas, la rutina se adapta sola.",
       },
       {
         q: "¿Cómo cronometro el entreno?",

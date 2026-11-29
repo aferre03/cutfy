@@ -129,9 +129,19 @@ function parseRoutineText(text) {
     return { days: days.filter((d) => d.exercises.length) };
   }
 
+  // "Con 5 días: Push, Pull, Pierna A, Torso, Pierna B" = que hacer segun
+  // los dias que vayas esa semana (ver customSplits en programs.js).
+  const splits = {};
+  const variant = /^con\s+(\d)\s*d[ií]as?\s*[:\-–]\s*(.+)$/i;
   let current = null;
   const setsReps = /(\d+)\s*(?:[x×*]|series?\s*(?:de)?)\s*(\d+)(?:\s*(?:-|–|a)\s*(\d+))?/i;
   for (const raw of lines) {
+    const v = raw.replace(/^[-•*·]\s*/, "").match(variant);
+    if (v) {
+      const names = v[2].split(/\s*[,·/|]\s*|\s+-\s+/).map((x) => x.trim()).filter(Boolean);
+      if (names.length) splits[Number(v[1])] = names;
+      continue;
+    }
     const bullet = /^[-•*·]\s*/.test(raw);
     const line = raw.replace(/^[-•*·]\s*/, "").replace(/^\d+[.)]\s+/, "");
     const m = line.match(setsReps);
@@ -146,7 +156,27 @@ function parseRoutineText(text) {
       current = dayNamed(name || `Día ${days.length + 1}`);
     }
   }
-  return { days: days.filter((d) => d.exercises.length) };
+  const kept = days.filter((d) => d.exercises.length);
+  const out = { days: kept };
+  const resolved = resolveSplits(kept, splits);
+  if (Object.keys(resolved.splits).length) out.splits = resolved.splits;
+  if (resolved.bad.length) out.badSplits = resolved.bad;
+  return out;
+}
+
+/** Nombres de "Con N días: ..." -> posiciones de los dias importados. Vale
+ * el nombre entero ("Lunes: Push") o lo de despues de los dos puntos. */
+function resolveSplits(days, splits) {
+  const norm = (x) => x.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
+  const keys = days.map((d) => [norm(d.name), norm(d.name.replace(/^[^:]*:\s*/, ""))]);
+  const out = {};
+  const bad = [];
+  for (const [n, names] of Object.entries(splits)) {
+    const idx = names.map((name) => keys.findIndex((k) => k.includes(norm(name))));
+    if (idx.some((i) => i === -1)) bad.push(Number(n));
+    else out[n] = idx;
+  }
+  return { splits: out, bad };
 }
 
 function restText(sec) {
@@ -158,14 +188,24 @@ async function routineToText() {
   const settings = await DB.get("settings", "main");
   const t = settings.training;
   const blocks = [];
-  for (const dayId of routineDayIds(t, t.daysPerWeek)) {
+  // Rutina propia: todos sus dias (aunque esta semana no toquen) y que hacer
+  // segun los dias. Las de la app: los dias de tu semana.
+  const ownDays = t.mode === "custom" ? getDays().filter((d) => d.program === CUSTOM_PROGRAM && d.slot) : null;
+  const ids = ownDays ? ownDays.map((d) => d.id) : routineDayIds(t, t.daysPerWeek);
+  for (const dayId of ids) {
     const exercises = await getDayExercises(dayId);
     if (!exercises.length) continue;
     blocks.push(
       [dayLabel(dayId), ...exercises.map((e) => `${e.name} ${e.plannedSets}x${e.repsLow}-${e.repsHigh} ${restText(e.defaultRestSeconds)}`)].join("\n")
     );
   }
-  return `// Rutina de Cutfy (${programLabel(t)}). Para usarla: Rutina → Importar.\n\n${blocks.join("\n\n")}\n`;
+  const variants = ownDays
+    ? Object.entries(t.customSplits || {})
+        .filter(([, slots]) => slots.every((sl) => ownDays.some((d) => d.slot === sl)))
+        .map(([n, slots]) => `Con ${n} días: ${slots.map((sl) => ownDays.find((d) => d.slot === sl).name).join(", ")}`)
+    : [];
+  const head = variants.length ? `${variants.join("\n")}\n\n` : "";
+  return `// Rutina de Cutfy (${programLabel(t)}). Para usarla: Rutina → Importar.\n\n${head}${blocks.join("\n\n")}\n`;
 }
 
 // ---- Rutinas guardadas (⭐): textos con nombre en settings.savedRoutines ----
@@ -250,7 +290,16 @@ async function applyImportedRoutine(parsed) {
       });
     }
   }
-  await useCustomRoutine(parsed.days.length);
+  // Que hacer segun los dias: posiciones -> los dias recien creados.
+  const splits = {};
+  for (const [n, idx] of Object.entries(parsed.splits || {})) splits[n] = idx.map((i) => `c${stamp}_${i}`);
+  // Empieza con la de mas dias (luego cada semana eliges cuantos vas).
+  const maxN = Math.max(0, ...Object.keys(parsed.splits || {}).map(Number));
+  await useCustomRoutine(maxN || parsed.days.length);
+  const fresh = await DB.get("settings", "main");
+  fresh.training.customSplits = splits;
+  await DB.put("settings", fresh);
+  await loadDays();
 }
 
 /** Pasa a la rutina propia (y crea un dia vacio si no tiene ninguno). */
@@ -279,6 +328,10 @@ function openImportPreview(parsed, sourceText, onDone) {
       <p class="hint">${parsed.days.length} ${parsed.days.length === 1 ? "día" : "días"}${
         unknown ? ` · ❔ ${unknown} ejercicio(s) no están en el catálogo: se guardan igual, pero sin músculos ni alternativas (puedes cambiarlos luego).` : "."
       }</p>
+      ${Object.entries(parsed.splits || {})
+        .map(([n, idx]) => `<p class="hint">📅 <strong>Con ${n} días:</strong> ${idx.map((i) => escapeHtml(parsed.days[i].name)).join(" · ")}</p>`)
+        .join("")}
+      ${(parsed.badSplits || []).map((n) => `<p class="hint">⚠️ En «Con ${n} días» hay un día que no está en la rutina: se ignora.</p>`).join("")}
       ${parsed.days
         .map(
           (d) => `

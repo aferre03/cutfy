@@ -110,7 +110,9 @@ async function renderMyRoutineView(container) {
   const key = programKey(training);
   // En ciclo se ensena la rotacion sin repetir (PPL x2 = Push, Pull, Leg).
   const split = training.schedule === "cycle" ? [...new Set(splitFor(training, n))] : splitFor(training, n);
-  const customDays = getDays().filter((d) => d.program === key && !d.slot);
+  // Dias sin hueco en el reparto: los creados a mano y, en tu rutina propia,
+  // los que con estos dias no tocan (p.ej. Torso si solo sale con 5).
+  const customDays = getDays().filter((d) => d.program === key && (!d.slot || (training.mode === "custom" && !split.includes(d.slot))));
 
   const boosts = await weeklySetBoosts(training);
   const weekDays = await Promise.all(
@@ -160,10 +162,26 @@ async function renderMyRoutineView(container) {
     <p class="hint">${
       training.schedule === "cycle"
         ? "Rotas tus días sin fijarte en el calendario (p.ej. 3 de entreno y 1 de descanso): la app sigue por donde lo dejaste, descanses cuando descanses."
+        : training.blockStart
+        ? `Tu semana empieza el día que tú eliges y dura 7 días (la actual: desde el ${formatDateLabel(training.blockStart)}). Al acabar te pregunta cuántos días vas, o si sigues con lo que te quedó.`
         : "Cada lunes eliges cuántos días vas a ir esa semana y la app reparte los entrenos."
     }</p>
+    ${
+      training.schedule === "cycle"
+        ? ""
+        : `<h3 class="section-subtitle">Mi semana empieza</h3>
+           <div class="choice-row">
+             <button class="choice-chip ${training.blockStart ? "" : "active"}" data-own-week="0">Los lunes</button>
+             <button class="choice-chip ${training.blockStart ? "active" : ""}" data-own-week="1">El día que yo elija</button>
+           </div>`
+    }
 
     ${training.schedule === "cycle" ? cycleSettingsHtml(training) : `<h3 class="section-subtitle">📅 Días esta semana</h3>${daysPerWeekPickerHtml(training, n, "data-days")}`}
+    ${
+      training.mode === "custom" && training.schedule !== "cycle" && getDays().filter((d) => d.program === CUSTOM_PROGRAM && d.slot).length > 1
+        ? `<button class="secondary-btn" id="edit-variant">✏️ Qué días hacer con ${n} ${n === 1 ? "día" : "días"}</button>`
+        : ""
+    }
     </details>
 
     <h2 class="section-title">${training.schedule === "cycle" ? "🔁 Tu ciclo" : "🗓️ Tu semana"}</h2>
@@ -171,7 +189,7 @@ async function renderMyRoutineView(container) {
     ${
       custom.length
         ? `<h3 class="section-subtitle">Tus otros días</h3>
-           <p class="hint">Los has creado tú: no entran en el reparto, pero puedes elegirlos en "Cambiar día".</p>
+           <p class="hint">No entran en el reparto de esta semana, pero puedes elegirlos en "Cambiar día".</p>
            ${custom.map((w) => dayCardHtml(w, "Extra")).join("")}`
         : ""
     }
@@ -222,6 +240,54 @@ async function renderMyRoutineView(container) {
       renderMyRoutineView(container);
     });
   });
+  container.querySelectorAll("[data-own-week]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const on = btn.dataset.ownWeek === "1";
+      if (on === Boolean(training.blockStart)) return;
+      await setOwnWeekStart(on);
+      renderMyRoutineView(container);
+    });
+  });
+  document.getElementById("edit-variant")?.addEventListener("click", () => openVariantSheet(n, () => renderMyRoutineView(container)));
+}
+
+/** Rutina propia: que dia hacer en cada hueco cuando vas N dias (p.ej. con
+ * 5: Push · Pull · Pierna A · Torso · Pierna B). Se guarda en customSplits. */
+async function openVariantSheet(n, onDone) {
+  const settings = await DB.get("settings", "main");
+  const own = getDays().filter((d) => d.program === CUSTOM_PROGRAM && d.slot);
+  const current = splitFor(settings.training, n);
+  const hasOwn = Boolean(settings.training.customSplits?.[n]);
+  const overlay = openSheetOverlay(`
+    <div class="sheet">
+      <div class="sheet-title">✏️ Con ${n} ${n === 1 ? "día" : "días"}</div>
+      <p class="hint">Elige qué toca cada día cuando vas ${n} ${n === 1 ? "día" : "días"}. Puedes tener un orden distinto para cada número de días.</p>
+      ${current
+        .map(
+          (slot, i) => `
+        <label class="field-label" for="variant-${i}">Día ${i + 1}</label>
+        <select id="variant-${i}" class="note-input" data-variant="${i}">
+          ${own.map((d) => `<option value="${d.slot}" ${d.slot === slot ? "selected" : ""}>${escapeHtml(d.name)}</option>`).join("")}
+        </select>`
+        )
+        .join("")}
+      <button class="primary-btn" id="variant-save">Guardar</button>
+      ${hasOwn ? `<button class="secondary-btn" id="variant-reset">Volver al orden normal</button>` : ""}
+      <button class="secondary-btn" id="variant-cancel">Cancelar</button>
+    </div>
+  `);
+  const save = async (value) => {
+    const s = await DB.get("settings", "main");
+    s.training.customSplits = { ...(s.training.customSplits || {}) };
+    if (value) s.training.customSplits[n] = value;
+    else delete s.training.customSplits[n];
+    await DB.put("settings", s);
+    overlay.remove();
+    onDone();
+  };
+  overlay.querySelector("#variant-save").addEventListener("click", () => save([...overlay.querySelectorAll("[data-variant]")].map((sel) => sel.value)));
+  overlay.querySelector("#variant-reset")?.addEventListener("click", () => save(null));
+  overlay.querySelector("#variant-cancel").addEventListener("click", () => overlay.remove());
 }
 
 // --- Editar rutina ---------------------------------------------------------

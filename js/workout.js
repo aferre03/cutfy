@@ -103,6 +103,128 @@ async function saveDaysThisWeek(n, weekStart) {
   await DB.put("settings", settings);
 }
 
+// --- Tu semana (empieza el dia que tu digas; ver weekBlockOf) ---------------
+
+/** Empezar una semana nueva: cuantos dias y desde que fecha (7 dias). */
+async function startWeekBlock(days, start) {
+  const settings = await DB.get("settings", "main");
+  settings.training.daysPerWeek = days;
+  settings.training.blockStart = start;
+  settings.training.blockContinue = false;
+  settings.training.weekAsked = start;
+  settings.weekOverride = null;
+  settings.suggestedDayOverride = null;
+  await DB.put("settings", settings);
+}
+
+/** Seguir con lo que quedo de la semana anterior hasta acabarlo. */
+async function continueWeekBlock() {
+  const settings = await DB.get("settings", "main");
+  settings.training.blockContinue = true;
+  await DB.put("settings", settings);
+}
+
+/** Activar/desactivar "mi semana empieza el dia que yo diga". */
+async function setOwnWeekStart(on) {
+  const settings = await DB.get("settings", "main");
+  settings.training.blockStart = on ? todayISO() : null;
+  settings.training.blockContinue = false;
+  settings.training.weekAsked = on ? todayISO() : weekStartISO(todayISO());
+  settings.weekOverride = null;
+  await DB.put("settings", settings);
+}
+
+function newWeekFormHtml(plan, title, text) {
+  const today = todayISO();
+  const n = plan.training.daysPerWeek;
+  const starts = [
+    [today, "Hoy"],
+    [addDaysISO(today, 1), "Mañana"],
+    [addDaysISO(today, 2), "Pasado mañana"],
+  ];
+  return `
+    <div class="week-card-title">${title}</div>
+    ${text ? `<p class="hint">${text}</p>` : ""}
+    <div class="field-label">¿Cuántos días vas a ir estos 7 días?</div>
+    <div class="choice-row">${[1, 2, 3, 4, 5, 6]
+      .map((d) => `<button class="choice-chip ${d === n ? "active" : ""}" data-nb-days="${d}">${d}</button>`)
+      .join("")}</div>
+    <p class="hint" id="nb-split">${escapeHtml(splitDescription(plan.training, n))}</p>
+    <div class="field-label">¿Qué día empiezas?</div>
+    <div class="choice-row">${starts
+      .map(([iso, label], i) => `<button class="choice-chip ${i === 0 ? "active" : ""}" data-nb-start="${iso}">${label}</button>`)
+      .join("")}
+    </div>
+    <label class="hint nb-date-label">u otro día: <input type="date" id="nb-date" class="note-input nb-date" min="${today}" /></label>
+    <button class="primary-btn" id="nb-save">Empezar</button>`;
+}
+
+function weekBlockCardHtml(plan) {
+  const q = plan.blockQuestion;
+  let inner = "";
+  if (q === "notStarted") {
+    inner = `<div class="week-card-title">🗓️ Tu semana empieza el ${formatDateLabel(plan.block.start)}</div>
+      <p class="hint">Hasta entonces, descanso. Si quieres, puedes empezar ya.</p>
+      <button class="secondary-btn" data-block="start-today">▶️ Empezar hoy</button>`;
+  } else if (q === "ended") {
+    inner = `<div class="week-card-title">⏰ Tu semana ha terminado</div>
+      <p class="hint">Te quedó por hacer: <strong>${slotNames(plan, plan.prevRemaining)}</strong>. ¿Sigues con lo que falta o empiezas una semana nueva?</p>
+      <button class="primary-btn" data-block="continue">▶️ Continuar con lo que falta</button>
+      <button class="secondary-btn" data-block="new-form">🔄 Semana nueva</button>`;
+  } else if (q === "next") {
+    inner = newWeekFormHtml(plan, "🎉 Has terminado lo que te quedaba", "¿Cómo sigues ahora?");
+  } else if (q === "new") {
+    inner = newWeekFormHtml(plan, "👋 Nueva semana", "Has hecho todo lo de la semana pasada.");
+  }
+  return inner ? `<div class="week-card" id="block-card">${inner}</div>` : "";
+}
+
+function bindWeekBlockCard(plan, rerender) {
+  const card = document.getElementById("block-card");
+  if (!card) return;
+  const bindForm = () => {
+    let days = plan.training.daysPerWeek;
+    let start = todayISO();
+    card.querySelectorAll("[data-nb-days]").forEach((b) =>
+      b.addEventListener("click", () => {
+        days = Number(b.dataset.nbDays);
+        card.querySelectorAll("[data-nb-days]").forEach((x) => x.classList.toggle("active", x === b));
+        card.querySelector("#nb-split").textContent = splitDescription(plan.training, days);
+      })
+    );
+    const dateInput = card.querySelector("#nb-date");
+    card.querySelectorAll("[data-nb-start]").forEach((b) =>
+      b.addEventListener("click", () => {
+        start = b.dataset.nbStart;
+        if (dateInput) dateInput.value = "";
+        card.querySelectorAll("[data-nb-start]").forEach((x) => x.classList.toggle("active", x === b));
+      })
+    );
+    dateInput?.addEventListener("change", () => {
+      if (!dateInput.value || dateInput.value < todayISO()) return;
+      start = dateInput.value;
+      card.querySelectorAll("[data-nb-start]").forEach((x) => x.classList.remove("active"));
+    });
+    card.querySelector("#nb-save")?.addEventListener("click", async () => {
+      await startWeekBlock(days, start);
+      rerender();
+    });
+  };
+  card.querySelector('[data-block="start-today"]')?.addEventListener("click", async () => {
+    await startWeekBlock(plan.training.daysPerWeek, todayISO());
+    rerender();
+  });
+  card.querySelector('[data-block="continue"]')?.addEventListener("click", async () => {
+    await continueWeekBlock();
+    rerender();
+  });
+  card.querySelector('[data-block="new-form"]')?.addEventListener("click", () => {
+    card.innerHTML = newWeekFormHtml(plan, "🔄 Semana nueva", "Lo que quedó se olvida y empiezas de cero.");
+    bindForm();
+  });
+  bindForm();
+}
+
 function weekDaysChipsHtml(plan) {
   return daysPerWeekPickerHtml(plan.training, plan.daysPerWeek, "data-week-days");
 }
@@ -176,7 +298,15 @@ function todayHeroHtml(plan, zones = [], showFinish = false, time = null, cardio
   } else if (plan.status === "weekDone") {
     kicker = `${plan.daysPerWeek} de ${plan.daysPerWeek} hechos`;
     title = "Semana completada 🎉";
-    meta = "Toca descansar o algo de cardio suave.";
+    meta = plan.block?.own && plan.block.end ? `Tu semana acaba el ${formatDateLabel(plan.block.end)}. Hasta entonces, descanso o cardio suave.` : "Toca descansar o algo de cardio suave.";
+  } else if (plan.status === "blockDone") {
+    kicker = "Todo hecho";
+    title = "Rutina completada 🎉";
+    meta = "Elige arriba cuántos días vas y cuándo empiezas.";
+  } else if (plan.status === "notStarted") {
+    kicker = "Descanso";
+    title = "Aún no empieza tu semana 😴";
+    meta = `Empieza el ${formatDateLabel(plan.block.start)}.`;
   }
 
   // Cronometro del entreno: lo empiezas tu y sigue aunque salgas de la app.
@@ -387,6 +517,12 @@ async function renderWorkoutView(container) {
   const today = todayISO();
   const plan = await computeTodayPlan();
   plan.partnerNote = await partnerNoteFor(plan);
+  // Ha entrenado antes del dia en que empezaba su semana: empieza hoy.
+  if (plan.block?.startedEarly && plan.settings.training.blockStart !== today) {
+    plan.settings.training.blockStart = today;
+    plan.settings.training.weekAsked = today;
+    await DB.put("settings", plan.settings);
+  }
   // Se apunta que hoy se ha sugerido descanso (si luego se entrena, la cuenta
   // de dias seguidos empieza hoy; ver updateDayCycleBookkeeping).
   if ((plan.restSuggested || plan.status === "restDay") && plan.settings.restSuggestedDate !== today) {
@@ -485,7 +621,7 @@ async function renderWorkoutView(container) {
              <p class="hint">¿Cuántos días vas a poder entrenar esta semana?</p>
              ${weekDaysChipsHtml(plan)}
            </div>`
-        : ""
+        : weekBlockCardHtml(plan)
     }
     ${todayHeroHtml(
       plan,
@@ -536,6 +672,7 @@ async function renderWorkoutView(container) {
     });
   }
 
+  bindWeekBlockCard(plan, rerender);
   container.querySelectorAll(".week-card [data-week-days]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       await saveDaysThisWeek(Number(btn.dataset.weekDays), plan.weekStart);

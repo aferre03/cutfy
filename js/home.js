@@ -7,7 +7,7 @@
 function mascotMood(plan, lastTrainedISO, prToday) {
   if (prToday) return "party";
   if (plan.trainedToday && plan.status !== "finished") return "train";
-  if (plan.status === "restDay" || plan.status === "weekDone") return "sleep";
+  if (["restDay", "weekDone", "blockDone", "notStarted"].includes(plan.status)) return "sleep";
   if (lastTrainedISO) {
     const days = Math.round((Date.parse(todayISO()) - Date.parse(lastTrainedISO)) / 86400000);
     if (days >= 4) return "sad";
@@ -84,6 +84,18 @@ async function renderHomeView(container) {
     todayTitle = "Semana completada 🎉";
     todayMeta = "Toca descansar o algo de cardio suave.";
     cta = "Ver entreno";
+  } else if (plan.status === "blockDone") {
+    todayTitle = "Rutina completada 🎉";
+    todayMeta = "Elige cuántos días vas y cuándo empiezas.";
+    cta = "Elegir";
+  } else if (plan.status === "notStarted") {
+    todayTitle = "Aún no empieza tu semana 😴";
+    todayMeta = `Empieza el ${formatDateLabel(plan.block.start)}.`;
+    cta = "Ver entreno";
+  }
+  if (plan.blockQuestion === "ended") {
+    todayMeta = "Tu semana ha terminado: ¿continúas con lo que falta o empiezas otra?";
+    cta = "Elegir";
   }
 
   // Semana
