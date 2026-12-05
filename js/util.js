@@ -44,8 +44,20 @@ function formatDateLabel(dateISO) {
   return DATE_LABEL_FORMATTER.format(new Date(`${dateISO}T00:00:00`));
 }
 
-function formatSegments(segments) {
-  return segments.map((s) => `${s.reps}×${fmtW(s.weight)}`).join(" + ");
+/** "10×60 kg + 8×50 kg". measure (ver measureOf): en los de tiempo, segundos
+ * ("45 s"); en los de solo reps, "12 reps". */
+function formatSegments(segments, measure) {
+  return segments
+    .map((s) =>
+      s.time || measure === "time" ? fmtSecs(s.reps) : measure === "reps" && !s.weight ? `${s.reps} reps` : `${s.reps}×${fmtW(s.weight)}`
+    )
+    .join(" + ");
+}
+
+/** Segundos de un ejercicio por tiempo: "45 s" o "1:30 min". */
+function fmtSecs(sec) {
+  const n = Math.max(0, Math.round(Number(sec) || 0));
+  return n < 60 ? `${n} s` : `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")} min`;
 }
 
 async function getTodaySets(exerciseId, today) {
@@ -162,4 +174,27 @@ function startClockTicker() {
   };
   tick();
   clockTicker = setInterval(tick, 1000);
+}
+
+// El servidor (ligas, grupos, copia) puede no responder, p. ej. con Cloudflare
+// bloqueado durante el futbol: mejor un aviso a los 10 s que cargar para siempre.
+const SERVER_TIMEOUT_MS = 10000;
+const SERVER_DOWN_TEXT = "El servidor no responde ahora mismo (a veces pasa durante el fútbol). Tus entrenos funcionan igual; prueba más tarde.";
+
+/** fetch con limite de espera. Si se pasa, lanza un error con nombre "TimeoutError". */
+async function fetchWithTimeout(url, options = {}, ms = SERVER_TIMEOUT_MS) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, { ...options, signal: ctrl.signal });
+  } catch (e) {
+    if (ctrl.signal.aborted) {
+      const err = new Error(SERVER_DOWN_TEXT);
+      err.name = "TimeoutError";
+      throw err;
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
 }

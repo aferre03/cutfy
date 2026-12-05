@@ -44,6 +44,10 @@ const FAQ_SECTIONS = [
         a: "Si llevas 3 sesiones sin superar tu mejor marca en un ejercicio, el 💡 te avisa y te propone qué probar. Si llegas a 5, te propone una semana de descarga (bajar un 10 % y volver a subir) o cambiar a una variante. En déficit, mantener ya es buena señal.",
       },
       {
+        q: "¿Cómo apunto la plancha u otros ejercicios por tiempo?",
+        a: "Cada ejercicio se puede medir de tres formas: peso y reps, solo reps (dominadas, flexiones…) o tiempo. Se cambia en el ⚙️ del ejercicio al entrenar o en Editar rutina. En los de tiempo pulsa ▶️ Empezar a contar: tienes 3 segundos para colocarte, vibra al empezar y al llegar a tu objetivo, y al pulsar Parar se apuntan los segundos solos. Las planchas ya vienen por tiempo. Al importar una rutina, pon una «s» detrás: «Plancha lateral 2x30-40 s».",
+      },
+      {
         q: "¿Cómo apunto el peso?",
         a: "Siempre solo los discos que pones. El peso de la barra (20 kg la olímpica) o del carro de la máquina lo suma la app: se asume uno típico y, si el de tu gimnasio es otro, lo cambias al registrar ese ejercicio o en ⚙️ Ajustes → Barras y máquinas. En máquinas de pila y poleas, el número que marca; en mancuernas, el peso de una.",
       },
@@ -259,6 +263,10 @@ const FAQ_SECTIONS = [
       {
         q: "¿Cómo funciona la Liga?",
         a: "Creas una liga, eliges qué ejercicios cuentan y pasas el enlace a tus amigos. Cada mes se compite en fuerza para tu peso, en progreso y en días entrenados. Hay chat y puedes dar un 🔔 toque a quien no va al gym. Los ejercicios salen de la rutina de quien crea la liga. Al unirte eliges: adaptar toda tu rutina, solo una parte, o competir solo en los que ya haces; y puedes compartir ejercicios tuyos (a los demás les llega un aviso). Basta con apuntar tus series en el día: se suben solas. Puede haber varios admins (⭐), que cambian el nombre y los ejercicios. Con los avisos activados (Liga → Activar avisos) los toques y quién entra te llegan al momento, aunque tengas la app cerrada.",
+      },
+      {
+        q: "¿Funciona sin internet?",
+        a: "Sí. Una vez abierta una vez, la app se guarda en el móvil: sin cobertura en el gym o si el servidor no responde (a veces pasa durante los partidos de fútbol), abre igual en unos segundos con lo guardado y puedes entrenar y apuntar todo. Solo las ligas, los grupos y la copia en la nube necesitan internet; se ponen al día solos cuando vuelve.",
       },
       {
         q: "¿Qué hago si la app falla o no abre?",

@@ -36,7 +36,7 @@ async function api(path, { method = "GET", body } = {}) {
   const profile = await getLeagueProfile();
   let res;
   try {
-    res = await fetch(`/api/${path}`, {
+    res = await fetchWithTimeout(`/api/${path}`, {
       method,
       headers: {
         "content-type": "application/json",
@@ -45,6 +45,7 @@ async function api(path, { method = "GET", body } = {}) {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch (e) {
+    if (e.name === "TimeoutError") throw new ApiError(e.message);
     throw new ApiError("Sin conexión. Las ligas necesitan internet.");
   }
   const data = await res.json().catch(() => ({}));

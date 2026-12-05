@@ -70,10 +70,16 @@ async function openMachineConfigSheet(exercise, onSaved) {
   const plateLoaded = typeof exercise.plateLoaded === "boolean" ? exercise.plateLoaded : assumed;
   const settingsNow = await DB.get("settings", "main");
   const allowBoost = !(settingsNow.training.noBoost || []).includes(exercise.id);
+  let measure = measureOf(exercise);
 
   const overlay = openSheetOverlay(`
     <div class="sheet">
       <div class="sheet-title">⚙️ ${escapeHtml(exercise.name)}</div>
+      <div class="field-label">Cómo se mide</div>
+      <div class="choice-row" id="measure-row">
+        ${MEASURES.map(([id, label]) => `<button class="choice-chip ${measure === id ? "active" : ""}" data-measure="${id}">${label}</button>`).join("")}
+      </div>
+      <p class="hint">«Tiempo» es para planchas y similares: apuntas segundos y tienes un ▶️ que los cuenta.</p>
       <div class="field-label">Ajustes de la máquina</div>
       <p class="hint">Marca los que apliquen. Se recordará el valor (1-${MACHINE_VALUE_MAX}) que pongas cada vez que entrenes este ejercicio.</p>
       <div class="sheet-options">
@@ -102,7 +108,13 @@ async function openMachineConfigSheet(exercise, onSaved) {
     </div>
   `);
 
-  overlay.querySelectorAll("input[type=checkbox]").forEach((cb) => {
+  overlay.querySelectorAll("[data-measure]").forEach((chip) =>
+    chip.addEventListener("click", () => {
+      measure = chip.dataset.measure;
+      overlay.querySelectorAll("[data-measure]").forEach((c) => c.classList.toggle("active", c === chip));
+    })
+  );
+  overlay.querySelectorAll("input[data-field]").forEach((cb) => {
     cb.addEventListener("change", () => {
       if (cb.checked) active.add(cb.dataset.field);
       else active.delete(cb.dataset.field);
@@ -111,6 +123,9 @@ async function openMachineConfigSheet(exercise, onSaved) {
   overlay.querySelector("#machine-cancel").addEventListener("click", () => overlay.remove());
   overlay.querySelector("#machine-save").addEventListener("click", async () => {
     exercise.machineFields = Array.from(active);
+    // Solo se guarda si cambia lo que asume la app.
+    if (measure === defaultMeasureFor(exercise.name)) delete exercise.measure;
+    else exercise.measure = measure;
     exercise.machineValues = exercise.machineValues || {};
     const checked = overlay.querySelector("#plate-loaded").checked;
     // Solo se guarda si cambia lo que asume la app.

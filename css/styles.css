@@ -422,6 +422,22 @@ body {
 .primary-btn:active { background: var(--accent-dark); }
 .secondary-btn { background: var(--panel-alt); color: var(--text); border: 1px solid var(--border); }
 
+.hold-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.hold-display {
+  font-size: 2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.hold-btn {
+  width: 100%;
+}
+
 .complete-banner {
   background: rgba(var(--accent-rgb), 0.12);
   border: 1px solid var(--accent-dark);

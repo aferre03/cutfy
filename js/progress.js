@@ -26,9 +26,32 @@ function normExerciseName(name) {
   return canonicalExerciseName(name).toLowerCase();
 }
 
+// Como se mide cada ejercicio: "weight" (peso y reps), "reps" (solo reps, sin
+// peso) o "time" (segundos, con cronometro). Se elige en ⚙️ del ejercicio; si
+// no, las planchas van por tiempo y el resto con peso.
+const MEASURES = [
+  ["weight", "🏋️ Peso y reps"],
+  ["reps", "🔢 Solo reps"],
+  ["time", "⏱️ Tiempo"],
+];
+const TIMED_BY_DEFAULT = new Set(["plancha", "plancha lateral", "plancha de copenhague"]);
+
+/** Lo que asume la app para un nombre de ejercicio. */
+function defaultMeasureFor(name) {
+  return TIMED_BY_DEFAULT.has(normExerciseName(name || "")) ? "time" : "weight";
+}
+
+/** Como se mide un ejercicio (el cambiado hoy usa lo de su propio nombre). */
+function measureOf(exercise) {
+  if (!exercise) return "weight";
+  if (exercise.measure && !exercise.isSwapped) return exercise.measure;
+  return defaultMeasureFor(exercise.name);
+}
+
 /** Fuerza estimada de un segmento con el peso TOTAL: lo apuntado (solo
  * discos) + el peso de la barra o maquina (base, ver baseWeightFor). */
 function segmentE1rm(seg, base = 0) {
+  if (seg.time) return 0; // segundos, no peso
   const total = seg.weight > 0 || base > 0 ? seg.weight + base : 0;
   return total > 0 ? total * (1 + seg.reps / 30) : 0;
 }
@@ -119,9 +142,12 @@ function compareSets(newSegments, prevSegments, ctx = {}) {
   let downLimit = ctx.inCut ? E1RM_DOWN_CUT : E1RM_DOWN;
   if (ctx.laterBy >= 2) downLimit += E1RM_DOWN_LATER;
 
+  const timed = ctx.measure === "time" || newSegments.some((s) => s.time);
   const scoreText =
     now.kind === "load"
       ? `Fuerza estimada: ${fmtKg(prev.value)} → ${fmtKg(now.value)} ${wUnit()}`
+      : timed
+      ? `Tiempo: ${fmtSecs(prev.value)} → ${fmtSecs(now.value)}`
       : `Reps: ${prev.value} → ${now.value}`;
 
   // Subir de peso sin salirse del rango de reps es progresar (es justo lo
@@ -157,6 +183,7 @@ function compareSets(newSegments, prevSegments, ctx = {}) {
 function suggestForToday(exercise, history, ctx = {}) {
   const { repsLow: lo, repsHigh: hi, plannedSets } = exercise;
   const last = history.sessions[0];
+  if (ctx.measure === "time") return suggestTimed(exercise, last);
   if (!last) {
     return {
       kind: "first",
@@ -232,6 +259,19 @@ function suggestForToday(exercise, history, ctx = {}) {
     kind: "keep",
     text: `Objetivo: ${topW > 0 ? `${fmtKg(topW)} ${wUnit()}` : "mismo ejercicio"} y 1 rep más que la última vez (${repsList}).`,
   };
+}
+
+/** Consejo de un ejercicio por tiempo (plancha...): aguantar algo mas. */
+function suggestTimed({ repsLow: lo, repsHigh: hi, plannedSets }, last) {
+  const range = lo === hi ? `${lo} s` : `${lo}-${hi} s`;
+  if (!last) {
+    return { kind: "first", text: `Primera vez: aguanta ${range} con buena postura. Pulsa ▶️ y para cuando se te rompa la postura.` };
+  }
+  const secs = last.sets.map((s) => s.segments[0].reps);
+  if (last.sets.length >= plannedSets && secs.every((x) => x >= hi)) {
+    return { kind: "up", text: `Ya aguantas ${hi} s o más en todas las series: sube el objetivo (Objetivo ✏️) o pasa a una variante más difícil.` };
+  }
+  return { kind: "keep", text: `Objetivo: aguantar un poco más que la última vez (${secs.map(fmtSecs).join(", ")}).` };
 }
 
 /** Nota sobre el orden: si hoy el ejercicio va bastante antes o despues

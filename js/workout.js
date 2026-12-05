@@ -10,6 +10,8 @@ const workoutState = {
 /** Series extra pedidas hoy por ejercicio (no persistidas: viven mientras
  * dura la sesion de la pestana). Clave `${exerciseId}|${date}`. */
 const extraSetsRequested = {};
+// Segundos para colocarse antes de que el cronometro de un ejercicio por tiempo cuente.
+const HOLD_PREP_MS = 3000;
 
 function extraSetsKey(exerciseId, date) {
   return `${exerciseId}|${date}`;
@@ -620,7 +622,7 @@ async function renderWorkoutView(container) {
             <div class="exercise-name">${escapeHtml(view.name)}${
         view.isSwapped ? ' <span class="swap-tag">🔁 hoy</span>' : ""
       }</div>
-            <div class="exercise-meta">${sets}×${repsText(reps.repsLow, reps.repsHigh)} ${tags.join(" ")}${
+            <div class="exercise-meta">${sets}×${repsText(reps.repsLow, reps.repsHigh, measureOf(view))} ${tags.join(" ")}${
         view.note ? " · " + escapeHtml(view.note) : ""
       }</div>
             ${view.isSwapped ? `<div class="exercise-meta">en vez de ${escapeHtml(view.originalName)}</div>` : ""}
@@ -854,7 +856,9 @@ function bestSetOf(sets, base) {
  * rutina para siempre (con descanso, nombre...). */
 function openTodayObjectiveSheet(rawExercise, exercise, hasCustom, onSaved) {
   const v = { sets: exercise.plannedSets, repsLow: exercise.repsLow, repsHigh: exercise.repsHigh };
-  const limits = { sets: [1, 10], repsLow: [1, 50], repsHigh: [1, 50] };
+  const timed = measureOf(exercise.isSwapped ? exercise : rawExercise) === "time";
+  const limits = timed ? { sets: [1, 10], repsLow: [5, 600], repsHigh: [5, 600] } : { sets: [1, 10], repsLow: [1, 50], repsHigh: [1, 50] };
+  const step = (k) => (timed && k !== "sets" ? 5 : 1);
   const overlay = openSheetOverlay(`<div class="sheet" id="objective-sheet"></div>`);
   const el = overlay.querySelector("#objective-sheet");
   const row = (key, label) => `
@@ -870,7 +874,7 @@ function openTodayObjectiveSheet(rawExercise, exercise, hasCustom, onSaved) {
     el.innerHTML = `
       <div class="sheet-title">Objetivo de hoy</div>
       <p class="hint">${escapeHtml(exercise.name)} · solo cambia hoy; mañana vuelve a lo de tu rutina.</p>
-      <div class="objective-steppers">${row("sets", "Series")}${row("repsLow", "Reps mín.")}${row("repsHigh", "Reps máx.")}</div>
+      <div class="objective-steppers">${row("sets", "Series")}${row("repsLow", timed ? "Seg. mín." : "Reps mín.")}${row("repsHigh", timed ? "Seg. máx." : "Reps máx.")}</div>
       <button class="primary-btn" id="obj-today">Guardar solo para hoy</button>
       ${hasCustom ? `<button class="secondary-btn" id="obj-reset">↩️ Volver a lo de la rutina</button>` : ""}
       <button class="secondary-btn" id="obj-always">✏️ Cambiarlo en la rutina (siempre)</button>
@@ -879,7 +883,7 @@ function openTodayObjectiveSheet(rawExercise, exercise, hasCustom, onSaved) {
       btn.addEventListener("click", () => {
         const k = btn.dataset.k;
         const [min, max] = limits[k];
-        v[k] = Math.min(max, Math.max(min, v[k] + Number(btn.dataset.d)));
+        v[k] = Math.min(max, Math.max(min, v[k] + Number(btn.dataset.d) * step(k)));
         if (k === "repsLow" && v.repsHigh < v.repsLow) v.repsHigh = v.repsLow;
         if (k === "repsHigh" && v.repsLow > v.repsHigh) v.repsLow = v.repsHigh;
         paint();
@@ -904,9 +908,9 @@ function openTodayObjectiveSheet(rawExercise, exercise, hasCustom, onSaved) {
   paint();
 }
 
-/** "8-12" o "10" si el minimo y el maximo son iguales. */
-function repsText(low, high) {
-  return low === high ? `${low}` : `${low}-${high}`;
+/** "8-12" o "10" si el minimo y el maximo son iguales ("30-40 s" en los de tiempo). */
+function repsText(low, high, measure) {
+  return (low === high ? `${low}` : `${low}-${high}`) + (measure === "time" ? " s" : "");
 }
 
 // --- "+1 por tus dias": que es y como quitarlo ---
@@ -1331,6 +1335,10 @@ async function renderLogSetScreen(container, exerciseId) {
   // Series/reps cambiadas solo para hoy.
   const custom = todayCustom(settings, exerciseId);
   if (custom) Object.assign(exercise, { repsLow: custom.repsLow, repsHigh: custom.repsHigh });
+  // Peso y reps, solo reps o tiempo (segundos con cronometro).
+  const measure = measureOf(exercise);
+  const withWeight = measure === "weight";
+  const timed = measure === "time";
   // Kg de la barra/maquina que se suman a lo apuntado (solo discos).
   const base = baseWeightFor(exercise.name, equipmentBaseFor(settings));
   const hintInfo = weightHintInfo(exercise.name, equipmentBaseFor(settings));
@@ -1344,7 +1352,7 @@ async function renderLogSetScreen(container, exerciseId) {
   const showWeightNotice = hintInfo.ok
     ? !settings.equipmentConfirmed?.[baseKeyName]
     : !hintInfo.canSet && !history.sessions.length && !todaySets.length;
-  const advice = suggestForToday(exercise, history, { inCut, base });
+  const advice = suggestForToday(exercise, history, { inCut, base, measure });
   const posNote = positionNote(history);
   const laterBy = lastSession && lastSession.position ? history.todayPosition - lastSession.position : 0;
   const setNumber = todaySets.length + 1;
@@ -1362,7 +1370,7 @@ async function renderLogSetScreen(container, exerciseId) {
   // Discos a dos lados: lo que digas tu en ⚙️ del ejercicio o, si no, lo que asume la app.
   const plateLoaded = typeof rawExercise.plateLoaded === "boolean" ? rawExercise.plateLoaded : Boolean(baseInfo(exercise.name));
   // Calentamiento en todos (plegado): tu decides si lo haces.
-  const showWarmup = todaySets.length === 0;
+  const showWarmup = todaySets.length === 0 && withWeight;
 
   // Tu PR (mejor serie de siempre, contando las de hoy).
   const pr = bestSetOf([...history.sessions.flatMap((x) => x.sets), ...todaySets], base);
@@ -1382,7 +1390,10 @@ async function renderLogSetScreen(container, exerciseId) {
   else if (lastKnown) start = lastKnown.segments[0];
   else start = { reps: exercise.repsLow, weight: wUnit() === "lb" ? storeW(45) : 20 };
   // En pantalla el peso va en la unidad elegida (kg o lb); se guarda en kg.
-  const segmentsState = [{ reps: start.reps, weight: displayW(start.weight) }];
+  const segmentsState = [{ reps: start.reps, weight: withWeight ? displayW(start.weight) : 0 }];
+  // Cronometro de los ejercicios por tiempo: unos segundos para colocarse y
+  // luego cuenta hasta que se pulsa Parar.
+  const hold = { startedAt: null, ticker: null, buzzed: false };
 
   function renderPreviousBox() {
     if (previousSets.length === 0) {
@@ -1396,7 +1407,7 @@ async function renderLogSetScreen(container, exerciseId) {
         ${previousSets
           .map(
             (s) =>
-              `<div class="previous-set">Serie ${s.setNumber}: ${formatSegments(s.segments)}${
+              `<div class="previous-set">Serie ${s.setNumber}: ${formatSegments(s.segments, measure)}${
                 s.note ? ` <span class="previous-note">(${escapeHtml(s.note)})</span>` : ""
               }</div>`
           )
@@ -1412,7 +1423,37 @@ async function renderLogSetScreen(container, exerciseId) {
     return ` · ${diff > 0 ? "+" : ""}${Math.round(diff * 10) / 10} ${wUnit()}`;
   }
 
+  function holdHtml() {
+    const target = repsText(exercise.repsLow, exercise.repsHigh, "time");
+    return `
+      <div class="hold-box">
+        <div class="hold-display" id="hold-display" aria-live="polite">${hold.startedAt ? holdText() : `Objetivo ${target}`}</div>
+        <button class="${hold.startedAt ? "secondary-btn" : "primary-btn"} hold-btn" id="hold-btn">${hold.startedAt ? "⏹ Parar" : "▶️ Empezar a contar"}</button>
+      </div>`;
+  }
+
+  function holdText() {
+    const ms = Date.now() - hold.startedAt;
+    if (ms < 0) return `Colócate… ${Math.ceil(-ms / 1000)}`;
+    return fmtSecs(Math.floor(ms / 1000));
+  }
+
   function renderSegments() {
+    if (timed) {
+      const seg = segmentsState[0];
+      return `
+        <div class="segment-editor">
+          ${holdHtml()}
+          <div class="stepper-row">
+            <span class="stepper-title">Segundos</span>
+            <div class="stepper">
+              <button class="stepper-btn" data-action="secs-dec" data-i="0" aria-label="5 segundos menos">−5</button>
+              <input type="number" inputmode="numeric" pattern="[0-9]*" class="stepper-input" data-field="reps" aria-label="Segundos" data-i="0" value="${seg.reps}" />
+              <button class="stepper-btn" data-action="secs-inc" data-i="0" aria-label="5 segundos más">+5</button>
+            </div>
+          </div>
+        </div>`;
+    }
     return segmentsState
       .map(
         (seg, i) => `
@@ -1439,7 +1480,7 @@ async function renderLogSetScreen(container, exerciseId) {
               <button class="stepper-btn" data-action="reps-inc" data-i="${i}" aria-label="Una rep más">+</button>
             </div>
           </div>
-          <div class="stepper-row">
+          ${withWeight ? `<div class="stepper-row">
             <span class="stepper-title">Peso (${wUnit()})</span>
             <div class="stepper stepper-wide">
               <button class="stepper-btn" data-action="weight-dec5" data-i="${i}" aria-label="Quitar 5 de peso">−5</button>
@@ -1456,8 +1497,8 @@ async function renderLogSetScreen(container, exerciseId) {
               <button class="stepper-btn" data-action="weight-inc1" data-i="${i}" aria-label="Sumar 1 de peso">+1</button>
               <button class="stepper-btn" data-action="weight-inc5" data-i="${i}" aria-label="Sumar 5 de peso">+5</button>
             </div>
-          </div>
-          ${plateLoaded && seg.weight > 0 ? `<div class="plate-line">${platesText(seg.weight)}</div>` : ""}
+          </div>` : ""}
+          ${withWeight && plateLoaded && seg.weight > 0 ? `<div class="plate-line">${platesText(seg.weight)}</div>` : ""}
         </div>
       `
       )
@@ -1471,11 +1512,11 @@ async function renderLogSetScreen(container, exerciseId) {
       ? `<div class="strip-line"><span class="strip-label">Última vez · ${formatDateLabel(lastSession.date)}${
           lastSession.position ? ` · ${lastSession.position}º` : ""
         }</span>${previousSets
-          .map((s) => formatSegments(s.segments))
+          .map((s) => formatSegments(s.segments, measure))
           .join(" · ")}</div>`
       : `<div class="strip-line"><span class="strip-label">Primera vez</span>Aún no hay historial de este ejercicio.</div>`;
     const prLine = pr
-      ? `<div class="strip-line pr-line"><span class="strip-label">🏆 Tu PR · ${formatDateLabel(pr.set.date)}</span>${formatSegments(pr.set.segments)}</div>`
+      ? `<div class="strip-line pr-line"><span class="strip-label">🏆 Tu PR · ${formatDateLabel(pr.set.date)}</span>${formatSegments(pr.set.segments, measure)}</div>`
       : "";
     container.innerHTML = `
       <div class="log-set-screen">
@@ -1495,7 +1536,7 @@ async function renderLogSetScreen(container, exerciseId) {
             : ""
         }
         <div class="exercise-meta">
-          <button class="link-btn objective-btn" id="edit-objective-btn" title="Cambiar series, reps y descanso">Objetivo: ${exercise.plannedSets}×${repsText(exercise.repsLow, exercise.repsHigh)} ✏️</button>${
+          <button class="link-btn objective-btn" id="edit-objective-btn" title="Cambiar series, reps y descanso">Objetivo: ${exercise.plannedSets}×${repsText(exercise.repsLow, exercise.repsHigh, measure)} ✏️</button>${
             custom ? ` <span class="swap-tag">solo hoy</span>` : boostExtra ? ` <button class="boost-tag boost-btn" data-boost-id="${exerciseId}" aria-label="+${boostExtra} serie por tus días: qué es">+${boostExtra} por tus días</button>` : ""
           }${
       exercise.note ? " · " + escapeHtml(exercise.note) : ""
@@ -1519,7 +1560,7 @@ async function renderLogSetScreen(container, exerciseId) {
               }</div>
                <div id="segments-container">${renderSegments()}</div>
                ${
-                 showWeightNotice
+                 showWeightNotice && withWeight
                    ? `<div class="weight-notice"><div>⚖️ ${hintInfo.text}</div>${
                        hintInfo.canSet
                          ? `<div class="notice-actions"><button class="secondary-btn" id="base-weight-btn">${hintInfo.button}</button>${
@@ -1531,7 +1572,7 @@ async function renderLogSetScreen(container, exerciseId) {
                }
                <button class="primary-btn" id="save-set-btn">Guardar serie</button>
                <div class="set-extras">
-                 <button class="link-btn" id="add-segment-btn">+ Drop-set</button>
+                 ${timed ? "" : `<button class="link-btn" id="add-segment-btn">+ Drop-set</button>`}
                  <button class="link-btn" id="note-toggle">📝 Añadir nota</button>
                </div>
                <input type="text" id="set-note" class="note-input" placeholder="Nota (opcional, ej. 'N' agarre neutro)" maxlength="40" value="${escapeHtml(noteDraft.value)}" ${noteDraft.open ? "" : "hidden"} />`
@@ -1613,8 +1654,23 @@ async function renderLogSetScreen(container, exerciseId) {
         if (action === "weight-dec1") seg.weight = Math.max(0, seg.weight - 1);
         if (action === "weight-inc5") seg.weight += 5;
         if (action === "weight-dec5") seg.weight = Math.max(0, seg.weight - 5);
+        if (action === "secs-inc") seg.reps += 5;
+        if (action === "secs-dec") seg.reps = Math.max(0, seg.reps - 5);
         paint();
       });
+    });
+
+    document.getElementById("hold-btn")?.addEventListener("click", () => {
+      if (hold.startedAt) {
+        const secs = Math.max(0, Math.floor((Date.now() - hold.startedAt) / 1000));
+        stopHold();
+        segmentsState[0].reps = secs;
+      } else {
+        hold.startedAt = Date.now() + HOLD_PREP_MS;
+        hold.buzzed = false;
+        hold.ticker = setInterval(tickHold, 250);
+      }
+      paint();
     });
 
     // Al escribir directamente con el teclado (en vez de usar los botones
@@ -1660,7 +1716,7 @@ async function renderLogSetScreen(container, exerciseId) {
       if (noteDraft.open) noteInput.focus();
     });
 
-    document.getElementById("add-segment-btn").addEventListener("click", () => {
+    document.getElementById("add-segment-btn")?.addEventListener("click", () => {
       const last = segmentsState[segmentsState.length - 1];
       const suggestedWeight = Math.max(0, Math.round(last.weight * 0.8));
       segmentsState.push({ reps: last.reps, weight: suggestedWeight });
@@ -1672,13 +1728,20 @@ async function renderLogSetScreen(container, exerciseId) {
       const btn = e.currentTarget;
       if (btn.disabled) return;
       btn.disabled = true;
+      // Guardar con el cronometro en marcha apunta lo que lleva.
+      if (hold.startedAt) {
+        segmentsState[0].reps = Math.max(0, Math.floor((Date.now() - hold.startedAt) / 1000));
+        stopHold();
+      }
 
       const note = document.getElementById("set-note").value.trim();
       const newSet = {
         exerciseId,
         date: today,
         setNumber,
-        segments: segmentsState.map((s) => ({ ...s, weight: storeW(s.weight) })),
+        segments: segmentsState.map((s) =>
+          timed ? { reps: s.reps, weight: 0, time: true } : { reps: s.reps, weight: withWeight ? storeW(s.weight) : 0 }
+        ),
         note,
         timestamp: new Date().toISOString(),
         // Nombre del ejercicio hecho de verdad (puede ser un sustituto de
@@ -1695,12 +1758,13 @@ async function renderLogSetScreen(container, exerciseId) {
       const newScore = setScore(newSet.segments, base);
       const isPR = pr && newScore.kind === pr.kind && newScore.value > pr.value;
       const comparison = isPR
-        ? { kind: "up", label: "🏆 ¡Nuevo PR!", detail: `Tu mejor serie hasta hoy: ${formatSegments(pr.set.segments)}` }
+        ? { kind: "up", label: "🏆 ¡Nuevo PR!", detail: `Tu mejor serie hasta hoy: ${formatSegments(pr.set.segments, measure)}` }
         : compareSets(newSet.segments, previousForThisSet?.segments, {
         inCut,
         laterBy,
         repsLow: exercise.repsLow,
         base,
+        measure,
       });
       // Superserie (en el orden que sea): si al otro le falta la serie de
       // esta vuelta, se pasa a el sin descanso; si ya la hizo, descanso y
@@ -1725,6 +1789,28 @@ async function renderLogSetScreen(container, exerciseId) {
         }
       });
     });
+  }
+
+  function stopHold() {
+    clearInterval(hold.ticker);
+    hold.startedAt = null;
+    hold.ticker = null;
+  }
+
+  function tickHold() {
+    const el = document.getElementById("hold-display");
+    if (!el) return stopHold(); // se ha salido de la pantalla
+    el.textContent = holdText();
+    const secs = (Date.now() - hold.startedAt) / 1000;
+    // Vibra al empezar a contar y al llegar al minimo del objetivo.
+    if (secs >= 0 && hold.buzzed === false) {
+      hold.buzzed = "start";
+      navigator.vibrate?.(150);
+    }
+    if (secs >= exercise.repsLow && hold.buzzed === "start") {
+      hold.buzzed = "target";
+      navigator.vibrate?.([200, 100, 200]);
+    }
   }
 
   paint();

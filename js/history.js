@@ -323,6 +323,10 @@ function renderHistoryDetail(container, date, summary, cardio = []) {
 function openSetEditorSheet({ mode, set, exercise, date, setNumber, onSaved }) {
   // En pantalla en la unidad elegida (kg o lb); se guarda en kg.
   const segments = set ? set.segments.map((s) => ({ ...s, weight: displayW(s.weight) })) : [{ reps: exercise?.repsLow ?? 8, weight: 0 }];
+  // Por tiempo: segundos y sin peso; solo reps: sin peso.
+  const measure = set?.segments.some((s) => s.time) ? "time" : measureOf(exercise);
+  const timed = measure === "time";
+  const withWeight = measure === "weight" || segments.some((s) => s.weight > 0);
 
   const overlay = openSheetOverlay(`<div class="sheet" id="set-editor-sheet"></div>`);
   const sheetEl = overlay.querySelector("#set-editor-sheet");
@@ -338,7 +342,7 @@ function openSetEditorSheet({ mode, set, exercise, date, setNumber, onSaved }) {
         <div class="segment-editor">
           ${segments.length > 1 ? `<div class="segment-label">Segmento ${i + 1}</div>` : ""}
           <div class="stepper-row">
-            <span class="stepper-title">Reps</span>
+            <span class="stepper-title">${timed ? "Segundos" : "Reps"}</span>
             <div class="stepper">
               <button class="stepper-btn" data-action="reps-dec" data-i="${i}">−</button>
               <input type="number" inputmode="numeric" pattern="[0-9]*" class="stepper-input" data-field="reps" data-i="${i}" value="${
@@ -347,7 +351,7 @@ function openSetEditorSheet({ mode, set, exercise, date, setNumber, onSaved }) {
               <button class="stepper-btn" data-action="reps-inc" data-i="${i}">+</button>
             </div>
           </div>
-          <div class="stepper-row">
+          ${!withWeight || timed ? "" : `<div class="stepper-row">
             <span class="stepper-title">Peso (${wUnit()})</span>
             <div class="stepper stepper-wide">
               <button class="stepper-btn" data-action="weight-dec5" data-i="${i}">−5</button>
@@ -358,12 +362,12 @@ function openSetEditorSheet({ mode, set, exercise, date, setNumber, onSaved }) {
               <button class="stepper-btn" data-action="weight-inc1" data-i="${i}">+1</button>
               <button class="stepper-btn" data-action="weight-inc5" data-i="${i}">+5</button>
             </div>
-          </div>
+          </div>`}
         </div>
       `
         )
         .join("")}
-      <button class="secondary-btn" id="set-editor-add-segment">+ Añadir segmento (drop-set)</button>
+      ${timed ? "" : `<button class="secondary-btn" id="set-editor-add-segment">+ Añadir segmento (drop-set)</button>`}
       <button class="primary-btn" id="set-editor-save">Guardar</button>
       ${mode === "edit" ? `<button class="secondary-btn" id="set-editor-delete">Borrar serie</button>` : ""}
       <button class="secondary-btn" id="set-editor-cancel">Cancelar</button>
@@ -394,7 +398,7 @@ function openSetEditorSheet({ mode, set, exercise, date, setNumber, onSaved }) {
       });
     });
 
-    sheetEl.querySelector("#set-editor-add-segment").addEventListener("click", () => {
+    sheetEl.querySelector("#set-editor-add-segment")?.addEventListener("click", () => {
       const last = segments[segments.length - 1];
       segments.push({ reps: last.reps, weight: Math.max(0, Math.round(last.weight * 0.8)) });
       paint();
@@ -412,7 +416,7 @@ function openSetEditorSheet({ mode, set, exercise, date, setNumber, onSaved }) {
     }
 
     sheetEl.querySelector("#set-editor-save").addEventListener("click", async () => {
-      const cleanSegments = segments.map((s) => ({ ...s, weight: storeW(s.weight) }));
+      const cleanSegments = segments.map((s) => (timed ? { reps: s.reps, weight: 0, time: true } : { ...s, weight: storeW(s.weight) }));
       if (mode === "edit") {
         set.segments = cleanSegments;
         await DB.put("sets", set);

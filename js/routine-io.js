@@ -91,9 +91,24 @@ function parseRest(text) {
   return null;
 }
 
-function exerciseFrom(name, sets, lo, hi, rest) {
+// "2x30-40 s", "3x45seg", "3x30 segundos": el ejercicio va por tiempo.
+const TIME_UNIT_RE = /^\s*(?:s|seg(?:undos?)?|sec|")(?![a-zñ])/i;
+
+function exerciseFrom(name, sets, lo, hi, rest, timed = false) {
   const match = matchExerciseName(name);
   const compound = COMPOUND_GROUPS.includes(getExerciseInfo(match.name)?.group);
+  timed = timed || (Boolean(lo) && defaultMeasureFor(match.name) === "time");
+  if (timed) {
+    return {
+      name: match.name,
+      known: match.known,
+      sets: Math.min(10, Math.max(1, sets || 3)),
+      repsLow: lo || 30,
+      repsHigh: Math.max(hi || lo || 45, lo || 0),
+      rest: rest || 60,
+      measure: "time",
+    };
+  }
   return {
     name: match.name,
     known: match.known,
@@ -124,7 +139,8 @@ function parseRoutineText(text) {
       const [day, name, sets, reps, rest] = line.split(/[;\t]/).map((c) => c.trim());
       if (!name || !/\d/.test(sets || "")) continue; // cabecera u otra cosa
       const [lo, hi] = String(reps || "").split(/[-–a]/).map((n) => parseInt(n, 10));
-      dayNamed(day || `Día ${days.length + 1}`).exercises.push(exerciseFrom(name, parseInt(sets, 10), lo, hi, parseRest(rest || "")));
+      const timed = /\d\s*(?:s|seg(?:undos?)?|sec|")\s*$/i.test(String(reps || ""));
+      dayNamed(day || `Día ${days.length + 1}`).exercises.push(exerciseFrom(name, parseInt(sets, 10), lo, hi, parseRest(rest || ""), timed));
     }
     return { days: days.filter((d) => d.exercises.length) };
   }
@@ -148,9 +164,11 @@ function parseRoutineText(text) {
     if (m || bullet) {
       if (!current) current = dayNamed("Día 1");
       const name = (m ? line.slice(0, m.index) : line).replace(/[\s:–—|,(-]+$/, "");
-      const after = m ? line.slice(m.index + m[0].length) : "";
+      let after = m ? line.slice(m.index + m[0].length) : "";
+      const timed = TIME_UNIT_RE.test(after);
+      if (timed) after = after.replace(TIME_UNIT_RE, "");
       if (!name) continue;
-      current.exercises.push(exerciseFrom(name, m && Number(m[1]), m && Number(m[2]), m && Number(m[3] || m[2]), parseRest(after)));
+      current.exercises.push(exerciseFrom(name, m && Number(m[1]), m && Number(m[2]), m && Number(m[3] || m[2]), parseRest(after), timed));
     } else {
       const name = line.replace(/^#+\s*/, "").replace(/^d[ií]a\s*\d+\s*[:\-–]\s*(?=\S)/i, "").replace(/:$/, "").trim();
       current = dayNamed(name || `Día ${days.length + 1}`);
@@ -196,7 +214,7 @@ async function routineToText() {
     const exercises = await getDayExercises(dayId);
     if (!exercises.length) continue;
     blocks.push(
-      [dayLabel(dayId), ...exercises.map((e) => `${e.name} ${e.plannedSets}x${e.repsLow}-${e.repsHigh} ${restText(e.defaultRestSeconds)}`)].join("\n")
+      [dayLabel(dayId), ...exercises.map((e) => `${e.name} ${e.plannedSets}x${e.repsLow}-${e.repsHigh}${measureOf(e) === "time" ? " s" : ""} ${restText(e.defaultRestSeconds)}`)].join("\n")
     );
   }
   const variants = ownDays
@@ -282,6 +300,7 @@ async function applyImportedRoutine(parsed) {
         repsHigh: e.repsHigh,
         plannedSets: e.sets,
         defaultRestSeconds: e.rest,
+        ...(e.measure && e.measure !== defaultMeasureFor(e.name) ? { measure: e.measure } : {}),
         note: "",
         machineFields: [],
         machineValues: {},
@@ -340,7 +359,7 @@ function openImportPreview(parsed, sourceText, onDone) {
           <ul class="tips-list">${d.exercises
             .map(
               (e) =>
-                `<li>${e.known ? "" : "❔ "}<strong>${escapeHtml(e.name)}</strong> <span class="hint">${e.sets}×${e.repsLow === e.repsHigh ? e.repsLow : `${e.repsLow}-${e.repsHigh}`} · ${restText(e.rest)}</span></li>`
+                `<li>${e.known ? "" : "❔ "}<strong>${escapeHtml(e.name)}</strong> <span class="hint">${e.sets}×${e.repsLow === e.repsHigh ? e.repsLow : `${e.repsLow}-${e.repsHigh}`}${e.measure === "time" ? " s" : ""} · ${restText(e.rest)}</span></li>`
             )
             .join("")}</ul>
         </div>`

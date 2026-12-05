@@ -357,6 +357,8 @@ async function renameExerciseHistory(exerciseId, oldName, newName) {
  * el nuevo solo sale hoy y no cambia la rutina. */
 function openExerciseEditSheet(exercise, dayId, onSaved, { onlyToday = false } = {}) {
   const isNew = !exercise;
+  const measureNow = exercise ? measureOf(exercise) : "weight";
+  const isTimed = measureNow === "time";
   const overlay = openSheetOverlay(`
     <div class="sheet">
       <div class="sheet-title">${isNew ? (onlyToday ? "Ejercicio solo para hoy" : "Nuevo ejercicio") : "Editar ejercicio"}</div>
@@ -367,20 +369,25 @@ function openExerciseEditSheet(exercise, dayId, onSaved, { onlyToday = false } =
       }" />
       <div id="f-type-box"></div>
 
+      <label class="field-label" for="f-measure">Cómo se mide</label>
+      <select id="f-measure" class="note-input">
+        ${MEASURES.map(([id, label]) => `<option value="${id}" ${measureNow === id ? "selected" : ""}>${label}</option>`).join("")}
+      </select>
+
       <div class="field-row">
         <div>
           <label class="field-label" for="f-sets">Series</label>
           <input type="number" inputmode="numeric" pattern="[0-9]*" id="f-sets" class="note-input" min="1" max="10" value="${exercise?.plannedSets ?? 3}" />
         </div>
         <div>
-          <label class="field-label" for="f-reps-low">Reps min</label>
-          <input type="number" inputmode="numeric" pattern="[0-9]*" id="f-reps-low" class="note-input" min="1" max="50" value="${
+          <label class="field-label" for="f-reps-low" id="f-reps-low-label">${isTimed ? "Seg. min" : "Reps min"}</label>
+          <input type="number" inputmode="numeric" pattern="[0-9]*" id="f-reps-low" class="note-input" min="1" max="600" value="${
             exercise?.repsLow ?? 8
           }" />
         </div>
         <div>
-          <label class="field-label" for="f-reps-high">Reps max</label>
-          <input type="number" inputmode="numeric" pattern="[0-9]*" id="f-reps-high" class="note-input" min="1" max="50" value="${
+          <label class="field-label" for="f-reps-high" id="f-reps-high-label">${isTimed ? "Seg. max" : "Reps max"}</label>
+          <input type="number" inputmode="numeric" pattern="[0-9]*" id="f-reps-high" class="note-input" min="1" max="600" value="${
             exercise?.repsHigh ?? 12
           }" />
         </div>
@@ -403,6 +410,12 @@ function openExerciseEditSheet(exercise, dayId, onSaved, { onlyToday = false } =
   `);
 
   overlay.querySelector("#edit-cancel").addEventListener("click", () => overlay.remove());
+  const measureSel = overlay.querySelector("#f-measure");
+  measureSel.addEventListener("change", () => {
+    const t = measureSel.value === "time";
+    overlay.querySelector("#f-reps-low-label").textContent = t ? "Seg. min" : "Reps min";
+    overlay.querySelector("#f-reps-high-label").textContent = t ? "Seg. max" : "Reps max";
+  });
 
   // Si el nombre no esta en el catalogo, se pregunta que tipo de ejercicio
   // es y con que material, para que la app sepa que trabaja (musculos,
@@ -455,6 +468,8 @@ function openExerciseEditSheet(exercise, dayId, onSaved, { onlyToday = false } =
     const repsHigh = Math.max(repsLow, Number(overlay.querySelector("#f-reps-high").value) || repsLow);
     const defaultRestSeconds = Math.max(0, Number(overlay.querySelector("#f-rest").value) || 90);
     const note = overlay.querySelector("#f-note").value.trim();
+    // Solo se guarda si cambia lo que asume la app para ese nombre.
+    const measure = measureSel.value === defaultMeasureFor(name) ? undefined : measureSel.value;
     const groupSel = overlay.querySelector("#f-group");
     if (groupSel) {
       const settings = await DB.get("settings", "main");
@@ -482,6 +497,7 @@ function openExerciseEditSheet(exercise, dayId, onSaved, { onlyToday = false } =
         machineValues: {},
         swapToday: null,
         alternatives: [],
+        ...(measure ? { measure } : {}),
         ...(onlyToday ? { onlyDate: todayISO() } : {}),
       });
     } else {
@@ -496,6 +512,8 @@ function openExerciseEditSheet(exercise, dayId, onSaved, { onlyToday = false } =
       exercise.plannedSets = plannedSets;
       exercise.defaultRestSeconds = defaultRestSeconds;
       exercise.note = note;
+      if (measure) exercise.measure = measure;
+      else delete exercise.measure;
       await DB.put("exercises", exercise);
     }
     if (!onlyToday) await markRoutineCustomized();

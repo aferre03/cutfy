@@ -246,7 +246,7 @@ function bindCalendar(container, setsByDate, cardioByDate, exerciseById, setName
         if (dayId) dayCount.set(dayId, (dayCount.get(dayId) || 0) + 1);
         const name = setName(s);
         if (!byExercise.has(name)) byExercise.set(name, []);
-        byExercise.get(name).push(s.segments.map((g) => (g.weight ? `${g.reps}×${fmtW(g.weight)}` : `${g.reps} reps`)).join(" + "));
+        byExercise.get(name).push(s.segments.map((g) => (g.time ? fmtSecs(g.reps) : g.weight ? `${g.reps}×${fmtW(g.weight)}` : `${g.reps} reps`)).join(" + "));
       }
       const dayId = [...dayCount.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
       const lines = [...byExercise.entries()].map(
@@ -442,9 +442,22 @@ async function renderChartsView(container) {
   // --- Fuerza estimada por ejercicio ---
   const loadByName = new Map();
   const records = new Map();
+  // Ejercicios por tiempo (plancha...): el mejor tiempo de cada dia.
+  const timeByName = new Map();
+  const timeRecords = new Map();
   for (const s of sets) {
     const name = setName(s);
     if (!name) continue;
+    if (s.segments.some((g) => g.time)) {
+      const secs = Math.max(...s.segments.map((g) => g.reps || 0));
+      if (!timeByName.has(name)) timeByName.set(name, new Map());
+      const byDate = timeByName.get(name);
+      byDate.set(s.date, Math.max(byDate.get(s.date) || 0, secs));
+      const rec = timeRecords.get(name);
+      if (!rec || secs > rec.value) timeRecords.set(name, { name, value: secs, date: s.date, timed: true, first: rec && rec.first < s.date ? rec.first : s.date });
+      else if (s.date < rec.first) rec.first = s.date;
+      continue;
+    }
     const base = baseWeightFor(name, equipmentBaseFor(settings));
     const sc = setScore(s.segments, base);
     if (sc.kind !== "load") continue;
@@ -458,14 +471,14 @@ async function renderChartsView(container) {
   // Records: mejor serie (1RM estimado) de cada ejercicio, los mas recientes
   // primero. "Nuevo" si es de las 2 ultimas semanas y supera algo anterior.
   const twoWeeksAgo = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
-  const recordList = [...records.values()].sort((a, b) => b.date.localeCompare(a.date) || b.value - a.value);
+  const recordList = [...records.values(), ...timeRecords.values()].sort((a, b) => b.date.localeCompare(a.date) || b.value - a.value);
   const recordRowHtml = (r) => `
     <li class="record-row">
       <div class="record-main">
         <div class="record-name">${escapeHtml(r.name)}${r.date >= twoWeeksAgo && r.first < r.date ? ' <span class="record-new">nuevo</span>' : ""}</div>
-        <div class="hint">${r.seg ? `${fmtW(r.seg.weight)} × ${r.seg.reps}` : ""} · ${shortDate(r.date)}</div>
+        <div class="hint">${r.seg ? `${fmtW(r.seg.weight)} × ${r.seg.reps}` : r.timed ? "Por tiempo" : ""} · ${shortDate(r.date)}</div>
       </div>
-      <div class="record-value">${fmtW(r.value)}<span class="hint">1RM est.</span></div>
+      <div class="record-value">${r.timed ? `${fmtSecs(r.value)}<span class="hint">mejor tiempo</span>` : `${fmtW(r.value)}<span class="hint">1RM est.</span>`}</div>
     </li>`;
   const exerciseNames = [...loadByName.keys()].sort((a, b) => loadByName.get(b).size - loadByName.get(a).size || a.localeCompare(b, "es"));
   if (!chartsState.exercise || !loadByName.has(chartsState.exercise)) chartsState.exercise = exerciseNames[0] || null;
@@ -473,6 +486,13 @@ async function renderChartsView(container) {
     ? [...loadByName.get(chartsState.exercise).entries()]
         .sort((a, b) => a[0].localeCompare(b[0]))
         .map(([d, v]) => ({ x: d, y: displayW(v), tip: `<strong>${fmtW(v)}</strong> estimados · ${shortDate(d)}` }))
+    : [];
+  const timedNames = [...timeByName.keys()].sort((a, b) => timeByName.get(b).size - timeByName.get(a).size || a.localeCompare(b, "es"));
+  if (!chartsState.timed || !timeByName.has(chartsState.timed)) chartsState.timed = timedNames[0] || null;
+  const timedPoints = chartsState.timed
+    ? [...timeByName.get(chartsState.timed).entries()]
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([d, v]) => ({ x: d, y: v, tip: `<strong>${fmtSecs(v)}</strong> · ${shortDate(d)}` }))
     : [];
   const bestStrength = strengthPoints.length ? Math.max(...strengthPoints.map((p) => p.y)) : null;
 
@@ -562,10 +582,23 @@ async function renderChartsView(container) {
     </section>
 
     ${
+      timedNames.length
+        ? `<section class="chart-card">
+             <h3 class="chart-title">⏱️ Ejercicios por tiempo</h3>
+             <select id="chart-timed" class="note-input">${timedNames
+               .map((n) => `<option value="${escapeHtml(n)}" ${n === chartsState.timed ? "selected" : ""}>${escapeHtml(n)}</option>`)
+               .join("")}</select>
+             <p class="hint">Mejor marca: <strong>${fmtSecs(Math.max(...timedPoints.map((p) => p.y)))}</strong> (lo que más aguantaste cada día).</p>
+             ${lineChartHtml("timed", timedPoints, "segundos")}
+           </section>`
+        : ""
+    }
+
+    ${
       recordList.length
         ? `<section class="chart-card">
              <h3 class="chart-title">🏅 Tus récords</h3>
-             <p class="hint">Tu mejor serie de cada ejercicio (por fuerza estimada), los más recientes primero.</p>
+             <p class="hint">Tu mejor serie de cada ejercicio (por fuerza estimada, o tiempo en los de tiempo), los más recientes primero.</p>
              <ul class="record-list">${recordList.slice(0, 5).map(recordRowHtml).join("")}</ul>
              ${
                recordList.length > 5
@@ -618,6 +651,12 @@ async function renderChartsView(container) {
   }
   bindChart(container, "weight", weightPoints, "line");
   bindChart(container, "strength", strengthPoints, "line");
+  bindChart(container, "timed", timedPoints, "line");
+  const timedSelect = container.querySelector("#chart-timed");
+  timedSelect?.addEventListener("change", () => {
+    chartsState.timed = timedSelect.value;
+    renderChartsView(container);
+  });
   bindChart(container, "sets", setsPerWeek, "bar");
   bindCalendar(container, setsByDate, cardioByDate, new Map(exercises.map((e) => [e.id, e])), setName, today);
   bindChart(container, "cardio", cardioPerWeek, "bar");

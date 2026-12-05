@@ -91,8 +91,9 @@ async function decryptBackup(code, b64) {
 async function backupFetch(id, options = {}) {
   let res;
   try {
-    res = await fetch(`/api/backup/${id}`, { ...options, headers: { "content-type": "application/json" } });
+    res = await fetchWithTimeout(`/api/backup/${id}`, { ...options, headers: { "content-type": "application/json" } }, 30000);
   } catch (e) {
+    if (e.name === "TimeoutError") throw e;
     throw new Error("Sin conexión. La copia en la nube necesita internet.");
   }
   const data = await res.json().catch(() => ({}));

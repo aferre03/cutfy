@@ -1,9 +1,10 @@
 // Network-first: con conexion siempre coge la version mas nueva al momento
-// (y va guardando copia); sin conexion cae a esa copia guardada, para que
-// Cutfy siga funcionando en el gym sin señal. Los datos reales viven en
+// (y va guardando copia); sin conexion, o si el servidor no responde en 3 s,
+// cae a esa copia guardada, para que Cutfy siga funcionando en el gym sin
+// señal o con Cloudflare caido. Los datos reales viven en
 // IndexedDB, no aqui.
 
-const CACHE_NAME = "cutfy-cache-v5.4.1";
+const CACHE_NAME = "cutfy-cache-v5.5.0";
 const ASSETS = [
   "./",
   "./index.html",
@@ -143,18 +144,51 @@ self.addEventListener("notificationclick", (event) => {
   );
 });
 
+// Si internet no responde en este tiempo (p. ej. Cloudflare bloqueado durante
+// los partidos), se abre con la copia guardada y la descarga sigue por detras.
+const NETWORK_TIMEOUT_MS = 3000;
+
+/** Internet primero, pero sin quedarse colgada: si tarda, falla o devuelve
+ *  un error, usa la copia guardada (si la hay). */
+async function networkOrCache(request, { fetchFn, match, put, timeoutMs = NETWORK_TIMEOUT_MS, keepAlive = () => {} }) {
+  const usable = (res) => res && (res.ok || res.type === "opaqueredirect");
+  const network = Promise.resolve()
+    .then(() => fetchFn(request))
+    .then((res) => {
+      if (res && res.ok) keepAlive(Promise.resolve().then(() => put(request, res.clone())).catch(() => {}));
+      return res;
+    });
+  keepAlive(network.catch(() => {}));
+  let timer;
+  const slow = new Promise((resolve) => (timer = setTimeout(() => resolve("slow"), timeoutMs)));
+  try {
+    const first = await Promise.race([network, slow]);
+    if (first !== "slow" && usable(first)) return first;
+    const cached = await match(request);
+    if (cached) return cached;
+    return first === "slow" ? await network : first;
+  } catch (e) {
+    const cached = await match(request);
+    if (cached) return cached;
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   // La API de las ligas siempre en directo, nunca desde la copia guardada.
   if (new URL(event.request.url).pathname.startsWith("/api/")) return;
 
+  const navigate = event.request.mode === "navigate";
   event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-        return response;
-      })
-      .catch(() => caches.match(event.request))
+    networkOrCache(event.request, {
+      fetchFn: (req) => fetch(req),
+      match: async (req) =>
+        (await caches.match(req, { ignoreSearch: navigate })) || (navigate ? caches.match("./") : undefined),
+      put: (req, res) => caches.open(CACHE_NAME).then((cache) => cache.put(req, res)),
+      keepAlive: (p) => event.waitUntil(p),
+    })
   );
 });
