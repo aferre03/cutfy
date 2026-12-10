@@ -289,7 +289,7 @@ function openWeekDaysSheet(plan, onChanged) {
 
 function todayHeroHtml(plan, zones = [], showFinish = false, time = null, cardioToday = []) {
   const dayText = plan.cycle
-    ? `Día ${((plan.dayNumber - 1) % new Set(plan.split).size) + 1} de ${new Set(plan.split).size}`
+    ? `Día ${((plan.dayNumber - 1) % (new Set(plan.split).size || 1)) + 1} de ${new Set(plan.split).size || 1}`
     : plan.dayNumber <= plan.daysPerWeek
     ? `Día ${plan.dayNumber} de ${plan.daysPerWeek}`
     : "Día extra";

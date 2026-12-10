@@ -4,7 +4,7 @@
 // señal o con Cloudflare caido. Los datos reales viven en
 // IndexedDB, no aqui.
 
-const CACHE_NAME = "cutfy-cache-v5.5.0";
+const CACHE_NAME = "cutfy-cache-v5.5.1";
 const ASSETS = [
   "./",
   "./index.html",

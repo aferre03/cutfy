@@ -130,6 +130,7 @@ async function ensureSeeded() {
   await migrateExercises();
   await syncRoutine();
   await migrateTraining();
+  await repairCustomDays();
   await migrateSetNames();
   await migrateExerciseNames();
 }
@@ -214,12 +215,42 @@ async function migrateTraining() {
 
   for (const day of await DB.getAll("days")) {
     if (day.program && day.program.includes("|")) continue;
+    // La rutina propia no es un programa antiguo: no se toca (antes se movia
+    // a otro programa en cada arranque y la rutina "desaparecia").
+    if (day.program === "custom") continue;
     // Sin programa = PPL de siempre (o dias propios); con uno antiguo, su equivalente.
     day.program = programKey(migratedTraining(day.program || "athletic"));
     if (day.slot === undefined) day.slot = ["push", "pull", "leg"].includes(day.id) ? day.id : null;
     await DB.put("days", day);
   }
   await ensureProgramDays(settings.training);
+}
+
+const CUSTOM_SLOT_RE = /^c[0-9a-z]{6,}(?:_\d+)?$/;
+
+/** Arreglo v5.5.1: hasta ahora, al arrancar la app en frio, los dias de la
+ * rutina propia se movian a otro programa (seguian guardados, con sus
+ * ejercicios, pero no se veian). Se devuelven a la rutina propia: los de la
+ * ultima rutina importada (o los que usa "Con N dias") y los creados a mano
+ * despues. Si ya hay una rutina propia visible, no se mezcla nada. */
+async function repairCustomDays() {
+  const settings = await DB.get("settings", "main");
+  const days = await DB.getAll("days");
+  if (days.some((d) => d.program === "custom" && d.slot)) return;
+  const lost = days.filter((d) => d.program !== "custom" && typeof d.slot === "string" && CUSTOM_SLOT_RE.test(d.slot));
+  if (!lost.length) return;
+  const stampOf = (slot) => slot.match(/^c([0-9a-z]+)_\d+$/)?.[1] || null;
+  const timeOf = (slot) => (stampOf(slot) ? parseInt(stampOf(slot), 36) : Number(slot.slice(1, 14)) || 0);
+  const used = new Set(Object.values(settings?.training?.customSplits || {}).flat());
+  const imported = lost.filter((d) => stampOf(d.slot));
+  const anchorPool = imported.filter((d) => used.has(d.slot)).length ? imported.filter((d) => used.has(d.slot)) : imported;
+  const anchor = anchorPool.sort((a, b) => timeOf(b.slot) - timeOf(a.slot))[0] || null;
+  const anchorStamp = anchor ? stampOf(anchor.slot) : null;
+  const anchorTime = anchor ? timeOf(anchor.slot) : 0;
+  const back = lost.filter((d) =>
+    used.has(d.slot) || (anchorStamp ? stampOf(d.slot) === anchorStamp : false) || (!stampOf(d.slot) && timeOf(d.slot) >= anchorTime)
+  );
+  for (const day of back) await DB.put("days", { ...day, program: "custom" });
 }
 
 /** Anade a ejercicios ya guardados los campos incorporados despues del
