@@ -67,7 +67,7 @@ function sectionOf(viewId) {
 // grande = rediseno; mediano = algo nuevo; pequeno = arreglos. Tiene que
 // coincidir con CACHE_NAME en service-worker.js (se cambian los dos en cada
 // publicacion, para que los moviles descarguen la version nueva).
-const APP_VERSION = "v5.5.1";
+const APP_VERSION = "v5.5.2";
 
 const appState = { view: "home", lastView: {} };
 
@@ -107,7 +107,16 @@ async function init() {
   } else maybeOfferTutorial(afterIntro);
 
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("service-worker.js").catch(() => {});
+    navigator.serviceWorker
+      .register("service-worker.js")
+      .then((reg) => {
+        // La app abre con la copia guardada (v5.5.2); al volver a ella se mira
+        // si hay version nueva, que se estrena la siguiente vez que se abra.
+        document.addEventListener("visibilitychange", () => {
+          if (document.visibilityState === "visible") reg.update().catch(() => {});
+        });
+      })
+      .catch(() => {});
   }
 }
 

@@ -1,10 +1,13 @@
-// Network-first: con conexion siempre coge la version mas nueva al momento
-// (y va guardando copia); sin conexion, o si el servidor no responde en 3 s,
-// cae a esa copia guardada, para que Cutfy siga funcionando en el gym sin
-// señal o con Cloudflare caido. Los datos reales viven en
+// Copia primero (v5.5.2): la app abre SIEMPRE al momento con la copia guardada
+// en el movil, sin esperar a internet. Asi da igual que no haya cobertura en el
+// gym o que Cloudflare este bloqueado durante los partidos (en iPhone, esperar
+// a la red podia dejar la app en blanco). Las versiones nuevas llegan con un
+// service worker nuevo (CACHE_NAME distinto), que guarda de golpe la copia
+// completa de la version nueva: nunca se mezclan archivos de dos versiones.
+// Se estrena la siguiente vez que se abre la app. Los datos reales viven en
 // IndexedDB, no aqui.
 
-const CACHE_NAME = "cutfy-cache-v5.5.1";
+const CACHE_NAME = "cutfy-cache-v5.5.2";
 const ASSETS = [
   "./",
   "./index.html",
@@ -176,6 +179,15 @@ async function networkOrCache(request, { fetchFn, match, put, timeoutMs = NETWOR
   }
 }
 
+/** Copia primero: si el archivo esta guardado se usa al momento, sin tocar
+ *  internet. Solo lo que no esta guardado va a la red (con networkOrCache, que
+ *  guarda copia y no se queda colgada). */
+async function cacheOrNetwork(request, deps) {
+  const cached = await deps.match(request);
+  if (cached) return cached;
+  return networkOrCache(request, deps);
+}
+
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   // La API de las ligas siempre en directo, nunca desde la copia guardada.
@@ -183,7 +195,7 @@ self.addEventListener("fetch", (event) => {
 
   const navigate = event.request.mode === "navigate";
   event.respondWith(
-    networkOrCache(event.request, {
+    cacheOrNetwork(event.request, {
       fetchFn: (req) => fetch(req),
       match: async (req) =>
         (await caches.match(req, { ignoreSearch: navigate })) || (navigate ? caches.match("./") : undefined),

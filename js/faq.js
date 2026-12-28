@@ -266,7 +266,7 @@ const FAQ_SECTIONS = [
       },
       {
         q: "¿Funciona sin internet?",
-        a: "Sí. Una vez abierta una vez, la app se guarda en el móvil: sin cobertura en el gym o si el servidor no responde (a veces pasa durante los partidos de fútbol), abre igual en unos segundos con lo guardado y puedes entrenar y apuntar todo. Solo las ligas, los grupos y la copia en la nube necesitan internet; se ponen al día solos cuando vuelve.",
+        a: "Sí. Una vez abierta una vez, la app se guarda en el móvil y abre siempre al momento con lo guardado, sin esperar a internet: da igual que no haya cobertura en el gym o que el servidor esté bloqueado (pasa durante los partidos de fútbol). Puedes entrenar y apuntar todo. Las versiones nuevas se descargan solas por detrás y se estrenan la siguiente vez que abres la app. Solo las ligas, los grupos y la copia en la nube necesitan internet; se ponen al día solos cuando vuelve.",
       },
       {
         q: "¿Qué hago si la app falla o no abre?",
