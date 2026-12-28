@@ -7,7 +7,7 @@
 // Se estrena la siguiente vez que se abre la app. Los datos reales viven en
 // IndexedDB, no aqui.
 
-const CACHE_NAME = "cutfy-cache-v5.5.2";
+const CACHE_NAME = "cutfy-cache-v5.5.3";
 const ASSETS = [
   "./",
   "./index.html",
@@ -182,6 +182,15 @@ async function networkOrCache(request, { fetchFn, match, put, timeoutMs = NETWOR
 /** Copia primero: si el archivo esta guardado se usa al momento, sin tocar
  *  internet. Solo lo que no esta guardado va a la red (con networkOrCache, que
  *  guarda copia y no se queda colgada). */
+/** Cloudflare redirige /index.html a / (y /rescate.html a /rescate): la copia
+ *  guardada de esas paginas es una respuesta "redirigida", y el navegador se
+ *  niega a abrir una pagina asi (la app no cargaba, v5.5.2). Se entrega una
+ *  copia limpia con el mismo contenido. */
+function withoutRedirect(res) {
+  if (!res || !res.redirected) return res;
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers });
+}
+
 async function cacheOrNetwork(request, deps) {
   const cached = await deps.match(request);
   if (cached) return cached;
@@ -197,8 +206,10 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     cacheOrNetwork(event.request, {
       fetchFn: (req) => fetch(req),
-      match: async (req) =>
-        (await caches.match(req, { ignoreSearch: navigate })) || (navigate ? caches.match("./") : undefined),
+      match: async (req) => {
+        const res = (await caches.match(req, { ignoreSearch: navigate })) || (navigate ? await caches.match("./") : undefined);
+        return navigate ? withoutRedirect(res) : res;
+      },
       put: (req, res) => caches.open(CACHE_NAME).then((cache) => cache.put(req, res)),
       keepAlive: (p) => event.waitUntil(p),
     })

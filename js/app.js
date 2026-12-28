@@ -67,7 +67,7 @@ function sectionOf(viewId) {
 // grande = rediseno; mediano = algo nuevo; pequeno = arreglos. Tiene que
 // coincidir con CACHE_NAME en service-worker.js (se cambian los dos en cada
 // publicacion, para que los moviles descarguen la version nueva).
-const APP_VERSION = "v5.5.2";
+const APP_VERSION = "v5.5.3";
 
 const appState = { view: "home", lastView: {} };
 
