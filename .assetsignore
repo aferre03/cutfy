@@ -7,3 +7,5 @@ wrangler.jsonc
 wrangler.toml
 node_modules
 worker
+README.md
+LICENSE
